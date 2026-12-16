@@ -175,7 +175,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** the admin's changes show up in the patient and doctor views.
 
-### Phase 10: MediAssist assistant and onboarding tour (§8, §9)
+### Phase 10: MediAssist assistant and onboarding tour (§8, §9) ✅
 - Chat window:
   - opened from a floating button on every page;
   - shows a welcome message, FAQ chips and a typing indicator;
@@ -246,7 +246,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** every page works in Hindi and with the keyboard alone.
 
-### Phase 14: Responsive QA, testing and final delivery (§20, §21 steps 12–15)
+### Phase 14: Responsive QA, testing and final delivery (§20, §21 steps 12–15) ✅
 - Test every page at mobile (360 px), tablet (768 px) and desktop (1280 px and wider).
 - Check every functional requirement in §20 against a checklist.
 - Fix bugs, remove unused code and styles, check bundle sizes, and get a production build with no errors.
@@ -254,6 +254,29 @@ The order follows the development instructions in spec §21.
 - Notes for the backend team: which services become which API endpoints, the data models, and what to replace (auth, payments, video, AI, notifications).
 
 **Done when:** `npm run build` is clean and the whole checklist passes.
+
+**Result:**
+- **Build.** `npm run build` (production) has no errors or warnings. The first load is about 163 kB over the network. Charts, maps and MediAssist load only when needed.
+- **Responsive sweep.** All 58 routes (guest, patient, doctor and admin) were checked at 360, 768 and 1280 px, plus Hindi at 360 px: 232 page loads. None scrolls sideways or logs a console error, none redirects wrongly, and every page has exactly one h1.
+- **§20 checklist, run end to end in the browser:**
+  - navigation, search and filters (kept in the URL);
+  - doctor profiles;
+  - booking with simulated payment;
+  - reschedule and cancel, each surviving a reload, with refunds shown in payments;
+  - form validation, registration and demo login;
+  - dashboards built from mock data;
+  - notifications (filter, mark as read);
+  - MediAssist, including emergency guidance;
+  - the onboarding welcome and restarting the tour;
+  - dark mode, high contrast, text size, reduced motion and simple mode;
+  - English and Hindi;
+  - data kept in localStorage.
+- **Fixes:**
+  - the doctor appointments page no longer navigates twice on arrival;
+  - an upload that doesn't fit in browser storage now says so, instead of seeming saved;
+  - suspending a doctor's account takes the profile out of search;
+  - focus is no longer hidden under the MediAssist button.
+- **Docs.** The README covers running the app, demo accounts, features and resetting demo data. [BACKEND_INTEGRATION.md](BACKEND_INTEGRATION.md) maps services to endpoints and models, and lists what to replace.
 
 ### Later: Backend phase (not started until asked)
 Real authentication and authorization, a database, doctor and patient APIs, real-time availability, secure medical records, real AI, video consultation (WebRTC), payment gateway, email and SMS notifications.

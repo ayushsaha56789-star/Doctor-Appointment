@@ -53,7 +53,7 @@ export class StorageService {
     if (this.persistent) localStorage.removeItem(PREFIX + key);
   }
 
-  /** Removes every MediEase key (used by "Reset demo data"). */
+  /** Removes every MediEase key (sign-in, settings and data alike). */
   clearAll(): void {
     this.memory.clear();
     if (!this.persistent) return;

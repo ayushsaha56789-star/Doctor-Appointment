@@ -75,9 +75,11 @@ export class RecordService {
       source: 'uploaded',
       createdAt: new Date().toISOString(),
     };
-    try {
-      this.db.insert('records', record);
-    } catch {
+    // The file is stored inline, so this write is the one most likely to exceed the
+    // browser's quota. Save now and undo the insert if the browser refused it.
+    this.db.insert('records', record);
+    if (!this.db.flush()) {
+      this.db.remove('records', record.id);
       throw new ApiError('storage-full', { en: 'Browser storage is full. Remove some files and try again.', hi: 'ब्राउज़र स्टोरेज भर गया है। कुछ फ़ाइलें हटाकर फिर कोशिश करें।' });
     }
     this.db.log({ actor: this.auth.actor(), action: 'record.uploaded', target: record.title });

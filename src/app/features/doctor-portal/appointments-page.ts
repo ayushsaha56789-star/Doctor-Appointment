@@ -923,13 +923,20 @@ export class DoctorAppointmentsPage {
   ]);
 
   constructor() {
+    // Mirrors the view, date and status into the URL so the page can be shared or
+    // reloaded. Defaults stay out, and an unchanged URL is not rewritten: a second
+    // navigation right after arriving would cancel the page-change animation.
     effect(() => {
-      const queryParams = {
-        view: this.view(),
+      const queryParams: Record<string, string | null> = {
+        view: this.view() === 'week' ? null : this.view(),
         date: this.date() === this.clock.today() ? null : this.date(),
         status: this.status() || null,
       };
-      untracked(() => void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true }));
+      untracked(() => {
+        const current = this.route.snapshot.queryParamMap;
+        if (Object.entries(queryParams).every(([k, v]) => current.get(k) === v)) return;
+        void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+      });
     });
   }
 

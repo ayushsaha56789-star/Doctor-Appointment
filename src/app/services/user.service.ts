@@ -43,6 +43,13 @@ export class UserService {
     const u = this.db.patch('users', id, { status });
     if (!u) return;
     if (u.patientId) this.db.patch('patients', u.patientId, { status: status === 'active' ? 'active' : 'inactive' });
+    // A suspended doctor must not stay bookable. A profile still awaiting
+    // verification (pending) keeps that status either way.
+    if (u.doctorId) {
+      const doctor = this.db.find('doctors', u.doctorId);
+      if (doctor && status !== 'active' && doctor.status === 'active') this.db.patch('doctors', u.doctorId, { status: 'inactive' });
+      if (doctor && status === 'active' && doctor.status === 'inactive') this.db.patch('doctors', u.doctorId, { status: 'active' });
+    }
     this.db.log({ actor: this.auth.actor(), action: status === 'active' ? 'user.reactivated' : 'user.suspended', target: u.name, level: status === 'active' ? 'info' : 'warning' });
   }
 

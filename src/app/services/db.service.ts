@@ -163,7 +163,16 @@ export class DbService {
     });
   }
 
-  private save(): void {
-    this.storage.set(DB_KEY, { v: DB_VERSION, seededAt: this.seededAt(), data: untracked(this.state) } satisfies StoredDb);
+  /**
+   * Saves now instead of at the end of the task, and reports whether the browser
+   * accepted the write. Use it after a large change (an uploaded file) to catch
+   * full storage before telling the user it worked.
+   */
+  flush(): boolean {
+    return this.save();
+  }
+
+  private save(): boolean {
+    return this.storage.set(DB_KEY, { v: DB_VERSION, seededAt: this.seededAt(), data: untracked(this.state) } satisfies StoredDb);
   }
 }
