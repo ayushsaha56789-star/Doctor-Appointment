@@ -1,0 +1,486 @@
+<div class="container dash">
+  <me-page-header
+    [title]="greeting()"
+    [eyebrow]="today() | dateLabel: 'full'"
+    [description]="'pdash.subtitle' | t"
+    [icon]="greetIcon()"
+    tone="amber"
+  >
+    <a class="btn btn-primary" routerLink="/patient/doctors">
+      <me-icon name="calendar-plus" [size]="18" />{{ 'nav.bookAppointment' | t }}
+    </a>
+  </me-page-header>
+
+  @if (!ready()) {
+    <div class="skeletons" aria-busy="true" role="status" [attr.aria-label]="'pdash.loading' | t">
+      <div class="top">
+        <me-skeleton variant="card" [count]="1" />
+        <me-skeleton variant="stat" [count]="4" />
+      </div>
+      <me-skeleton variant="stat" [count]="6" />
+      <div class="main">
+        <me-skeleton variant="list" [count]="5" />
+        <me-skeleton variant="card" [count]="2" />
+      </div>
+    </div>
+  } @else {
+    <!-- ── Next appointment + stats ─────────────────────────── -->
+    <div class="top">
+      @if (next(); as n) {
+        @let s = nextState()!;
+        <article class="hero" animate.enter="anim-fade-up" aria-labelledby="next-doc">
+          <span class="hero-glow" aria-hidden="true"></span>
+          <div class="hero-top">
+            <span class="hero-eyebrow"><me-icon name="calendar-check" [size]="16" />{{ 'pdash.next.title' | t }}</span>
+            <span class="hero-badges">
+              <span class="hero-pill">
+                <me-icon [name]="n.a.mode === 'video' ? 'video' : 'hospital'" [size]="14" />{{ 'mode.' + n.a.mode | t }}
+              </span>
+              <me-status-badge [status]="n.a.status" />
+            </span>
+          </div>
+
+          <div class="hero-body">
+            <div class="doc">
+              @if (n.doctor) {
+                <span class="doc-photo">
+                  <me-doctor-portrait [seed]="n.doctor.portrait" [gender]="n.doctor.gender" [size]="68" shape="rounded" />
+                </span>
+              }
+              <div class="doc-text">
+                <h2 class="doc-name" id="next-doc">{{ n.doctor?.name }}</h2>
+                <p class="doc-spec">{{ n.specialist }}</p>
+                @if (n.place) {
+                  <p class="doc-place"><me-icon name="map-pin" [size]="14" />{{ n.place }}</p>
+                }
+              </div>
+            </div>
+
+            <ul class="hero-meta list-plain">
+              <li><me-icon name="calendar" [size]="16" />{{ n.a.date | dateLabel: 'full' }}</li>
+              <li><me-icon name="clock" [size]="16" />{{ n.a.time | time12 }} · {{ 'common.minutes' | t: { n: n.a.durationMin } }}</li>
+              @if (n.member) {
+                <li><me-icon name="users" [size]="16" />{{ 'pdash.for' | t: { name: n.member } }}</li>
+              }
+              <li class="ref">{{ 'pdash.next.ref' | t: { code: n.a.code } }}</li>
+            </ul>
+          </div>
+
+          <div class="hero-foot">
+            @if (s.started) {
+              <p class="now" role="status"><span class="status-dot live" aria-hidden="true"></span>{{ 'pdash.next.now' | t }}</p>
+            } @else {
+              <div class="countdown" role="timer" [attr.aria-label]="'pdash.cd.aria' | t: { d: s.d, h: s.h, m: s.m }">
+                <span class="cd-label" aria-hidden="true">{{ 'pdash.next.startsIn' | t }}</span>
+                <span class="cd-boxes" aria-hidden="true">
+                  <span class="cd"><b class="tabular">{{ s.d }}</b><small>{{ 'pdash.cd.days' | t }}</small></span>
+                  <span class="cd"><b class="tabular">{{ s.h }}</b><small>{{ 'pdash.cd.hours' | t }}</small></span>
+                  <span class="cd"><b class="tabular">{{ s.m }}</b><small>{{ 'pdash.cd.minutes' | t }}</small></span>
+                </span>
+              </div>
+            }
+
+            <div class="hero-actions">
+              @if (s.canJoin) {
+                <a class="btn btn-white join" [routerLink]="['/consultation', n.a.id]">
+                  <me-icon name="video" [size]="18" />{{ 'pdash.next.join' | t }}
+                </a>
+              }
+              <a class="btn btn-outline-white" [routerLink]="['/patient/appointments', n.a.id]">
+                {{ 'common.viewDetails' | t }}
+              </a>
+              @if (s.canReschedule) {
+                <a
+                  class="btn btn-outline-white"
+                  [routerLink]="['/patient/appointments', n.a.id]"
+                  [queryParams]="{ action: 'reschedule' }"
+                >
+                  <me-icon name="calendar-clock" [size]="16" />{{ 'pdash.next.reschedule' | t }}
+                </a>
+              }
+            </div>
+          </div>
+
+          @if (n.a.status === 'pending') {
+            <p class="hero-note"><me-icon name="hourglass" [size]="14" />{{ 'pdash.next.awaiting' | t: { n: policies.requestResponseHours } }}</p>
+          } @else if (n.a.mode === 'video' && !s.canJoin && !s.started) {
+            <p class="hero-note"><me-icon name="info" [size]="14" />{{ 'pdash.next.joinHint' | t: { n: policies.videoJoinEarlyMinutes } }}</p>
+          }
+        </article>
+      } @else {
+        <article class="card hero-empty" animate.enter="anim-fade-up">
+          <me-empty-state
+            icon="calendar-plus"
+            [title]="'pdash.next.none.title' | t"
+            [message]="'pdash.next.none.body' | t"
+            compact
+          >
+            <a class="btn btn-primary" routerLink="/patient/doctors">
+              <me-icon name="search" [size]="18" />{{ 'pdash.qa.find' | t }}
+            </a>
+          </me-empty-state>
+        </article>
+      }
+
+      <ul class="stats list-plain stagger">
+        @for (st of stats(); track st.key) {
+          <li>
+            <a class="stat card hoverable" [routerLink]="st.link">
+              <span class="icon-tile sm" [class]="st.tone"><me-icon [name]="st.icon" [size]="18" /></span>
+              <span class="stat-value tabular" aria-hidden="true" [meCountUp]="st.value ?? 0"></span>
+              <span class="stat-label">
+                <span class="sr-only">{{ st.value }}</span>{{ 'pdash.stat.' + st.key | t }}
+              </span>
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+
+    <!-- ── Quick actions ────────────────────────────────────── -->
+    <section class="qa" aria-labelledby="qa-title">
+      <h2 class="sr-only" id="qa-title">{{ 'pdash.qa.title' | t }}</h2>
+      <ul class="qa-grid list-plain">
+        @for (q of quickActions(); track q.key) {
+          <li meReveal="up" [revealIndex]="$index">
+            <a class="qa-tile" [routerLink]="q.link">
+              <span class="icon-tile" [class]="q.tone"><me-icon [name]="q.icon" [size]="20" /></span>
+              <span class="qa-text">
+                <strong>{{ 'pdash.qa.' + q.key | t }}</strong>
+                <span class="qa-hint">{{ q.hint }}</span>
+              </span>
+              <me-icon class="qa-arrow" name="chevron-right" [size]="18" />
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
+
+    <!-- ── Main grid ────────────────────────────────────────── -->
+    <div class="main">
+      <div class="col">
+        <!-- Upcoming appointments -->
+        <section class="card" meReveal aria-labelledby="up-title">
+          <header class="card-head">
+            <h2 id="up-title">{{ 'pdash.upcoming.title' | t }}</h2>
+            <a class="card-link" routerLink="/patient/appointments">{{ 'common.viewAll' | t }}<me-icon name="arrow-right" [size]="15" /></a>
+          </header>
+          @if (laterOnes().length) {
+            <ul class="list-plain rows">
+              @for (v of laterOnes(); track v.a.id) {
+                @let c = chip(v.a.date);
+                <li>
+                  <a class="row-link appt" [routerLink]="['/patient/appointments', v.a.id]">
+                    <span class="date-chip" aria-hidden="true"><small>{{ c.mon }}</small><b>{{ c.day }}</b></span>
+                    <span class="row-main">
+                      <strong class="truncate">{{ v.doctor?.name }}</strong>
+                      <span class="row-sub truncate">
+                        {{ v.a.date | dateLabel: 'short' }} · {{ v.a.time | time12 }} · {{ 'mode.' + v.a.mode | t }}
+                        @if (v.member) {
+                          · {{ 'pdash.for' | t: { name: v.member } }}
+                        }
+                      </span>
+                    </span>
+                    <me-status-badge [status]="v.a.status" />
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted small empty-line"><me-icon name="calendar-check" [size]="16" />{{ 'pdash.upcoming.empty' | t }}</p>
+          }
+        </section>
+
+        <!-- Recent prescriptions -->
+        <section class="card" meReveal aria-labelledby="rx-title">
+          <header class="card-head">
+            <h2 id="rx-title">{{ 'pdash.rx.title' | t }}</h2>
+            <a class="card-link" routerLink="/patient/records">{{ 'common.viewAll' | t }}<me-icon name="arrow-right" [size]="15" /></a>
+          </header>
+          @if (prescriptions().length) {
+            <ul class="list-plain rows">
+              @for (p of prescriptions(); track p.rx.id) {
+                <li>
+                  <a class="row-link" [routerLink]="['/patient/appointments', p.rx.appointmentId]">
+                    <span class="icon-tile sm green"><me-icon name="file-text" [size]="17" /></span>
+                    <span class="row-main">
+                      <strong class="truncate">{{ p.rx.diagnosis }}</strong>
+                      <span class="row-sub truncate">{{ p.doctor?.name }} · {{ p.rx.date | dateLabel }}</span>
+                      @if (p.rx.followUpDate) {
+                        <span class="row-sub follow">
+                          <me-icon name="calendar-clock" [size]="13" />{{ 'pdash.rx.followUp' | t: { date: (p.rx.followUpDate | dateLabel: 'dayMonth') } }}
+                        </span>
+                      }
+                    </span>
+                    <span class="badge">
+                      {{ p.rx.medicines.length === 1 ? ('pdash.rx.oneMed' | t) : ('pdash.rx.meds' | t: { n: p.rx.medicines.length }) }}
+                    </span>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted small empty-line"><me-icon name="file-text" [size]="16" />{{ 'pdash.rx.empty' | t }}</p>
+          }
+        </section>
+
+        <!-- Notifications -->
+        <section class="card" meReveal aria-labelledby="nt-title">
+          <header class="card-head">
+            <h2 id="nt-title" class="with-badge">
+              {{ 'nav.notifications' | t }}
+              @if (unreadCount()) {
+                <span class="badge primary">{{ 'pdash.notif.unread' | t: { n: unreadCount() } }}</span>
+              }
+            </h2>
+            <span class="head-actions">
+              @if (unreadCount()) {
+                <button type="button" class="btn btn-ghost btn-sm" (click)="markAllRead()">
+                  <me-icon name="check-check" [size]="15" />{{ 'pdash.notif.markAll' | t }}
+                </button>
+              }
+              <a class="card-link" routerLink="/patient/notifications">{{ 'common.viewAll' | t }}<me-icon name="arrow-right" [size]="15" /></a>
+            </span>
+          </header>
+          <ul class="list-plain rows">
+            @for (nt of unread(); track nt.id) {
+              <li animate.leave="anim-fade-out">
+                <a class="row-link notif" [routerLink]="nt.link || '/patient/notifications'" (click)="openNotification(nt.id)">
+                  <span class="icon-tile sm" [class.red]="nt.priority === 'high'">
+                    <me-icon [name]="notificationIcon(nt.type)" [size]="17" />
+                  </span>
+                  <span class="row-main">
+                    <strong class="truncate">{{ nt.title | l10n }}</strong>
+                    <span class="row-sub clamp">{{ nt.body | l10n }}</span>
+                  </span>
+                  <span class="tiny muted when">{{ nt.createdAt | timeAgo }}</span>
+                </a>
+              </li>
+            } @empty {
+              <li class="muted small empty-line"><me-icon name="check-check" [size]="16" />{{ 'pdash.notif.empty' | t }}</li>
+            }
+          </ul>
+        </section>
+      </div>
+
+      <div class="col">
+        <!-- Today's medicines -->
+        <section class="card doses" meReveal aria-labelledby="dose-title">
+          <header class="card-head">
+            <h2 id="dose-title">{{ 'pdash.doses.title' | t }}</h2>
+            <a class="card-link" routerLink="/patient/reminders">{{ 'pdash.doses.manage' | t }}<me-icon name="arrow-right" [size]="15" /></a>
+          </header>
+          @if (doses().length) {
+            <div class="dose-progress">
+              <div
+                class="progress"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                [attr.aria-valuenow]="dosePct()"
+                [attr.aria-label]="'pdash.doses.progress' | t: { taken: dosesTaken(), total: doses().length }"
+              >
+                <span [style.width.%]="dosePct()"></span>
+              </div>
+              <span class="small muted tabular">{{ 'pdash.doses.progress' | t: { taken: dosesTaken(), total: doses().length } }}</span>
+            </div>
+            <ul class="list-plain dose-list">
+              @for (d of doses(); track d.schedule.id + d.time) {
+                @let who = memberName(d.schedule.memberId);
+                <li class="dose" [class.is-taken]="d.status === 'taken'" [class.is-due]="d.status === 'due'">
+                  <span class="dose-time tabular">{{ d.time | time12 }}</span>
+                  <span class="row-main">
+                    <strong class="dose-name">{{ d.schedule.medicine }}</strong>
+                    <span class="row-sub">
+                      {{ d.schedule.dosage }} · {{ 'pdash.timing.' + d.schedule.timing | t }}
+                      @if (who) {
+                        · <span class="for">{{ 'pdash.for' | t: { name: who } }}</span>
+                      }
+                    </span>
+                  </span>
+                  @switch (d.status) {
+                    @case ('taken') {
+                      <button
+                        type="button"
+                        class="btn btn-sm dose-btn taken"
+                        (click)="undo(d)"
+                        [attr.aria-label]="'pdash.doses.undoAria' | t: { name: d.schedule.medicine, time: doseTime(d.time) }"
+                      >
+                        <me-icon name="circle-check" [size]="16" />{{ 'status.taken' | t }}
+                      </button>
+                    }
+                    @case ('skipped') {
+                      <span class="badge">{{ 'status.skipped' | t }}</span>
+                    }
+                    @default {
+                      <button
+                        type="button"
+                        class="btn btn-sm dose-btn"
+                        [class.btn-primary]="d.status === 'due'"
+                        [class.btn-soft]="d.status !== 'due'"
+                        (click)="take(d)"
+                        [attr.aria-label]="'pdash.doses.takeAria' | t: { name: d.schedule.medicine, time: doseTime(d.time) }"
+                      >
+                        <me-icon name="check" [size]="16" />{{ 'pdash.doses.take' | t }}
+                      </button>
+                    }
+                  }
+                </li>
+              }
+            </ul>
+            @if (dosesLeft() === 0 && dosesTaken() > 0) {
+              <p class="all-done" animate.enter="anim-pop"><me-icon name="party-popper" [size]="16" />{{ 'pdash.doses.allDone' | t }}</p>
+            }
+          } @else {
+            <p class="muted small empty-line"><me-icon name="pill" [size]="16" />{{ 'pdash.doses.empty' | t }}</p>
+          }
+        </section>
+
+        <!-- Health summary -->
+        <section class="card health" meReveal aria-labelledby="hs-title">
+          <header class="card-head">
+            <h2 id="hs-title">{{ 'pdash.health.title' | t }}</h2>
+            <a class="card-link" routerLink="/patient/profile">{{ 'pdash.health.edit' | t }}<me-icon name="arrow-right" [size]="15" /></a>
+          </header>
+          <div class="health-top">
+            <div class="ring-wrap">
+              <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+                <circle class="ring-track" cx="32" cy="32" r="26" />
+                @if (adherence() !== null) {
+                  <circle
+                    class="ring-fill"
+                    cx="32"
+                    cy="32"
+                    r="26"
+                    [attr.stroke-dasharray]="ring"
+                    [attr.stroke-dashoffset]="ring * (1 - (adherence() ?? 0) / 100)"
+                  />
+                }
+              </svg>
+              <span class="ring-value tabular">{{ adherence() === null ? '–' : adherence() + '%' }}</span>
+            </div>
+            <div class="ring-text">
+              <strong>{{ 'pdash.health.adherence' | t }}</strong>
+              <span class="tiny muted">{{ 'pdash.health.adherenceHint' | t }}</span>
+            </div>
+          </div>
+          <dl class="hs-grid">
+            <div class="hs">
+              <span class="icon-tile sm red"><me-icon name="droplet" [size]="16" /></span>
+              <dt>{{ 'pdash.health.blood' | t }}</dt>
+              <dd>{{ me()?.bloodGroup ?? ('pdash.health.notSet' | t) }}</dd>
+            </div>
+            <div class="hs">
+              <span class="icon-tile sm blue"><me-icon name="scale" [size]="16" /></span>
+              <dt>{{ 'pdash.health.bmi' | t }}</dt>
+              <dd>
+                @if (bmi() !== null) {
+                  {{ bmi() }} <span class="band" [attr.data-band]="bmiBand()">{{ 'pdash.health.bmi.' + bmiBand() | t }}</span>
+                } @else {
+                  {{ 'pdash.health.notSet' | t }}
+                }
+              </dd>
+            </div>
+          </dl>
+          <div class="tags-block">
+            <span class="tags-label">{{ 'pdash.health.allergies' | t }}</span>
+            <span class="tags">
+              @for (x of me()?.allergies ?? []; track x) {
+                <span class="badge danger">{{ x }}</span>
+              } @empty {
+                <span class="small muted">{{ 'pdash.health.none' | t }}</span>
+              }
+            </span>
+          </div>
+          <div class="tags-block">
+            <span class="tags-label">{{ 'pdash.health.conditions' | t }}</span>
+            <span class="tags">
+              @for (x of me()?.conditions ?? []; track x) {
+                <span class="badge info">{{ x }}</span>
+              } @empty {
+                <span class="small muted">{{ 'pdash.health.none' | t }}</span>
+              }
+            </span>
+          </div>
+          <p class="tiny muted note"><me-icon name="info" [size]="13" />{{ 'pdash.health.note' | t }}</p>
+        </section>
+
+        <!-- Reminders -->
+        <section class="card" meReveal aria-labelledby="rm-title">
+          <header class="card-head">
+            <h2 id="rm-title" class="with-badge">
+              {{ 'pdash.rem.title' | t }}
+              @if (overdueCount()) {
+                <span class="badge warning">{{ 'pdash.rem.overdue' | t: { n: overdueCount() } }}</span>
+              }
+            </h2>
+            <a class="card-link" routerLink="/patient/reminders">{{ 'common.viewAll' | t }}<me-icon name="arrow-right" [size]="15" /></a>
+          </header>
+          <ul class="list-plain rows">
+            @for (r of nextReminders(); track r.id) {
+              @let who = memberName(r.memberId);
+              <li class="rem">
+                <span class="icon-tile sm amber"><me-icon [name]="reminderIcon(r.type)" [size]="16" /></span>
+                <span class="row-main">
+                  <strong class="truncate">{{ r.title }}</strong>
+                  <span class="row-sub">
+                    {{ r.date | dateLabel: 'relative' }}
+                    @if (r.time) {
+                      · {{ r.time | time12 }}
+                    }
+                    @if (who) {
+                      · {{ 'pdash.for' | t: { name: who } }}
+                    }
+                  </span>
+                </span>
+              </li>
+            } @empty {
+              <li class="muted small empty-line"><me-icon name="bell" [size]="16" />{{ 'pdash.rem.empty' | t }}</li>
+            }
+          </ul>
+          <p class="tiny muted note"><me-icon name="bell-off" [size]="13" />{{ 'sim.notifications' | t }}</p>
+        </section>
+
+        <!-- Tip of the day -->
+        @if (tip(); as tp) {
+          <section class="card tip" meReveal aria-labelledby="tip-title">
+            <div class="tip-head">
+              <span class="icon-tile" [class]="tp.tone"><me-icon [name]="tp.icon" [size]="20" /></span>
+              <span class="eyebrow" id="tip-title">{{ 'pdash.tip.title' | t }}</span>
+            </div>
+            @for (tt of [tp]; track tt.id) {
+              <div class="tip-body" animate.enter="anim-fade-in">
+                <h3>{{ tt.title | l10n }}</h3>
+                <p>{{ tt.body | l10n }}</p>
+              </div>
+            }
+            <div class="tip-foot">
+              <span class="tiny muted">{{ 'pdash.tip.note' | t }}</span>
+              <button type="button" class="btn btn-ghost btn-sm" (click)="nextTip()">
+                <me-icon name="refresh-cw" [size]="15" />{{ 'pdash.tip.next' | t }}
+              </button>
+            </div>
+          </section>
+        }
+      </div>
+    </div>
+
+    <!-- ── Recommended doctors ──────────────────────────────── -->
+    @if (recommended().doctors.length) {
+      <section class="recs" meReveal aria-labelledby="recs-title">
+        <header class="recs-head">
+          <div>
+            <h2 id="recs-title">{{ 'pdash.recs.title' | t }}</h2>
+            <p class="muted small">{{ (recommended().fromHistory ? 'pdash.recs.basedOn' : 'pdash.recs.featured') | t }}</p>
+          </div>
+          <a class="card-link" routerLink="/patient/doctors">{{ 'nav.findDoctors' | t }}<me-icon name="arrow-right" [size]="15" /></a>
+        </header>
+        <div class="recs-grid">
+          @for (d of recommended().doctors; track d.id) {
+            <me-doctor-card [doctor]="d" variant="compact" />
+          }
+        </div>
+      </section>
+    }
+  }
+</div>

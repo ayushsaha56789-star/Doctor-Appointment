@@ -1,0 +1,416 @@
+<div class="container profile">
+  <me-page-header [title]="'profile.title' | t" [description]="'profile.desc' | t" icon="user-round" />
+
+  @if (!ready() || !me()) {
+    <div class="layout" aria-busy="true" role="status" [attr.aria-label]="'common.loading' | t">
+      <me-skeleton class="area-form" variant="card" [count]="3" />
+      <me-skeleton class="area-id" variant="card" [count]="1" />
+    </div>
+  } @else {
+    @let p = me()!;
+    <div class="layout">
+      <!-- ── Identity + completeness ─────────────────────── -->
+      <section class="card id-card area-id" animate.enter="anim-fade-up" aria-labelledby="id-name">
+        <div class="id-top">
+          <span class="avatar-ring" [style.--pct]="completeness()">
+            <me-avatar [name]="displayName()" [size]="84" />
+          </span>
+          <div class="id-text">
+            <h2 class="id-name" id="id-name">{{ displayName() }}</h2>
+            <p class="meta"><me-icon name="mail" [size]="15" /><span class="truncate">{{ p.email }}</span></p>
+            <p class="meta"><me-icon name="phone" [size]="15" />{{ p.phone }}</p>
+            <p class="tiny muted since">{{ 'profile.memberSince' | t: { date: (p.createdAt | dateLabel: 'month') } }}</p>
+          </div>
+        </div>
+
+        <div class="meter">
+          <div class="meter-head">
+            <strong>{{ 'profile.completeTitle' | t }}</strong>
+            <span class="meter-pct tabular" aria-hidden="true">{{ completeness() }}%</span>
+          </div>
+          <div
+            class="progress"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="completeness()"
+            [attr.aria-label]="'profile.complete' | t: { n: completeness() }"
+          >
+            <span [style.width.%]="completeness()"></span>
+          </div>
+          @if (missing().length) {
+            <p class="tiny muted missing-label">{{ 'profile.missing' | t }}</p>
+            <ul class="missing list-plain">
+              @for (m of missing(); track m.key) {
+                <li animate.leave="anim-scale-out">
+                  <button type="button" class="miss" (click)="focusField(m.target)">
+                    <me-icon name="plus" [size]="12" />{{ m.label }}
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="all-set" animate.enter="anim-pop"><me-icon name="badge-check" [size]="16" />{{ 'profile.completeAll' | t }}</p>
+          }
+        </div>
+      </section>
+
+      <!-- ── Profile form ─────────────────────────────────── -->
+      <form class="profile-form area-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+        <!-- Personal -->
+        <section class="card" formGroupName="personal" aria-labelledby="sec-personal">
+          <header class="sec-head">
+            <span class="icon-tile sm"><me-icon name="user-round" [size]="18" /></span>
+            <div>
+              <h2 id="sec-personal">{{ 'profile.sec.personal' | t }}</h2>
+              <p class="small muted">{{ 'profile.sec.personalHint' | t }}</p>
+            </div>
+          </header>
+          <div class="form-grid">
+            <div class="field">
+              <label class="field-label" for="pf-name">{{ 'profile.f.name' | t }}<span class="req" aria-hidden="true">*</span></label>
+              <input
+                id="pf-name"
+                class="input"
+                formControlName="name"
+                autocomplete="name"
+                maxlength="60"
+                aria-required="true"
+                aria-describedby="pf-name-err"
+              />
+              <me-field-error id="pf-name-err" [control]="c.personal.name" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="pf-email">{{ 'profile.f.email' | t }}<span class="req" aria-hidden="true">*</span></label>
+              <div class="input-wrap">
+                <me-icon class="lead-icon" name="mail" [size]="17" />
+                <input
+                  id="pf-email"
+                  class="input"
+                  type="email"
+                  formControlName="email"
+                  autocomplete="email"
+                  inputmode="email"
+                  aria-required="true"
+                  aria-describedby="pf-email-hint pf-email-err"
+                />
+              </div>
+              <span class="field-hint" id="pf-email-hint">{{ 'profile.f.emailHint' | t }}</span>
+              <me-field-error id="pf-email-err" [control]="c.personal.email" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="pf-phone">{{ 'profile.f.phone' | t }}<span class="req" aria-hidden="true">*</span></label>
+              <div class="input-wrap">
+                <me-icon class="lead-icon" name="phone" [size]="17" />
+                <input
+                  id="pf-phone"
+                  class="input"
+                  type="tel"
+                  formControlName="phone"
+                  autocomplete="tel"
+                  inputmode="tel"
+                  placeholder="+91 00000 10000"
+                  aria-required="true"
+                  aria-describedby="pf-phone-hint pf-phone-err"
+                />
+              </div>
+              <span class="field-hint" id="pf-phone-hint">{{ 'profile.f.phoneHint' | t }}</span>
+              <me-field-error id="pf-phone-err" [control]="c.personal.phone" />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="pf-dob">{{ 'profile.f.dob' | t }}<span class="req" aria-hidden="true">*</span></label>
+              <input
+                id="pf-dob"
+                class="input"
+                type="date"
+                formControlName="dob"
+                autocomplete="bday"
+                [attr.max]="maxDob"
+                aria-required="true"
+                aria-describedby="pf-dob-err"
+              />
+              <me-field-error id="pf-dob-err" [control]="c.personal.dob" />
+            </div>
+
+            <div class="field">
+              <span class="field-label" id="pf-gender-label">{{ 'profile.f.gender' | t }}</span>
+              <me-segmented formControlName="gender" [options]="genderOptions()" labelledBy="pf-gender-label" block />
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="pf-city">{{ 'profile.f.city' | t }}<span class="req" aria-hidden="true">*</span></label>
+              <div class="input-wrap">
+                <me-icon class="lead-icon" name="map-pin" [size]="17" />
+                <input
+                  id="pf-city"
+                  class="input"
+                  formControlName="city"
+                  autocomplete="address-level2"
+                  maxlength="40"
+                  aria-required="true"
+                  aria-describedby="pf-city-err"
+                />
+              </div>
+              <me-field-error id="pf-city-err" [control]="c.personal.city" />
+            </div>
+
+            <div class="field span-2">
+              <label class="field-label" for="pf-address">
+                {{ 'profile.f.address' | t }} <span class="opt">({{ 'common.optional' | t }})</span>
+              </label>
+              <textarea
+                id="pf-address"
+                class="textarea short"
+                rows="2"
+                formControlName="address"
+                autocomplete="street-address"
+                maxlength="200"
+                aria-describedby="pf-address-err"
+              ></textarea>
+              <me-field-error id="pf-address-err" [control]="c.personal.address" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Emergency contact -->
+        <section class="card" formGroupName="emergency" aria-labelledby="sec-ec">
+          <header class="sec-head">
+            <span class="icon-tile sm red"><me-icon name="siren" [size]="18" /></span>
+            <div>
+              <h2 id="sec-ec">{{ 'profile.sec.emergency' | t }}</h2>
+              <p class="small muted">{{ 'profile.sec.emergencyHint' | t }}</p>
+            </div>
+          </header>
+          <div class="form-grid three">
+            <div class="field">
+              <label class="field-label" for="pf-ec-name">{{ 'profile.f.ecName' | t }}</label>
+              <input id="pf-ec-name" class="input" formControlName="name" autocomplete="off" maxlength="60" aria-describedby="pf-ec-err" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="pf-ec-rel">{{ 'profile.f.ecRelation' | t }}</label>
+              <input
+                id="pf-ec-rel"
+                class="input"
+                formControlName="relation"
+                autocomplete="off"
+                maxlength="30"
+                [placeholder]="'profile.f.ecRelationPh' | t"
+              />
+            </div>
+            <div class="field">
+              <label class="field-label" for="pf-ec-phone">{{ 'profile.f.ecPhone' | t }}</label>
+              <input
+                id="pf-ec-phone"
+                class="input"
+                type="tel"
+                inputmode="tel"
+                formControlName="phone"
+                autocomplete="off"
+                placeholder="+91 00000 10000"
+                aria-describedby="pf-ec-phone-err pf-ec-err"
+              />
+              <me-field-error id="pf-ec-phone-err" [control]="c.emergency.phone" />
+            </div>
+          </div>
+          <me-field-error class="group-error" id="pf-ec-err" [control]="submitted() ? form.controls.emergency : null" />
+        </section>
+
+        <!-- Health -->
+        <section class="card" formGroupName="health" aria-labelledby="sec-health">
+          <header class="sec-head">
+            <span class="icon-tile sm green"><me-icon name="heart-pulse" [size]="18" /></span>
+            <div>
+              <h2 id="sec-health">{{ 'profile.sec.health' | t }}</h2>
+              <p class="small muted">{{ 'profile.sec.healthHint' | t }}</p>
+            </div>
+          </header>
+          <div class="form-grid three">
+            <div class="field">
+              <label class="field-label" for="pf-blood">{{ 'profile.f.blood' | t }}</label>
+              <select id="pf-blood" class="select" formControlName="bloodGroup">
+                <option value="">{{ 'profile.f.bloodUnknown' | t }}</option>
+                @for (b of bloodGroups; track b) {
+                  <option [value]="b">{{ b }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="pf-height">{{ 'profile.f.height' | t }}</label>
+              <input
+                id="pf-height"
+                class="input"
+                type="number"
+                inputmode="numeric"
+                min="50"
+                max="250"
+                step="1"
+                formControlName="heightCm"
+                aria-describedby="pf-height-err"
+              />
+              <me-field-error id="pf-height-err" [control]="c.health.heightCm" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="pf-weight">{{ 'profile.f.weight' | t }}</label>
+              <input
+                id="pf-weight"
+                class="input"
+                type="number"
+                inputmode="decimal"
+                min="2"
+                max="300"
+                step="0.1"
+                formControlName="weightKg"
+                aria-describedby="pf-weight-err pf-bmi"
+              />
+              <me-field-error id="pf-weight-err" [control]="c.health.weightKg" />
+            </div>
+          </div>
+          @if (bmi() !== null) {
+            <p class="bmi" id="pf-bmi" aria-live="polite" [attr.data-band]="bmiBand()">
+              <me-icon name="scale" [size]="15" />
+              <strong>{{ 'profile.f.bmi' | t: { v: bmi() } }}</strong>
+              <span>· {{ 'pdash.health.bmi.' + bmiBand() | t }}</span>
+            </p>
+          }
+
+          <div class="chips-grid">
+            <div class="field">
+              <label class="field-label" for="pf-allergies">{{ 'profile.f.allergies' | t }}</label>
+              <me-chip-input
+                inputId="pf-allergies"
+                formControlName="allergies"
+                [label]="'profile.f.allergies' | t"
+                [suggestions]="allergySuggestions()"
+                describedBy="pf-allergies-hint"
+              />
+              <span class="field-hint" id="pf-allergies-hint">{{ 'profile.f.allergiesHint' | t }}</span>
+            </div>
+            <div class="field">
+              <label class="field-label" for="pf-conditions">{{ 'profile.f.conditions' | t }}</label>
+              <me-chip-input
+                inputId="pf-conditions"
+                formControlName="conditions"
+                [label]="'profile.f.conditions' | t"
+                [suggestions]="conditionSuggestions()"
+              />
+            </div>
+            <div class="field">
+              <label class="field-label" for="pf-meds">{{ 'profile.f.meds' | t }}</label>
+              <me-chip-input inputId="pf-meds" formControlName="currentMedications" [label]="'profile.f.meds' | t" describedBy="pf-meds-hint" />
+              <span class="field-hint" id="pf-meds-hint">{{ 'profile.f.medsHint' | t }}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Insurance -->
+        <section class="card" formGroupName="insurance" aria-labelledby="sec-ins">
+          <header class="sec-head">
+            <span class="icon-tile sm blue"><me-icon name="shield-check" [size]="18" /></span>
+            <div>
+              <h2 id="sec-ins">{{ 'profile.sec.insurance' | t }}</h2>
+              <p class="small muted">{{ 'profile.sec.insuranceHint' | t }}</p>
+            </div>
+          </header>
+          <div class="form-grid three">
+            <div class="field">
+              <label class="field-label" for="pf-ins-provider">{{ 'profile.f.insProvider' | t }}</label>
+              <input id="pf-ins-provider" class="input" formControlName="provider" autocomplete="off" maxlength="60" aria-describedby="pf-ins-err" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="pf-ins-policy">{{ 'profile.f.insPolicy' | t }}</label>
+              <input id="pf-ins-policy" class="input" formControlName="policyNo" autocomplete="off" maxlength="40" aria-describedby="pf-ins-err" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="pf-ins-valid">{{ 'profile.f.insValid' | t }}</label>
+              <input id="pf-ins-valid" class="input" type="date" formControlName="validTill" />
+            </div>
+          </div>
+          <me-field-error class="group-error" id="pf-ins-err" [control]="submitted() ? form.controls.insurance : null" />
+        </section>
+
+        <!-- Save bar -->
+        <div class="savebar" [class.is-dirty]="dirty()">
+          <p class="savebar-msg" aria-live="polite">
+            @if (dirty()) {
+              <span class="pulse" aria-hidden="true"></span>{{ 'profile.unsaved' | t }}
+            } @else {
+              <me-icon name="info" [size]="15" />{{ 'profile.savedBody' | t }}
+            }
+          </p>
+          <div class="savebar-actions">
+            <button type="button" class="btn btn-ghost" [disabled]="!dirty() || saving()" (click)="discard()">
+              <me-icon name="rotate-ccw" [size]="16" />{{ 'profile.discard' | t }}
+            </button>
+            <button type="submit" class="btn btn-primary" [disabled]="!dirty() || saving()" [attr.aria-busy]="saving()">
+              @if (saving()) {
+                <me-icon class="anim-spin" name="loader" [size]="17" />{{ 'profile.saving' | t }}
+              } @else {
+                <me-icon name="check" [size]="17" />{{ 'common.saveChanges' | t }}
+              }
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <!-- ── Change password ──────────────────────────────── -->
+      <section class="card pw-card area-pw" animate.enter="anim-fade-up" aria-labelledby="pw-title">
+        <header class="sec-head">
+          <span class="icon-tile sm navy"><me-icon name="key-round" [size]="18" /></span>
+          <div>
+            <h2 id="pw-title">{{ 'profile.pw.title' | t }}</h2>
+            <p class="tiny muted">{{ 'profile.pw.hint' | t }}</p>
+          </div>
+        </header>
+        <form class="pw-form" [formGroup]="pw" (ngSubmit)="changePassword()" novalidate>
+          @for (f of pwFields; track f.key) {
+            <div class="field">
+              <label class="field-label" [attr.for]="'pw-' + f.key">{{ f.label | t }}</label>
+              <div class="input-wrap has-trail">
+                <input
+                  class="input"
+                  [attr.id]="'pw-' + f.key"
+                  [type]="showPw()[f.key] ? 'text' : 'password'"
+                  [formControlName]="f.key"
+                  [attr.autocomplete]="f.auto"
+                  aria-required="true"
+                  [attr.aria-describedby]="'pw-' + f.key + '-err'"
+                />
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-icon btn-sm trail"
+                  (click)="togglePw(f.key)"
+                  [attr.aria-label]="(showPw()[f.key] ? 'profile.pw.hide' : 'profile.pw.show') | t"
+                  [attr.aria-pressed]="showPw()[f.key]"
+                  [attr.aria-controls]="'pw-' + f.key"
+                >
+                  <me-icon [name]="showPw()[f.key] ? 'eye-off' : 'eye'" [size]="17" />
+                </button>
+              </div>
+              @if (f.key === 'next' && pwNext()) {
+                <div class="strength" [attr.data-s]="pwStrength()" aria-live="polite">
+                  <span class="bars" aria-hidden="true">
+                    @for (i of [1, 2, 3, 4]; track i) {
+                      <i [class.on]="pwScore() >= i"></i>
+                    }
+                  </span>
+                  <span class="tiny">{{ 'profile.pw.strength' | t: { v: ('profile.pw.' + pwStrength() | t) } }}</span>
+                </div>
+              }
+              <me-field-error [attr.id]="'pw-' + f.key + '-err'" [control]="pw.controls[f.key]" [force]="pwSubmitted()" />
+            </div>
+          }
+          <button type="submit" class="btn btn-primary btn-block" [disabled]="pwBusy()" [attr.aria-busy]="pwBusy()">
+            @if (pwBusy()) {
+              <me-icon class="anim-spin" name="loader" [size]="17" />{{ 'profile.saving' | t }}
+            } @else {
+              <me-icon name="lock" [size]="17" />{{ 'profile.pw.submit' | t }}
+            }
+          </button>
+        </form>
+      </section>
+    </div>
+  }
+</div>

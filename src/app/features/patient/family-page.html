@@ -1,0 +1,302 @@
+<div class="container family">
+  <me-page-header [title]="'family.title' | t" [description]="'family.desc' | t" icon="users">
+    <button type="button" class="btn btn-primary" (click)="openAdd()">
+      <me-icon name="user-plus" [size]="18" />{{ 'family.add' | t }}
+    </button>
+  </me-page-header>
+
+  @if (!ready()) {
+    <div class="skeletons" aria-busy="true" role="status" [attr.aria-label]="'common.loading' | t">
+      <me-skeleton variant="stat" [count]="3" />
+      <me-skeleton variant="card" [count]="3" />
+    </div>
+  } @else {
+    @let sum = summary();
+    <ul class="summary list-plain stagger">
+      <li class="sum card">
+        <span class="icon-tile sm"><me-icon name="users" [size]="18" /></span>
+        <span class="sum-text"><b class="tabular">{{ sum.people }}</b><span>{{ 'family.sum.people' | t }}</span></span>
+      </li>
+      <li class="sum card">
+        <span class="icon-tile sm blue"><me-icon name="calendar-days" [size]="18" /></span>
+        <span class="sum-text"><b class="tabular">{{ sum.upcoming }}</b><span>{{ 'family.sum.upcoming' | t }}</span></span>
+      </li>
+      <li class="sum card">
+        <span class="icon-tile sm green"><me-icon name="history" [size]="18" /></span>
+        <span class="sum-text"><b class="tabular">{{ sum.past }}</b><span>{{ 'family.sum.past' | t }}</span></span>
+      </li>
+    </ul>
+
+    <div class="people">
+      @for (p of people(); track p.key) {
+        @let open = expanded().has(p.key);
+        <article
+          class="person card"
+          [class.is-self]="!p.id"
+          [class.flash]="flashKey() === p.key"
+          [attr.id]="'person-' + p.key"
+          [attr.aria-labelledby]="'pname-' + p.key"
+          [attr.data-tone]="p.tone"
+          [style.--i]="$index"
+          animate.enter="anim-fade-up"
+          animate.leave="anim-scale-out"
+        >
+          <header class="person-head">
+            <me-avatar [name]="p.name" [size]="56" [tone]="p.tone" />
+            <div class="person-id">
+              <h2 class="person-name" [attr.id]="'pname-' + p.key">{{ p.name }}</h2>
+              <span class="person-tags">
+                @if (p.id) {
+                  <span class="badge rel" [attr.data-tone]="p.tone">{{ 'family.rel.' + p.relation | t }}</span>
+                } @else {
+                  <span class="badge primary">{{ 'family.you' | t }}</span>
+                  <span class="badge outline">{{ 'family.holder' | t }}</span>
+                }
+              </span>
+            </div>
+            @if (p.member; as m) {
+              <me-menu icon="more-vertical" align="end" [label]="'family.moreAria' | t: { name: p.name }">
+                <button type="button" class="me-menu-item" (click)="openEdit(m)">
+                  <me-icon name="pencil" [size]="16" />{{ 'common.edit' | t }}
+                </button>
+                <button type="button" class="me-menu-item danger" (click)="remove(m)">
+                  <me-icon name="trash" [size]="16" />{{ 'common.remove' | t }}
+                </button>
+              </me-menu>
+            }
+          </header>
+
+          <dl class="facts">
+            <div>
+              <dt>{{ 'family.f.age' | t }}</dt>
+              <dd>{{ p.ageLabel }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'family.f.gender' | t }}</dt>
+              <dd>{{ 'gender.' + p.gender | t }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'family.f.bloodShort' | t }}</dt>
+              <dd [class.blood]="p.bloodGroup">{{ p.bloodGroup ?? '–' }}</dd>
+            </div>
+          </dl>
+
+          @if (p.phone) {
+            <p class="meta phone"><me-icon name="phone" [size]="14" />{{ p.phone }}</p>
+          }
+
+          <div class="health">
+            @for (x of p.allergies; track x) {
+              <span class="badge danger"><me-icon name="triangle-alert" [size]="12" />{{ x }}</span>
+            }
+            @for (x of p.conditions; track x) {
+              <span class="badge info">{{ x }}</span>
+            }
+            @if (!p.allergies.length && !p.conditions.length) {
+              <span class="small muted">{{ 'family.noHealth' | t }}</span>
+            }
+          </div>
+
+          <section class="history" [attr.aria-labelledby]="'hist-' + p.key">
+            <div class="history-head">
+              <h3 [attr.id]="'hist-' + p.key">{{ 'family.history' | t }}</h3>
+              <span class="counts">
+                @if (p.upcoming) {
+                  <span class="badge primary">{{ 'family.upcoming' | t: { n: p.upcoming } }}</span>
+                }
+                @if (p.past) {
+                  <span class="badge">{{ 'family.visits' | t: { n: p.past } }}</span>
+                }
+              </span>
+            </div>
+            @if (p.history.length) {
+              <ul class="list-plain hist-list" [attr.id]="'hlist-' + p.key">
+                @for (h of p.history; track h.a.id; let i = $index) {
+                  @if (open || i < preview) {
+                    <li animate.enter="anim-fade-in">
+                      <a class="hist-row" [routerLink]="['/patient/appointments', h.a.id]">
+                        <span class="hist-date tabular">
+                          <b>{{ h.a.date | dateLabel: 'dayMonth' }}</b>
+                          <small>{{ h.a.time | time12 }}</small>
+                        </span>
+                        <span class="hist-main">
+                          <strong class="truncate">{{ h.doctor }}</strong>
+                          <span class="truncate">{{ h.specialist }} · {{ 'mode.' + h.a.mode | t }}</span>
+                        </span>
+                        <me-status-badge [status]="h.a.status" />
+                      </a>
+                    </li>
+                  }
+                }
+              </ul>
+              @if (p.history.length > preview) {
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm more"
+                  (click)="toggleHistory(p.key)"
+                  [attr.aria-expanded]="open"
+                  [attr.aria-controls]="'hlist-' + p.key"
+                >
+                  {{ open ? ('common.showLess' | t) : ('family.showAll' | t: { n: p.history.length }) }}
+                  <me-icon [name]="open ? 'chevron-up' : 'chevron-down'" [size]="15" />
+                </button>
+              }
+            } @else {
+              <p class="small muted none"><me-icon name="calendar" [size]="15" />{{ 'family.historyEmpty' | t }}</p>
+            }
+          </section>
+
+          <footer class="person-foot">
+            <a class="btn btn-soft" routerLink="/patient/doctors" [queryParams]="p.id ? { memberId: p.id } : null">
+              <me-icon name="calendar-plus" [size]="17" />
+              {{ p.id ? ('family.book' | t: { name: p.name.split(' ')[0] }) : ('family.bookSelf' | t) }}
+            </a>
+            @if (p.member; as m) {
+              <button type="button" class="btn btn-ghost" (click)="openEdit(m)" [attr.aria-label]="'family.editAria' | t: { name: p.name }">
+                <me-icon name="pencil" [size]="16" />{{ 'common.edit' | t }}
+              </button>
+            } @else {
+              <a class="btn btn-ghost" routerLink="/patient/profile"><me-icon name="user-cog" [size]="16" />{{ 'family.editProfile' | t }}</a>
+            }
+          </footer>
+        </article>
+      }
+
+      @if (!family().length) {
+        <div class="card empty" animate.enter="anim-fade-up">
+          <me-empty-state icon="users" tone="pink" [title]="'family.empty.title' | t" [message]="'family.empty.body' | t">
+            <button type="button" class="btn btn-primary" (click)="openAdd()">
+              <me-icon name="user-plus" [size]="18" />{{ 'family.add' | t }}
+            </button>
+          </me-empty-state>
+        </div>
+      } @else {
+        <button type="button" class="add-tile" (click)="openAdd()">
+          <span class="add-icon"><me-icon name="plus" [size]="24" /></span>
+          <strong>{{ 'family.add' | t }}</strong>
+          <span class="small muted">{{ 'pdash.qa.familyHint' | t }}</span>
+        </button>
+      }
+    </div>
+  }
+</div>
+
+<me-modal
+  [(open)]="modalOpen"
+  [title]="editing() ? ('family.modal.edit' | t: { name: editing()!.name }) : ('family.modal.add' | t)"
+  [subtitle]="'family.modal.sub' | t"
+  [icon]="editing() ? 'pencil' : 'user-plus'"
+  size="lg"
+>
+  <form id="family-form" class="family-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <div class="form-grid">
+      <div class="field">
+        <label class="field-label" for="fm-name">{{ 'family.f.name' | t }}<span class="req" aria-hidden="true">*</span></label>
+        <input
+          id="fm-name"
+          class="input"
+          formControlName="name"
+          autocomplete="off"
+          maxlength="60"
+          data-autofocus
+          aria-required="true"
+          aria-describedby="fm-name-err"
+        />
+        <me-field-error id="fm-name-err" [control]="f.name" [force]="submitted()" />
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="fm-rel">{{ 'family.f.relation' | t }}<span class="req" aria-hidden="true">*</span></label>
+        <select id="fm-rel" class="select" formControlName="relation" aria-required="true" aria-describedby="fm-rel-err">
+          <option value="" disabled>{{ 'family.f.relationPick' | t }}</option>
+          @for (r of relations; track r) {
+            <option [value]="r">{{ 'family.rel.' + r | t }}</option>
+          }
+        </select>
+        <me-field-error id="fm-rel-err" [control]="f.relation" [force]="submitted()" />
+      </div>
+
+      <div class="field">
+        <span class="field-label" id="fm-gender-label">{{ 'family.f.gender' | t }}</span>
+        <me-segmented formControlName="gender" [options]="genderOptions()" labelledBy="fm-gender-label" block />
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="fm-dob">{{ 'family.f.dob' | t }}<span class="req" aria-hidden="true">*</span></label>
+        <input
+          id="fm-dob"
+          class="input"
+          type="date"
+          formControlName="dob"
+          [attr.max]="maxDob"
+          aria-required="true"
+          aria-describedby="fm-dob-hint fm-dob-err"
+        />
+        <span class="field-hint" id="fm-dob-hint">{{ 'family.f.dobHint' | t }}</span>
+        <me-field-error id="fm-dob-err" [control]="f.dob" [force]="submitted()" />
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="fm-phone">
+          {{ 'family.f.phone' | t }} <span class="opt">({{ 'common.optional' | t }})</span>
+        </label>
+        <input
+          id="fm-phone"
+          class="input"
+          type="tel"
+          inputmode="tel"
+          formControlName="phone"
+          autocomplete="off"
+          placeholder="+91 00000 10000"
+          aria-describedby="fm-phone-err"
+        />
+        <me-field-error id="fm-phone-err" [control]="f.phone" [force]="submitted()" />
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="fm-blood">
+          {{ 'family.f.blood' | t }} <span class="opt">({{ 'common.optional' | t }})</span>
+        </label>
+        <select id="fm-blood" class="select" formControlName="bloodGroup">
+          <option value="">{{ 'profile.f.bloodUnknown' | t }}</option>
+          @for (b of bloodGroups; track b) {
+            <option [value]="b">{{ b }}</option>
+          }
+        </select>
+      </div>
+    </div>
+
+    <fieldset class="health-set">
+      <legend>{{ 'family.f.health' | t }} <span class="opt">({{ 'common.optional' | t }})</span></legend>
+      <div class="field">
+        <label class="field-label" for="fm-allergies">{{ 'profile.f.allergies' | t }}</label>
+        <me-chip-input
+          inputId="fm-allergies"
+          formControlName="allergies"
+          [label]="'profile.f.allergies' | t"
+          [suggestions]="allergySuggestions()"
+        />
+      </div>
+      <div class="field">
+        <label class="field-label" for="fm-conditions">{{ 'profile.f.conditions' | t }}</label>
+        <me-chip-input
+          inputId="fm-conditions"
+          formControlName="conditions"
+          [label]="'profile.f.conditions' | t"
+          [suggestions]="conditionSuggestions()"
+        />
+      </div>
+    </fieldset>
+  </form>
+
+  <div modal-footer class="modal-actions">
+    <button type="button" class="btn btn-ghost" (click)="modalOpen.set(false)">{{ 'common.cancel' | t }}</button>
+    <button type="submit" form="family-form" class="btn btn-primary" [disabled]="saving()" [attr.aria-busy]="saving()">
+      @if (saving()) {
+        <me-icon class="anim-spin" name="loader" [size]="17" />{{ 'profile.saving' | t }}
+      } @else {
+        <me-icon name="check" [size]="17" />{{ 'family.save' | t }}
+      }
+    </button>
+  </div>
+</me-modal>

@@ -103,7 +103,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** each role logs in to its own layout, and guards block the other roles' pages.
 
-### Phase 5: Patient dashboard, profile and family members (§3A, §11)
+### Phase 5: Patient dashboard, profile and family members (§3A, §11) ✅
 - Personal dashboard: greeting, next-appointment card, quick actions, upcoming reminders, recent prescriptions, health summary and recommended doctors.
 - My Profile: edit personal details with validation, emergency contact, health information (blood group, allergies).
 - Family members: add, edit and remove (Self, Parent, Child, Spouse, Other). Each member has a separate appointment history.
