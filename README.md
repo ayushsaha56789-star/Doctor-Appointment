@@ -111,5 +111,7 @@ src/app/
 
 ## Documentation
 
+- [docs/MediEase-Project-Overview.pdf](docs/MediEase-Project-Overview.pdf): the whole project in plain language, with a summary of every build phase (22 pages).
+- [docs/MediEase-User-Guide.pdf](docs/MediEase-User-Guide.pdf): step-by-step help for patients, doctors and admins, with screenshots (37 pages).
 - [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md): the phased build plan and its status.
 - [docs/BACKEND_INTEGRATION.md](docs/BACKEND_INTEGRATION.md): notes for the backend team (endpoints, data models, what to replace).
