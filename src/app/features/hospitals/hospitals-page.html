@@ -1,0 +1,233 @@
+<div class="container">
+  <me-page-header [title]="'hosp.title' | t" [eyebrow]="'hosp.eyebrow' | t" [description]="'hosp.desc' | t" icon="hospital" />
+
+  <!-- Emergency first: the most important thing on this page. -->
+  <aside class="er-bar" [attr.aria-label]="'hosp.emergency' | t">
+    <span class="er-icon" aria-hidden="true"><me-icon name="siren" [size]="20" /></span>
+    <p>{{ 'hosp.emergencyBar' | t }}</p>
+    <div class="er-actions">
+      <a class="btn btn-danger btn-sm" href="tel:112"><me-icon name="phone" [size]="16" />112</a>
+      <a class="btn btn-secondary btn-sm" href="tel:108"><me-icon name="ambulance" [size]="16" />108</a>
+    </div>
+  </aside>
+
+  <section class="tools" [attr.aria-label]="'hosp.filters' | t">
+    <div class="tools-row">
+      <me-search-input
+        class="tools-search"
+        size="lg"
+        [(value)]="q"
+        [label]="'hosp.search.label' | t"
+        [placeholder]="'hosp.search.placeholder' | t"
+        controls="hosp-results"
+      />
+      <div class="loc">
+        @switch (locState()) {
+          @case ('on') {
+            <span class="loc-on" role="status">
+              <me-icon name="locate-fixed" [size]="18" />
+              <span>{{ 'hosp.loc.on' | t }}</span>
+            </span>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="clearLocation()">
+              <me-icon name="x" [size]="16" />{{ 'hosp.loc.clear' | t }}
+            </button>
+          }
+          @case ('locating') {
+            <button type="button" class="btn btn-secondary btn-lg" disabled aria-busy="true">
+              <me-icon name="loader" [size]="18" class="anim-spin" />{{ 'hosp.loc.locating' | t }}
+            </button>
+          }
+          @default {
+            <button type="button" class="btn btn-secondary btn-lg" (click)="locate()" aria-describedby="hosp-loc-hint">
+              <me-icon name="locate" [size]="18" />{{ 'hosp.loc.use' | t }}
+            </button>
+          }
+        }
+      </div>
+    </div>
+    <p id="hosp-loc-hint" class="loc-hint tiny muted"><me-icon name="lock" [size]="13" />{{ 'hosp.loc.private' | t }}</p>
+    @if (locError(); as err) {
+      <p class="alert alert-warning loc-error" role="alert">
+        <me-icon name="triangle-alert" [size]="18" />
+        <span>{{ err | t }}</span>
+        @if (locState() !== 'unsupported') {
+          <button type="button" class="btn btn-ghost btn-sm" (click)="locate()"><me-icon name="refresh-cw" [size]="15" />{{ 'common.retry' | t }}</button>
+        }
+      </p>
+    }
+
+    <div class="chips" role="group" [attr.aria-label]="'hosp.filter.type' | t">
+      <button type="button" class="chip" [attr.aria-pressed]="kind() === 'all'" (click)="kind.set('all')">
+        {{ 'hosp.filter.all' | t }}
+      </button>
+      @for (k of kinds(); track k.id) {
+        <button type="button" class="chip" [attr.aria-pressed]="kind() === k.id" (click)="kind.set(k.id)">
+          <me-icon [name]="k.icon" [size]="15" />{{ 'hosp.kind.' + k.id | t }}<span class="count-pill">{{ k.count }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="tools-row tools-sub">
+      <div class="switches">
+        <label class="switch">
+          <input type="checkbox" role="switch" [checked]="emergencyOnly()" (change)="emergencyOnly.set(checked($event))" />
+          <span class="track"></span>
+          {{ 'hosp.filter.emergency' | t }}
+        </label>
+        <label class="switch">
+          <input type="checkbox" role="switch" [checked]="openNow()" (change)="openNow.set(checked($event))" />
+          <span class="track"></span>
+          {{ 'hosp.filter.openNow' | t }}
+        </label>
+      </div>
+      <div class="sort">
+        <label class="field-label" for="hosp-sort">{{ 'hosp.sort.label' | t }}</label>
+        <select id="hosp-sort" class="select" [value]="sort()" (change)="setSort($any($event.target).value)">
+          @if (loc()) {
+            <option value="distance" [selected]="sort() === 'distance'">{{ 'hosp.sort.distance' | t }}</option>
+          }
+          <option value="rating" [selected]="sort() === 'rating'">{{ 'hosp.sort.rating' | t }}</option>
+          <option value="name" [selected]="sort() === 'name'">{{ 'hosp.sort.name' | t }}</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <div class="results-bar">
+    <p class="results-count" role="status" aria-live="polite">
+      <strong>{{ countText() }}</strong>
+      @if (locState() === 'on' && sort() === 'distance') {
+        <span class="muted"> · {{ 'hosp.loc.found' | t }}</span>
+      }
+    </p>
+    @if (hasFilters()) {
+      <button type="button" class="btn btn-ghost btn-sm" (click)="clearFilters()">
+        <me-icon name="rotate-ccw" [size]="15" />{{ 'hosp.filter.clear' | t }}
+      </button>
+    }
+    <span class="sim-tag">{{ 'hosp.sim' | t }}</span>
+    @if (!desktop()) {
+      <me-segmented class="view-toggle" size="sm" [options]="viewOptions()" [value]="view()" (valueChange)="setView($event)" [label]="'hosp.view.label' | t" />
+    }
+  </div>
+
+  <div class="layout" [class.show-map]="view() === 'map'">
+    <div class="list-col" id="hosp-results">
+      @if (!ready()) {
+        <me-skeleton variant="card" [count]="3" />
+      } @else if (!rows().length) {
+        <me-empty-state icon="search-x" [title]="'hosp.empty' | t" [message]="'hosp.emptyMsg' | t">
+          @if (hasFilters()) {
+            <button type="button" class="btn btn-primary" (click)="clearFilters()"><me-icon name="rotate-ccw" [size]="16" />{{ 'hosp.filter.clear' | t }}</button>
+          }
+        </me-empty-state>
+      } @else {
+        <ol class="cards list-plain">
+          @for (r of rows(); track r.h.id) {
+            @let h = r.h;
+            @let open = expanded().has(h.id);
+            <li>
+              <article
+                class="hcard"
+                [id]="'hosp-' + h.id"
+                [class.is-selected]="selected() === h.id"
+                [class.is-hover]="hovered() === h.id"
+                [attr.aria-labelledby]="'hosp-name-' + h.id"
+                (mouseenter)="hovered.set(h.id)"
+                (mouseleave)="unhover(h.id)"
+                (focusin)="hovered.set(h.id)"
+                (focusout)="unhover(h.id)"
+              >
+                <header class="hc-head">
+                  <span class="hc-num" [class.is-er]="h.emergency" [class.is-closed]="!r.open" aria-hidden="true">{{ r.n }}</span>
+                  <div class="hc-titles">
+                    <h2 class="hc-name" [id]="'hosp-name-' + h.id">{{ h.name }}</h2>
+                    <p class="hc-kind">{{ 'hosp.kind.' + h.kind | t }} · {{ h.area }}, {{ h.city }}</p>
+                  </div>
+                  @if (r.km !== null) {
+                    <span class="hc-dist"><me-icon name="navigation" [size]="14" />{{ distance(r.km) }}</span>
+                  }
+                </header>
+
+                <div class="hc-badges">
+                  @if (h.emergency) {
+                    <span class="badge danger"><me-icon name="siren" [size]="13" />{{ 'hosp.emergency' | t }}</span>
+                  }
+                  @if (h.open24x7) {
+                    <span class="badge success"><span class="status-dot live"></span>{{ 'hosp.open24' | t }}</span>
+                  } @else if (r.open) {
+                    <span class="badge success"><span class="status-dot live"></span>{{ 'hosp.openNow' | t }}</span>
+                  } @else {
+                    <span class="badge">{{ 'hosp.closedNow' | t }}</span>
+                  }
+                  <me-rating class="hc-rating" [value]="h.rating" [size]="14" showValue [count]="h.reviewCount" />
+                </div>
+
+                <dl class="hc-facts">
+                  <div>
+                    <dt><me-icon name="map-pin" [size]="16" /><span class="sr-only">{{ 'hosp.address' | t }}</span></dt>
+                    <dd>{{ h.address }}, {{ h.area }}, {{ h.city }} {{ h.pincode }}</dd>
+                  </div>
+                  <div>
+                    <dt><me-icon name="clock" [size]="16" /><span class="sr-only">{{ 'hosp.hours' | t }}</span></dt>
+                    <dd>{{ r.hours }}</dd>
+                  </div>
+                  <div>
+                    <dt><me-icon name="phone" [size]="16" /><span class="sr-only">{{ 'hosp.phone' | t }}</span></dt>
+                    <dd class="tabular">{{ h.phone }} <span class="tiny muted">({{ 'hosp.phone' | t }})</span></dd>
+                  </div>
+                </dl>
+
+                @if (r.departments.length) {
+                  <div class="hc-depts">
+                    <p class="hc-label">{{ 'hosp.departments' | t }}</p>
+                    <ul class="list-plain hc-tags" [id]="'hosp-depts-' + h.id">
+                      @for (d of r.departments; track $index) {
+                        @if (open || $index < 4) {
+                          <li>{{ d | l10n }}</li>
+                        }
+                      }
+                      @if (r.departments.length > 4) {
+                        <li>
+                          <button type="button" class="hc-more" [attr.aria-expanded]="open" [attr.aria-controls]="'hosp-depts-' + h.id" (click)="toggleDepartments(h.id)">
+                            {{ open ? ('hosp.less' | t) : ('hosp.more' | t: { n: r.departments.length - 4 }) }}
+                          </button>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                }
+
+                <p class="hc-meta tiny muted">
+                  @if (h.beds) {
+                    <span><me-icon name="bed" [size]="13" />{{ 'hosp.beds' | t: { n: h.beds } }}</span>
+                  }
+                  <span>{{ 'hosp.since' | t: { y: h.established } }}</span>
+                  @if (r.doctorCount) {
+                    <span><me-icon name="stethoscope" [size]="13" />{{ 'hosp.doctorsHere' | t: { n: r.doctorCount } }}</span>
+                  }
+                </p>
+
+                <footer class="hc-actions">
+                  <a class="btn btn-primary btn-sm" [href]="directions(h)" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'hosp.directionsAria' | t: { name: h.name }">
+                    <me-icon name="route" [size]="16" />{{ 'hosp.directions' | t }}<me-icon name="external-link" [size]="13" />
+                  </a>
+                  <button type="button" class="btn btn-secondary btn-sm" [attr.aria-pressed]="selected() === h.id" (click)="showOnMap(h)">
+                    <me-icon name="map-pinned" [size]="16" />{{ 'hosp.showOnMap' | t }}
+                  </button>
+                  <a class="btn btn-ghost btn-sm" [routerLink]="doctorsLink()" [queryParams]="{ city: h.city }">
+                    <me-icon name="users" [size]="16" />{{ 'hosp.findDoctors' | t: { city: h.city } }}
+                  </a>
+                </footer>
+              </article>
+            </li>
+          }
+        </ol>
+      }
+    </div>
+
+    <div class="map-col">
+      <me-hospital-map [items]="rows()" [user]="loc()" [(selected)]="selected" [(hovered)]="hovered" />
+    </div>
+  </div>
+</div>

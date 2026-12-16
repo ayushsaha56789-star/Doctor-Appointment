@@ -1,0 +1,268 @@
+// Unencapsulated (Leaflet builds its own DOM); every selector is scoped under .me-hospital-map.
+.me-hospital-map {
+  display: block;
+  height: 100%;
+  min-height: 320px;
+
+  .hmap {
+    position: relative;
+    isolation: isolate;
+    z-index: 0;
+    height: 100%;
+    min-height: inherit;
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface-3);
+    box-shadow: var(--shadow-sm);
+  }
+  .hmap-canvas {
+    position: absolute;
+    inset: 0;
+    background: var(--surface-3);
+    font: inherit;
+    &:focus-visible {
+      outline: 3px solid var(--primary);
+      outline-offset: -3px;
+    }
+  }
+  .hmap-offline {
+    position: absolute;
+    z-index: 1000;
+    inset-inline: 0.75rem;
+    top: 0.75rem;
+    margin-inline-start: 3rem;
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius);
+    background: var(--warning-soft);
+    color: var(--text);
+    font-size: 0.8rem;
+    box-shadow: var(--shadow-sm);
+    me-icon {
+      flex: none;
+      color: var(--warning);
+    }
+  }
+  .hmap-fit {
+    position: absolute;
+    z-index: 1000;
+    top: 0.75rem;
+    inset-inline-end: 0.75rem;
+    box-shadow: var(--shadow-sm);
+    span {
+      @media (max-width: 480px) {
+        display: none;
+      }
+    }
+  }
+
+  // ---- Leaflet chrome in the app's look ----
+  .leaflet-container {
+    font-family: inherit;
+    background: var(--surface-3);
+  }
+  .leaflet-bar {
+    border: 1px solid var(--border) !important;
+    box-shadow: var(--shadow-sm) !important;
+    border-radius: var(--radius) !important;
+    overflow: hidden;
+    a {
+      background: var(--surface);
+      color: var(--text);
+      border-bottom-color: var(--border);
+      width: 34px;
+      height: 34px;
+      line-height: 34px;
+      &:hover {
+        background: var(--surface-2);
+      }
+      &:focus-visible {
+        outline: 3px solid var(--primary);
+        outline-offset: -3px;
+      }
+    }
+  }
+  .leaflet-control-attribution {
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    color: var(--text-2);
+    font-size: 0.68rem;
+    a {
+      color: var(--primary-strong);
+    }
+  }
+  .leaflet-popup-content-wrapper,
+  .leaflet-popup-tip {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+  }
+  .leaflet-popup-content-wrapper {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+  }
+  .leaflet-popup-content {
+    margin: 0.75rem 0.875rem;
+    line-height: 1.4;
+  }
+  .leaflet-container a.leaflet-popup-close-button {
+    color: var(--text-muted);
+    width: 28px;
+    height: 28px;
+    font-size: 18px;
+    &:hover {
+      color: var(--text);
+    }
+  }
+  .leaflet-tooltip {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  // ---- Pins ----
+  .hmap-marker {
+    background: none;
+    border: 0;
+    &:focus-visible {
+      outline: none;
+      .hmap-pin {
+        box-shadow:
+          0 0 0 3px var(--surface),
+          0 0 0 6px var(--primary);
+      }
+    }
+  }
+  .hmap-pin {
+    --pin: var(--primary);
+    position: absolute;
+    left: 2px;
+    top: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 50% 50% 50% 4px;
+    rotate: -45deg;
+    display: grid;
+    place-items: center;
+    background: var(--pin);
+    border: 2px solid #fff;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    transition:
+      scale 160ms var(--ease-out),
+      background 160ms var(--ease-out);
+    transform-origin: 50% 100%;
+    &.is-er {
+      --pin: #d92d20;
+    }
+    &.is-closed {
+      --pin: #667085;
+    }
+  }
+  .hmap-num {
+    rotate: 45deg;
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .hmap-marker.is-hover .hmap-pin {
+    scale: 1.15;
+  }
+  .hmap-marker.is-selected .hmap-pin {
+    scale: 1.3;
+    background: var(--text);
+    border-color: var(--pin);
+  }
+  .hmap-marker.is-selected .hmap-num {
+    color: var(--surface);
+  }
+
+  .hmap-user-icon {
+    background: none;
+    border: 0;
+  }
+  .hmap-user {
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: 2px;
+    border-radius: 50%;
+    background: #2e90fa;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 0 rgba(46, 144, 250, 0.5);
+    animation: hmap-you 2s infinite;
+  }
+  @keyframes hmap-you {
+    0% {
+      box-shadow: 0 0 0 0 rgba(46, 144, 250, 0.55);
+    }
+    70% {
+      box-shadow: 0 0 0 16px rgba(46, 144, 250, 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(46, 144, 250, 0);
+    }
+  }
+
+  // ---- Popup content ----
+  .hmap-pop {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 190px;
+    p {
+      margin: 0;
+    }
+  }
+  .hmap-pop-title {
+    font-weight: 700;
+    font-size: 0.9rem;
+    padding-inline-end: 1rem;
+  }
+  .hmap-pop-er {
+    justify-self: start;
+    padding: 0.05rem 0.45rem;
+    border-radius: var(--radius-full);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 0.68rem;
+    font-weight: 700;
+  }
+  .hmap-pop-meta {
+    font-size: 0.75rem;
+    color: var(--text-2);
+  }
+  .hmap-pop-status {
+    font-size: 0.75rem;
+    font-weight: 600;
+    &.is-open {
+      color: var(--success);
+    }
+    &.is-closed {
+      color: var(--text-muted);
+    }
+  }
+  .hmap-pop-link {
+    margin-top: 0.35rem;
+    justify-self: start;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--primary-strong) !important;
+  }
+}
+
+// Dark theme: darken the OSM raster tiles so the map doesn't glare.
+[data-theme='dark'] .me-hospital-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.7);
+}
+[data-motion='reduced'] .me-hospital-map {
+  .hmap-user {
+    animation: none;
+  }
+  .hmap-pin {
+    transition: none;
+  }
+}

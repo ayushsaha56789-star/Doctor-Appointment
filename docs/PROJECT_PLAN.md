@@ -216,7 +216,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** all four modules work and their data persists.
 
-### Phase 12: Online consultation and nearby hospitals (§13, §16)
+### Phase 12: Online consultation and nearby hospitals (§13, §16) ✅
 - Online consultations:
   - upcoming and past list;
   - join screen with a device check and waiting room;

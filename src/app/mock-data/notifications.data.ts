@@ -69,7 +69,7 @@ export function createNotifications(appointments: Appointment[]): AppNotificatio
       eventAt('a3', 'completed'), { link: '/patient/appointments/a3' }),
     n('u-p1', 'prescription',
       { en: 'New prescription available', hi: 'नया पर्चा उपलब्ध है' },
-      { en: 'Dr. Ananya Rao added a prescription after your visit. It is saved in your records.', hi: 'डॉ. अनन्या राव ने आपकी विज़िट के बाद पर्चा जोड़ा है। यह आपके रिकॉर्ड में सुरक्षित है।' },
+      { en: 'Dr. Ananya Rao added a prescription after your visit. It is saved in your records.', hi: 'डॉ. अनन्या राव ने आपकी विज़िट के बाद पर्चा जोड़ा है। यह आपके रिकॉर्ड में सहेजा गया है।' },
       eventAt('a3', 'prescription'), { link: '/patient/records', read: true }),
     n('u-p1', 'payment',
       { en: 'Refund processed (simulated)', hi: 'रिफ़ंड पूरा हुआ (सिम्युलेटेड)' },

@@ -1,0 +1,553 @@
+<a class="skip-link" href="#room-main">{{ 'app.skipToContent' | t }}</a>
+
+<header class="room-top">
+  <a class="btn btn-ghost btn-sm back" [routerLink]="backLink()">
+    <me-icon name="arrow-left" />
+    <span class="back-text">{{ backLabel() | t }}</span>
+  </a>
+  <div class="top-title">
+    <me-logo [size]="30" markOnly />
+    <div>
+      <p class="top-h">{{ 'consult.room.title' | t }}</p>
+      @if (appt(); as a) {
+        <p class="tiny muted tabular">{{ 'consult.sum.code' | t }} {{ a.code }}</p>
+      }
+    </div>
+  </div>
+  <span class="sim-tag" [meTooltip]="'consult.simLabel' | t" meTooltipPlacement="bottom"><me-icon name="video" [size]="14" />{{ 'consult.simShort' | t }}</span>
+</header>
+
+<p class="sr-only" aria-live="polite">{{ announce() }}</p>
+
+<main id="room-main" class="room-main" tabindex="-1">
+  @if (!ready()) {
+    <div class="container narrow">
+      <me-skeleton variant="card" [count]="2" />
+    </div>
+  } @else if (appt() && viewer() && (gate() === 'summary' || phase() === 'ended')) {
+    <!-- ================= Summary ================= -->
+    @let a = appt()!;
+    <section class="container narrow summary anim-fade-up" aria-labelledby="sum-title">
+      <div class="sum-head">
+        @if (phase() === 'ended') {
+          <me-success-check [size]="64" />
+        } @else {
+          <span class="sum-icon" aria-hidden="true"><me-icon name="clipboard-list" [size]="30" /></span>
+        }
+        <div>
+          <h1 id="sum-title">{{ (phase() === 'ended' ? 'consult.sum.title' : 'consult.sum.titleDone') | t }}</h1>
+          <p class="muted">
+            @if (viewer() === 'doctor') {
+              {{ 'consult.sum.youSaw' | t }}: <strong>{{ a.patientName }}</strong>
+            } @else {
+              {{ 'consult.sum.with' | t: { name: doctor()?.name ?? '' } }} · {{ spec() | l10n }}
+            }
+          </p>
+        </div>
+      </div>
+
+      <dl class="facts card">
+        <div>
+          <dt>{{ 'consult.sum.duration' | t }}</dt>
+          <dd class="tabular">{{ durationText() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'consult.sum.date' | t }}</dt>
+          <dd>{{ a.date | dateLabel: 'medium' }} · {{ a.time | time12 }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'consult.sum.code' | t }}</dt>
+          <dd class="tabular">{{ a.code }}</dd>
+        </div>
+      </dl>
+
+      @if (!note() && !rx()) {
+        <div class="alert neutral" role="status">
+          <me-icon name="notebook-pen" />
+          <p>{{ (viewer() === 'doctor' ? 'consult.sum.pendingDoctor' : 'consult.sum.pendingPatient') | t }}</p>
+        </div>
+      }
+
+      @if (note() || rx()) {
+        <div class="sum-grid">
+          @if (note(); as n) {
+            <article class="card sum-card">
+              <h2><me-icon name="notebook-pen" [size]="18" />{{ 'consult.sum.notes' | t }}</h2>
+              <dl class="kv">
+                <dt>{{ 'consult.sum.complaint' | t }}</dt>
+                <dd>{{ n.chiefComplaint }}</dd>
+                @if (n.observations) {
+                  <dt>{{ 'consult.sum.observations' | t }}</dt>
+                  <dd>{{ n.observations }}</dd>
+                }
+                @if (n.vitals; as v) {
+                  <dt>{{ 'consult.sum.vitals' | t }}</dt>
+                  <dd class="vitals tabular">
+                    @if (v.bp) {
+                      <span>BP {{ v.bp }}</span>
+                    }
+                    @if (v.pulse) {
+                      <span>{{ v.pulse }} bpm</span>
+                    }
+                    @if (v.tempF) {
+                      <span>{{ v.tempF }} °F</span>
+                    }
+                    @if (v.spo2) {
+                      <span>SpO₂ {{ v.spo2 }}%</span>
+                    }
+                    @if (v.weightKg) {
+                      <span>{{ v.weightKg }} kg</span>
+                    }
+                  </dd>
+                }
+                @if (n.plan) {
+                  <dt>{{ 'consult.sum.plan' | t }}</dt>
+                  <dd>{{ n.plan }}</dd>
+                }
+              </dl>
+              @if (viewer() === 'doctor' && n.privateNote) {
+                <p class="private small"><me-icon name="lock" [size]="14" /><strong>{{ 'consult.sum.private' | t }}:</strong> {{ n.privateNote }}</p>
+              }
+            </article>
+          }
+
+          @if (rx(); as r) {
+            <article class="card sum-card">
+              <h2><me-icon name="pill" [size]="18" />{{ 'consult.sum.rx' | t }}</h2>
+              @if (r.diagnosis) {
+                <p class="small"><strong>{{ 'consult.sum.diagnosis' | t }}:</strong> {{ r.diagnosis }}</p>
+              }
+              <ul class="list-plain meds">
+                @for (m of r.medicines; track $index) {
+                  <li>
+                    <p class="med-name">{{ m.name }}</p>
+                    <p class="tiny muted">
+                      {{ 'consult.sum.dosage' | t: { dose: m.dosage, freq: m.frequency } }} · {{ timingKey(m.timing) | t }} ·
+                      {{ 'consult.sum.days' | t: { n: m.durationDays } }}
+                    </p>
+                    @if (m.instructions) {
+                      <p class="tiny">{{ m.instructions }}</p>
+                    }
+                  </li>
+                }
+              </ul>
+              @if (r.advice.length) {
+                <p class="small sub">{{ 'consult.sum.advice' | t }}</p>
+                <ul class="bullets small">
+                  @for (x of r.advice; track $index) {
+                    <li>{{ x }}</li>
+                  }
+                </ul>
+              }
+              @if (r.tests.length) {
+                <p class="small sub">{{ 'consult.sum.tests' | t }}</p>
+                <ul class="bullets small">
+                  @for (x of r.tests; track $index) {
+                    <li>{{ x }}</li>
+                  }
+                </ul>
+              }
+            </article>
+          }
+        </div>
+      }
+
+      <article class="card follow">
+        <span class="follow-icon" aria-hidden="true"><me-icon name="calendar-clock" /></span>
+        <div>
+          <h2>{{ 'consult.sum.followUp' | t }}</h2>
+          @if (followUp(); as f) {
+            <p class="small">{{ 'consult.sum.followUpOn' | t: { date: (f | dateLabel: 'full') } }}</p>
+          } @else {
+            <p class="small muted">{{ 'consult.sum.noFollowUp' | t }}</p>
+          }
+        </div>
+        @if (viewer() === 'patient' && followUp() && doctor()?.status === 'active') {
+          <a class="btn btn-soft btn-sm" [routerLink]="['/patient/book', a.doctorId]" [queryParams]="{ followUpOf: a.id, mode: 'video' }">
+            <me-icon name="calendar-plus" />{{ 'consult.sum.bookFollowUp' | t }}
+          </a>
+        }
+      </article>
+
+      <div class="sum-actions">
+        @if (viewer() === 'patient') {
+          <a class="btn btn-primary" routerLink="/patient/reviews" [queryParams]="{ write: a.id }"><me-icon name="star" />{{ 'consult.sum.rate' | t }}</a>
+          <a class="btn btn-secondary" [routerLink]="['/patient/appointments', a.id]">{{ 'consult.room.viewAppointment' | t }}</a>
+          <a class="btn btn-ghost" routerLink="/patient/appointments"><me-icon name="arrow-left" />{{ 'consult.sum.backAppointments' | t }}</a>
+        } @else {
+          <a class="btn btn-primary" [routerLink]="['/doctor/consult', a.id]"><me-icon name="notebook-pen" />{{ 'consult.sum.writeNotes' | t }}</a>
+          <a class="btn btn-ghost" routerLink="/doctor/appointments"><me-icon name="arrow-left" />{{ 'consult.sum.backAppointments' | t }}</a>
+        }
+        @if (phase() === 'ended' && canJoinNow()) {
+          <button type="button" class="btn btn-ghost" (click)="rejoin()"><me-icon name="rotate-ccw" />{{ 'consult.sum.rejoin' | t }}</button>
+        }
+      </div>
+    </section>
+  } @else if (gate() !== 'room') {
+    <!-- ================= Not available ================= -->
+    <div class="container narrow">
+      <div class="card gate-card anim-fade-up">
+        @switch (gate()) {
+          @case ('missing') {
+            <me-empty-state icon="search-x" tone="navy" [title]="'consult.room.notFound' | t" [message]="'consult.room.notFoundMsg' | t">
+              <a class="btn btn-primary btn-sm" [routerLink]="backLink()">{{ backLabel() | t }}</a>
+            </me-empty-state>
+          }
+          @case ('denied') {
+            <me-empty-state icon="lock" tone="amber" [title]="'consult.room.noAccess' | t" [message]="'consult.room.noAccessMsg' | t">
+              <a class="btn btn-primary btn-sm" [routerLink]="backLink()">{{ backLabel() | t }}</a>
+            </me-empty-state>
+          }
+          @case ('in-person') {
+            <me-empty-state icon="hospital" tone="teal" [title]="'consult.room.inPerson' | t" [message]="'consult.room.inPersonMsg' | t">
+              <a class="btn btn-primary btn-sm" [routerLink]="detailLink()">{{ 'consult.room.viewAppointment' | t }}</a>
+            </me-empty-state>
+          }
+          @case ('pending') {
+            <me-empty-state icon="hourglass" tone="amber" [title]="'consult.list.awaitingConfirm' | t" [message]="'consult.room.pendingMsg' | t">
+              <a class="btn btn-primary btn-sm" [routerLink]="detailLink()">{{ 'consult.room.viewAppointment' | t }}</a>
+              <a class="btn btn-ghost btn-sm" [routerLink]="backLink()">{{ backLabel() | t }}</a>
+            </me-empty-state>
+          }
+          @case ('inactive') {
+            <me-empty-state
+              icon="calendar-x"
+              tone="red"
+              [title]="'consult.room.inactive' | t"
+              [message]="'consult.room.inactiveMsg' | t: { status: ('status.' + appt()?.status | t) }"
+            >
+              <a class="btn btn-primary btn-sm" [routerLink]="detailLink()">{{ 'consult.room.viewAppointment' | t }}</a>
+              <a class="btn btn-ghost btn-sm" [routerLink]="backLink()">{{ backLabel() | t }}</a>
+            </me-empty-state>
+          }
+          @default {
+            <me-empty-state icon="history" tone="navy" [title]="'consult.room.over' | t" [message]="'consult.room.overMsg' | t">
+              <a class="btn btn-primary btn-sm" [routerLink]="detailLink()">{{ 'consult.room.viewAppointment' | t }}</a>
+              @if (viewer() === 'patient' && doctor()?.status === 'active') {
+                <a class="btn btn-soft btn-sm" [routerLink]="['/patient/book', appt()!.doctorId]" [queryParams]="{ mode: 'video' }">{{ 'consult.list.bookAgain' | t }}</a>
+              }
+            </me-empty-state>
+          }
+        }
+      </div>
+    </div>
+  } @else {
+    @let a = appt()!;
+    <ng-template #selfVisual let-big="big">
+      @if (viewer() === 'doctor' && doctor(); as d) {
+        <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="big ? 120 : 56" [name]="d.name" />
+      } @else {
+        <me-avatar [name]="myName()" [size]="big ? 112 : 52" />
+      }
+    </ng-template>
+    <ng-template #otherVisual let-size="size">
+      @if (viewer() === 'patient' && doctor(); as d) {
+        <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="size" [name]="d.name" />
+      } @else {
+        <me-avatar [name]="a.patientName" [size]="size" tone="purple" />
+      }
+    </ng-template>
+
+    @switch (phase()) {
+      @case ('prejoin') {
+        <!-- ================= Pre-join ================= -->
+        <section class="container prejoin anim-fade-up" aria-labelledby="pre-title">
+          <div class="pre-left">
+            <div class="pre-head">
+              <h1 id="pre-title">{{ 'consult.pre.title' | t }}</h1>
+              <p class="muted">{{ 'consult.pre.subtitle' | t }}</p>
+            </div>
+
+            <div class="preview" [class.live]="showVideo()">
+              @if (showVideo()) {
+                <video class="self-video" [meSrcObject]="stream()" aria-hidden="true"></video>
+              } @else {
+                <div class="preview-fallback">
+                  <ng-container *ngTemplateOutlet="selfVisual; context: { big: true }" />
+                  <p class="small">{{ (camState() === 'ready' ? 'consult.pre.previewOff' : devLabel(camState())) | t }}</p>
+                </div>
+              }
+              <span class="tile-name">{{ 'consult.call.you' | t }}</span>
+              @if (micState() === 'ready') {
+                <span
+                  class="level"
+                  role="meter"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  [attr.aria-valuenow]="micPct()"
+                  [attr.aria-label]="'consult.pre.level' | t"
+                >
+                  @for (b of [0.1, 0.25, 0.4, 0.55, 0.7]; track b) {
+                    <i [class.on]="micOn() && micLevel() > b"></i>
+                  }
+                </span>
+              }
+              <div class="preview-controls">
+                <button
+                  type="button"
+                  class="round-btn"
+                  [class.off]="!micOn()"
+                  [attr.aria-pressed]="!micOn()"
+                  [attr.aria-label]="(micOn() ? 'consult.call.micOn' : 'consult.call.micOff') | t"
+                  [meTooltip]="(micOn() ? 'consult.call.micOn' : 'consult.call.micOff') | t"
+                  (click)="toggleMic()"
+                >
+                  <me-icon [name]="micOn() ? 'mic' : 'mic-off'" />
+                </button>
+                <button
+                  type="button"
+                  class="round-btn"
+                  [class.off]="!camOn()"
+                  [attr.aria-pressed]="!camOn()"
+                  [attr.aria-label]="(camOn() ? 'consult.call.camOn' : 'consult.call.camOff') | t"
+                  [meTooltip]="(camOn() ? 'consult.call.camOn' : 'consult.call.camOff') | t"
+                  (click)="toggleCam()"
+                >
+                  <me-icon [name]="camOn() ? 'video' : 'video-off'" />
+                </button>
+              </div>
+            </div>
+
+            <ul class="list-plain devices" aria-live="polite">
+              <li>
+                <me-icon name="camera" [size]="18" />
+                <span>{{ 'consult.pre.camera' | t }}</span>
+                <span class="badge" [class]="devTone(camState())">{{ devLabel(camState()) | t }}</span>
+              </li>
+              <li>
+                <me-icon name="mic" [size]="18" />
+                <span>{{ 'consult.pre.mic' | t }}</span>
+                <span class="badge" [class]="devTone(micState())">{{ devLabel(micState()) | t }}</span>
+              </li>
+              <li>
+                <me-icon name="wifi" [size]="18" />
+                <span>{{ 'consult.pre.connection' | t }}</span>
+                <span class="badge success">{{ 'consult.pre.connectionOk' | t }}</span>
+              </li>
+            </ul>
+
+            @if (deviceError(); as e) {
+              <div class="alert warning" role="status">
+                <me-icon name="triangle-alert" />
+                <p class="small">{{ e | t }}</p>
+              </div>
+            }
+
+            <div class="pre-check">
+              <button type="button" class="btn btn-secondary" [disabled]="checking()" (click)="checkDevices()">
+                <me-icon [name]="checking() ? 'loader' : camState() === 'idle' ? 'camera' : 'refresh-cw'" [class.anim-spin]="checking()" />
+                {{ (checking() ? 'consult.pre.checking' : camState() === 'idle' ? 'consult.pre.check' : 'consult.pre.recheck') | t }}
+              </button>
+              <p class="tiny muted"><me-icon name="lock" [size]="13" />{{ 'consult.pre.privacy' | t }}</p>
+            </div>
+          </div>
+
+          <aside class="card pre-right">
+            <p class="eyebrow">{{ 'consult.pre.with' | t }}</p>
+            <div class="other">
+              <ng-container *ngTemplateOutlet="otherVisual; context: { size: 64 }" />
+              <div>
+                <h2>{{ otherName() }}</h2>
+                @if (viewer() === 'patient') {
+                  <p class="small muted">{{ spec() | l10n }}</p>
+                } @else if (a.memberId) {
+                  <p class="small muted">{{ 'consult.list.forMember' | t: { name: a.patientName } }}</p>
+                }
+              </div>
+            </div>
+            <ul class="list-plain when">
+              <li><me-icon name="calendar" [size]="16" />{{ a.date | dateLabel: 'full' }}</li>
+              <li><me-icon name="clock" [size]="16" />{{ a.time | time12 }} · {{ 'consult.sum.slot' | t: { n: a.durationMin } }}</li>
+            </ul>
+            @if (a.reason) {
+              <div class="reason">
+                <p class="tiny muted">{{ 'consult.pre.reason' | t }}</p>
+                <p class="small">{{ a.reason }}</p>
+              </div>
+            }
+
+            <div class="join-box" aria-live="polite">
+              @if (canJoinNow()) {
+                <p class="open-now"><span class="status-dot live" aria-hidden="true"></span>{{ 'consult.live' | t }}</p>
+                <button type="button" class="btn btn-gradient btn-lg btn-block" (click)="join()">
+                  <me-icon name="video" />{{ 'consult.joinCall' | t }}
+                </button>
+                <p class="tiny muted center">{{ 'consult.pre.joiningAs' | t: { name: myName() } }}</p>
+              } @else {
+                <p class="cd tabular" aria-hidden="true">{{ opensIn() }}</p>
+                <p class="small muted center">{{ 'consult.pre.notYet' | t: { n: joinEarly, t: opensIn() } }}</p>
+                <p class="tiny muted center">{{ 'consult.list.opensAt' | t: { time: opensAt() } }}</p>
+                <button type="button" class="btn btn-primary btn-lg btn-block" disabled>
+                  <me-icon name="video" />{{ 'consult.joinCall' | t }}
+                </button>
+              }
+            </div>
+
+            <div class="tips">
+              <p class="small strong">{{ 'consult.pre.tipsTitle' | t }}</p>
+              <ul class="list-plain">
+                @if (viewer() === 'doctor') {
+                  <li><me-icon name="check" [size]="15" />{{ 'consult.pre.tipDoc1' | t }}</li>
+                  <li><me-icon name="check" [size]="15" />{{ 'consult.pre.tipDoc2' | t }}</li>
+                  <li><me-icon name="check" [size]="15" />{{ 'consult.pre.tip1' | t }}</li>
+                } @else {
+                  <li><me-icon name="check" [size]="15" />{{ 'consult.pre.tip1' | t }}</li>
+                  <li><me-icon name="check" [size]="15" />{{ 'consult.pre.tip2' | t }}</li>
+                  <li><me-icon name="check" [size]="15" />{{ 'consult.pre.tip3' | t }}</li>
+                }
+              </ul>
+            </div>
+
+            <p class="sim-note tiny"><span class="sim-tag">{{ 'consult.simShort' | t }}</span>{{ 'consult.simLabel' | t }}</p>
+          </aside>
+        </section>
+      }
+
+      @case ('waiting') {
+        <!-- ================= Waiting room ================= -->
+        <section class="container narrow waiting anim-fade-up" aria-labelledby="wait-title">
+          <div class="wait-visual" aria-hidden="true">
+            <span class="wave w1"></span>
+            <span class="wave w2"></span>
+            <span class="wave w3"></span>
+            <ng-container *ngTemplateOutlet="otherVisual; context: { size: 132 }" />
+          </div>
+          <h1 id="wait-title">{{ 'consult.wait.title' | t: { name: otherName() } }}</h1>
+          <p class="muted">{{ 'consult.wait.msg' | t }}</p>
+          <span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+
+          <div class="wait-self">
+            @if (showVideo()) {
+              <video class="self-video mini" [meSrcObject]="stream()" aria-hidden="true"></video>
+            } @else {
+              <ng-container *ngTemplateOutlet="selfVisual; context: { big: false }" />
+            }
+            <div class="small">
+              <p class="strong">{{ 'consult.pre.joiningAs' | t: { name: myName() } }}</p>
+              <p class="tiny muted">
+                <me-icon [name]="micOn() ? 'mic' : 'mic-off'" [size]="13" />{{ (micOn() ? 'consult.pre.devReady' : 'consult.call.muted') | t }} ·
+                <me-icon [name]="showVideo() ? 'video' : 'video-off'" [size]="13" />{{ (showVideo() ? 'consult.pre.devReady' : 'consult.pre.devOff') | t }}
+              </p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost" (click)="cancelWaiting()"><me-icon name="arrow-left" />{{ 'common.cancel' | t }}</button>
+        </section>
+      }
+
+      @case ('call') {
+        <!-- ================= Call ================= -->
+        <section class="call anim-fade-in" [class.chat-open]="chatOpen()" [attr.aria-label]="'consult.call.region' | t">
+          <h1 class="sr-only">{{ 'consult.call.region' | t }}: {{ otherName() }}</h1>
+          <div class="stage">
+            <div class="remote" [class.speaking]="remoteSpeaking()">
+              <div class="remote-visual">
+                <span class="speak-ring" aria-hidden="true"></span>
+                <ng-container *ngTemplateOutlet="otherVisual; context: { size: 200 }" />
+              </div>
+              <p class="remote-name">
+                {{ otherName() }}
+                @if (remoteSpeaking()) {
+                  <span class="speaking-tag"><me-icon name="volume-2" [size]="14" /><span class="sr-only">{{ 'consult.call.speaking' | t: { name: otherName() } }}</span></span>
+                }
+              </p>
+            </div>
+
+            <div class="overlay-top">
+              <span class="pill conn"><me-icon name="wifi" [size]="14" />{{ 'consult.call.connection' | t }}</span>
+              <span class="pill timer tabular" role="timer" [attr.aria-label]="'consult.call.elapsed' | t"><span class="rec" aria-hidden="true"></span>{{ elapsedText() }}</span>
+            </div>
+
+            <div class="pip" [class.live]="showVideo()">
+              @if (showVideo()) {
+                <video class="self-video" [meSrcObject]="stream()" aria-hidden="true"></video>
+              } @else {
+                <ng-container *ngTemplateOutlet="selfVisual; context: { big: false }" />
+              }
+              <span class="tile-name">
+                {{ 'consult.call.you' | t }}
+                @if (!micOn()) {
+                  <me-icon name="mic-off" [size]="13" /><span class="sr-only">{{ 'consult.call.muted' | t }}</span>
+                }
+              </span>
+            </div>
+
+            <div class="controls" role="toolbar" [attr.aria-label]="'consult.call.region' | t">
+              <button
+                type="button"
+                class="round-btn lg"
+                [class.off]="!micOn()"
+                [attr.aria-pressed]="!micOn()"
+                [attr.aria-label]="(micOn() ? 'consult.call.micOn' : 'consult.call.micOff') | t"
+                [meTooltip]="(micOn() ? 'consult.call.micOn' : 'consult.call.micOff') | t"
+                (click)="toggleMic()"
+              >
+                <me-icon [name]="micOn() ? 'mic' : 'mic-off'" />
+              </button>
+              <button
+                type="button"
+                class="round-btn lg"
+                [class.off]="!camOn()"
+                [attr.aria-pressed]="!camOn()"
+                [attr.aria-label]="(camOn() ? 'consult.call.camOn' : 'consult.call.camOff') | t"
+                [meTooltip]="(camOn() ? 'consult.call.camOn' : 'consult.call.camOff') | t"
+                (click)="toggleCam()"
+              >
+                <me-icon [name]="camOn() ? 'video' : 'video-off'" />
+              </button>
+              <button
+                type="button"
+                class="round-btn lg"
+                [class.active]="chatOpen()"
+                [attr.aria-expanded]="chatOpen()"
+                aria-controls="call-chat"
+                [attr.aria-label]="(chatOpen() ? 'consult.call.closeChat' : 'consult.call.openChat') | t"
+                [meTooltip]="'consult.call.chat' | t"
+                (click)="toggleChat()"
+              >
+                <me-icon name="message-square-text" />
+                @if (unread()) {
+                  <span class="unread" aria-hidden="true">{{ unread() }}</span>
+                }
+              </button>
+              <button type="button" class="round-btn lg end" (click)="endCall()">
+                <me-icon name="phone-off" /><span class="end-text">{{ 'consult.call.end' | t }}</span>
+              </button>
+            </div>
+          </div>
+
+          @if (chatOpen()) {
+            <aside id="call-chat" class="chat" animate.enter="anim-slide-in-right" [attr.aria-label]="'consult.chat.title' | t">
+              <header class="chat-head">
+                <h2>{{ 'consult.chat.title' | t }}</h2>
+                <button type="button" class="icon-btn" [attr.aria-label]="'consult.call.closeChat' | t" (click)="toggleChat()"><me-icon name="x" /></button>
+              </header>
+              <ol #chatList class="list-plain chat-list" aria-live="polite">
+                @for (m of messages(); track m.id) {
+                  <li class="msg" [class]="m.from">
+                    @if (m.from === 'system') {
+                      <p class="tiny">{{ m.text }}</p>
+                    } @else {
+                      <span class="sr-only">{{ m.from === 'me' ? ('consult.call.you' | t) : otherName() }}:</span>
+                      <p class="bubble">{{ m.text }}</p>
+                      <time class="tiny muted">{{ msgTime(m.at) }}</time>
+                    }
+                  </li>
+                } @empty {
+                  <li class="msg system"><p class="tiny">{{ 'consult.chat.empty' | t }}</p></li>
+                }
+              </ol>
+              @if (typing()) {
+                <p class="typing tiny muted"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ 'consult.chat.typing' | t: { name: otherName() } }}</p>
+              }
+              <form class="chat-form" [formGroup]="chatForm" (ngSubmit)="send()">
+                <label class="sr-only" for="chat-input">{{ 'consult.chat.label' | t }}</label>
+                <input #chatInput id="chat-input" class="input" formControlName="text" autocomplete="off" maxlength="500" [placeholder]="'consult.chat.placeholder' | t" />
+                <button type="submit" class="btn btn-primary btn-icon" [disabled]="chatForm.invalid" [attr.aria-label]="'consult.chat.send' | t"><me-icon name="send" /></button>
+              </form>
+            </aside>
+          }
+        </section>
+      }
+    }
+  }
+</main>
