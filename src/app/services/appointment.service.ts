@@ -44,6 +44,8 @@ export interface BookingDraft {
   /** e.g. "UPI · demo@upi", "Card •••• 4242". */
   methodLabel: string;
   coupon?: string;
+  /** The earlier appointment this visit follows up on. */
+  followUpOf?: ID;
   reminderMinutesBefore?: number;
   /** Demo: lets the payment step show the failure path. */
   simulateFailure?: boolean;
@@ -247,6 +249,7 @@ export class AppointmentService {
         fee: price.fee,
         platformFee: price.platformFee,
         discount: price.discount,
+        coupon: price.coupon,
         amount: price.total,
         method: draft.method,
         methodLabel: draft.methodLabel,
@@ -279,12 +282,14 @@ export class AppointmentService {
       fee: price.fee,
       platformFee: price.platformFee,
       discount: price.discount,
+      coupon: price.coupon,
       total: price.total,
       paymentStatus: payLater ? 'pay-later' : 'paid',
       paymentId,
       rescheduleCount: 0,
       history,
       reminderMinutesBefore: draft.reminderMinutesBefore ?? 60,
+      followUpOf: draft.followUpOf,
       createdAt: now,
       updatedAt: now,
     };

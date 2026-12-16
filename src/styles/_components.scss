@@ -619,7 +619,8 @@
     color: var(--text-muted);
     pointer-events: none;
   }
-  > .input {
+  > .input,
+  > me-icon.lead-icon ~ .select {
     padding-left: 2.6rem;
   }
   > .trail {
@@ -900,6 +901,12 @@
   me-icon {
     color: var(--text-faint);
   }
+}
+/* As a block (<p>/<div>), a meta line starts on its own line. */
+p.meta,
+div.meta {
+  display: flex;
+  flex-wrap: wrap;
 }
 .scroll-x {
   display: flex;

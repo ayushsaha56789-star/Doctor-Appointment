@@ -123,7 +123,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** all filters and sorting work together, and every profile opens.
 
-### Phase 7: Appointment booking, payment and appointment management (§7, §14)
+### Phase 7: Appointment booking, payment and appointment management (§7, §14) ✅
 - Booking wizard:
   1. Choose the doctor.
   2. Choose the appointment type (in-person or online).

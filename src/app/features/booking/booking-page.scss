@@ -1,0 +1,830 @@
+// The global .meta is inline-flex; paragraphs should still sit on their own line.
+p.meta {
+  display: flex;
+}
+
+.booking {
+  padding-block: 0.5rem 2rem;
+  scroll-margin-top: 5rem;
+}
+
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.restored {
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.steps {
+  display: block;
+  margin-bottom: 1.25rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.wizard {
+  position: relative;
+  padding: 1.5rem;
+  min-height: 420px;
+}
+
+.step-count {
+  margin: 0 0 0.2rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.step-title {
+  font-size: 1.3rem;
+  margin: 0 0 1.25rem;
+  outline: none;
+  // Focus lands here after each step for screen readers; it is not interactive, so no ring.
+  &:focus-visible {
+    box-shadow: none;
+  }
+}
+
+.meta.small,
+.small {
+  font-size: 0.8rem;
+}
+
+.meta.block {
+  display: block;
+  margin-top: 0.2rem;
+}
+
+.hint {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 1rem 0 0;
+}
+
+// ---- Selectable cards (mode, person, payment method) ----------------------
+.mode-opt,
+.person-opt,
+.method-opt {
+  position: relative;
+  display: flex;
+  gap: 0.9rem;
+  align-items: center;
+  padding: 1rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color 0.18s var(--ease-out),
+    box-shadow 0.18s var(--ease-out),
+    transform 0.18s var(--ease-out);
+
+  &:hover:not(.disabled) {
+    border-color: var(--primary);
+    transform: translateY(-1px);
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  &.selected {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary-soft) 55%, var(--surface));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+
+  &.disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .tick {
+    color: var(--primary);
+    opacity: 0;
+    transform: scale(0.6);
+    transition:
+      opacity 0.18s,
+      transform 0.25s var(--ease-out);
+  }
+
+  &.selected .tick {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.mode-opt {
+  flex-wrap: wrap;
+  align-items: flex-start;
+
+  .tick {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+  }
+}
+
+.mode-body,
+.person-body,
+.method-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  flex: 1 1 0;
+  min-width: 0;
+
+  .meta {
+    display: flex;
+    gap: 0.3rem;
+    align-items: center;
+  }
+}
+
+.mode-body {
+  flex-basis: 160px;
+  padding-right: 1.5rem;
+}
+
+.mode-fee {
+  width: 100%;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--primary-strong);
+}
+
+.mode-opt.video .mode-fee {
+  color: var(--purple);
+}
+
+// ---- Date / time ----------------------------------------------------------------
+.quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+
+  .free {
+    margin-left: 0.35rem;
+    padding: 0 0.4rem;
+    border-radius: var(--radius-full);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+}
+
+.cal-wrap {
+  max-width: 440px;
+}
+
+.picked {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+  font-weight: 600;
+  color: var(--primary-strong);
+}
+
+.row-between.wrap {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  p {
+    margin: 0;
+  }
+}
+
+.slot-empty {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+
+  p {
+    margin: 0;
+  }
+}
+
+// ---- Patient ------------------------------------------------------------------------
+.people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.75rem;
+}
+
+.add-family {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.85rem 1rem;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+
+  a {
+    font-weight: 600;
+  }
+
+  p {
+    margin: 0.1rem 0 0;
+  }
+}
+
+// ---- Details ---------------------------------------------------------------------------
+.details {
+  --gap: 1.25rem;
+}
+
+fieldset.plain {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+
+  legend {
+    padding: 0;
+  }
+}
+
+.suggest,
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+.chip.custom me-icon {
+  margin-left: 0.3rem;
+}
+
+.add-sym {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+  max-width: 420px;
+
+  .input {
+    flex: 1;
+  }
+}
+
+.recs {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+// ---- Review -------------------------------------------------------------------------------
+.review-list {
+  margin: 0;
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+
+  > div {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    align-items: start;
+    padding: 0.75rem 1rem;
+
+    & + div {
+      border-top: 1px solid var(--border);
+    }
+  }
+
+  dt {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+    padding-top: 0.2rem;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 550;
+    overflow-wrap: anywhere;
+  }
+}
+
+.sub-title {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 1rem;
+  margin: 0 0 0.75rem;
+
+  me-icon {
+    color: var(--primary);
+  }
+}
+
+.price-box,
+.policies {
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.lines {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.75rem;
+
+  td {
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .disc td {
+    color: var(--success);
+  }
+
+  .total td {
+    border-bottom: 0;
+    border-top: 2px solid var(--border-strong);
+    font-weight: 800;
+    font-size: 1.05rem;
+  }
+}
+
+.coupon-row {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 380px;
+
+  .input {
+    flex: 1;
+    text-transform: uppercase;
+  }
+}
+
+.coupon-ok {
+  align-items: center;
+}
+
+.err {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+  color: var(--danger);
+  font-weight: 550;
+}
+
+p.err {
+  display: flex;
+}
+
+.agree {
+  margin-top: 0.75rem;
+  font-weight: 600;
+
+  &.invalid {
+    color: var(--danger);
+  }
+}
+
+// ---- Payment ---------------------------------------------------------------------------------
+.sim-banner {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-start;
+  padding: 1rem 1.1rem;
+  border: 2px dashed var(--warning);
+  border-radius: var(--radius-lg);
+  background: var(--warning-soft);
+
+  me-icon {
+    color: var(--warning);
+    flex: none;
+  }
+
+  strong {
+    display: block;
+    font-size: 1.15rem;
+    color: var(--warning);
+    letter-spacing: 0.01em;
+  }
+
+  p {
+    margin: 0.2rem 0 0;
+    font-size: 0.9rem;
+  }
+}
+
+.pay-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.methods {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.method-opt {
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--radius);
+}
+
+.method-panel {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  min-height: 100%;
+}
+
+.upi {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.qr {
+  margin: 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+
+  svg {
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    shape-rendering: crispEdges;
+  }
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+}
+
+.card-form {
+  display: grid;
+  gap: 0.9rem;
+
+  .input-wrap {
+    position: relative;
+  }
+
+  .brand {
+    position: absolute;
+    right: 0.75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--primary-strong);
+    pointer-events: none;
+  }
+}
+
+.form-grid.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem;
+}
+
+.lock {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin: 0;
+}
+
+.wallets {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.fail-switch {
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+
+  p {
+    margin: 0.3rem 0 0;
+  }
+}
+
+// ---- Confirm ---------------------------------------------------------------------------------
+.confirm-box {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1.1rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary-soft) 70%, var(--surface)), var(--surface));
+
+  .row {
+    gap: 0.85rem;
+    align-items: center;
+  }
+
+  p {
+    margin: 0.1rem 0 0;
+  }
+
+  .when {
+    display: flex;
+    gap: 0.35rem;
+    align-items: center;
+    font-weight: 600;
+  }
+
+  .big {
+    font-size: 1.6rem;
+  }
+
+  .sim-tag {
+    justify-self: start;
+  }
+}
+
+.failure {
+  outline: none;
+
+  p {
+    margin: 0.25rem 0 0;
+  }
+}
+
+.fail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.note {
+  display: flex;
+  gap: 0.35rem;
+  align-items: flex-start;
+  margin: 0;
+}
+
+.step-err {
+  margin-top: 1rem;
+  outline: none;
+}
+
+.nav {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+// ---- Processing overlay ---------------------------------------------------------------------------
+.processing {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(3px);
+}
+
+.proc-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.spinner.big {
+  width: 3rem;
+  height: 3rem;
+  border-width: 4px;
+}
+
+.proc-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+  text-align: left;
+
+  li {
+    display: flex;
+    gap: 0.45rem;
+    align-items: center;
+    color: var(--text-muted);
+    transition: color 0.2s;
+  }
+
+  li.now {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  li.done {
+    color: var(--success);
+  }
+
+  .spin {
+    animation: bk-spin 1s linear infinite;
+  }
+}
+
+@keyframes bk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+// ---- Side summary ---------------------------------------------------------------------------------
+.side {
+  --gap: 1rem;
+  position: sticky;
+  top: 5rem;
+}
+
+.doc-card,
+.mine {
+  padding: 1.1rem;
+
+  p {
+    margin: 0.35rem 0 0;
+  }
+}
+
+.doc-row {
+  display: flex;
+  gap: 0.85rem;
+  align-items: center;
+
+  p {
+    margin: 0.1rem 0;
+  }
+}
+
+.doc-name {
+  color: var(--text);
+}
+
+.place {
+  display: flex;
+  gap: 0.3rem;
+  align-items: flex-start;
+}
+
+.badge {
+  display: inline-flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.change {
+  margin-top: 0.6rem;
+}
+
+.fu {
+  margin: 0 0 0.6rem;
+}
+
+.sum {
+  margin: 0;
+  display: grid;
+  gap: 0.55rem;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  dt {
+    display: flex;
+    gap: 0.35rem;
+    align-items: center;
+    color: var(--text-muted);
+    font-size: 0.88rem;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    text-align: right;
+  }
+}
+
+.total-row strong {
+  font-size: 1.2rem;
+}
+
+.mine .sim-tag {
+  margin-top: 0.75rem;
+}
+
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .side {
+    position: static;
+    order: -1;
+  }
+
+  .mine {
+    display: none;
+  }
+
+  .pay-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .wizard {
+    padding: 1.1rem;
+  }
+
+  // Keep the doctor card short so the current step stays near the top.
+  .doc-card {
+    padding: 0.85rem 1rem;
+
+    me-rating,
+    .place {
+      display: none;
+    }
+  }
+
+  .modes {
+    grid-template-columns: 1fr;
+  }
+
+  .review-list > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    dt {
+      grid-column: 1 / -1;
+      padding: 0;
+    }
+  }
+
+  .nav {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    margin-inline: -1.1rem;
+    margin-bottom: -1.1rem;
+    padding: 0.75rem 1.1rem;
+    background: var(--surface);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  }
+
+  .nav .btn-lg {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proc-steps .spin {
+    animation: none;
+  }
+}

@@ -1,0 +1,374 @@
+<div class="container">
+  @if (appt(); as a) {
+    @let d = doctor();
+    <me-page-header
+      [title]="(a.mode === 'video' ? 'appt.detail.videoWith' : 'appt.detail.with') | t: { name: d?.name ?? '' }"
+      [crumbs]="crumbs()"
+      [icon]="a.mode === 'video' ? 'video' : 'calendar-check'"
+    >
+      <div header-meta class="head-meta">
+        <me-status-badge [status]="a.status" [live]="live()" />
+        @if (a.rescheduleCount > 0) {
+          <span class="badge purple"><me-icon name="repeat" [size]="12" />{{ 'appt.rescheduledTimes' | t: { n: a.rescheduleCount } }}</span>
+        }
+        <span class="code">{{ 'appt.code' | t }} <strong>{{ a.code }}</strong></span>
+      </div>
+      @if (canJoin()) {
+        <a class="btn btn-primary join" [routerLink]="['/consultation', a.id]"><me-icon name="video" [size]="18" />{{ 'appt.join' | t }}</a>
+      } @else if (joinIn(); as j) {
+        <span class="btn btn-soft" aria-disabled="true"><me-icon name="video" [size]="18" />{{ j }}</span>
+      }
+      @if (canReview()) {
+        <a class="btn btn-primary" routerLink="/patient/reviews" [queryParams]="{ write: a.id }"><me-icon name="star" [size]="18" />{{ 'appt.review' | t }}</a>
+      }
+      @if (upcoming()) {
+        <button type="button" class="btn btn-outline" (click)="actions.addToCalendar(a)"><me-icon name="calendar-plus" [size]="18" />{{ 'appt.addToCalendar' | t }}</button>
+      }
+    </me-page-header>
+
+    <!-- Status banners -->
+    @switch (a.status) {
+      @case ('pending') {
+        <div class="alert warning banner" animate.enter="anim-fade-up">
+          <me-icon name="hourglass" />
+          <div>
+            <strong>{{ 'appt.awaiting' | t }}</strong>
+            <p>{{ 'appt.awaitingHint' | t: { h: responseHours } }}</p>
+          </div>
+        </div>
+      }
+      @case ('cancelled') {
+        <div class="alert danger banner" animate.enter="anim-fade-up">
+          <me-icon name="calendar-x" />
+          <div>
+            <strong>{{ 'appt.detail.cancelledBy' | t: { who: ('appt.who.' + (a.cancelledBy ?? 'patient') | t) } }}</strong>
+            @if (a.cancelReason) {
+              <p>{{ 'appt.detail.reasonGiven' | t: { reason: a.cancelReason } }}</p>
+            }
+            @if (payment()?.refundAmount; as r) {
+              <p>{{ 'appt.cx.doneRefund' | t: { amount: (r | inr) } }}</p>
+            }
+          </div>
+        </div>
+      }
+      @case ('rejected') {
+        <div class="alert danger banner" animate.enter="anim-fade-up">
+          <me-icon name="ban" />
+          <div>
+            <strong>{{ 'appt.detail.declined' | t }}</strong>
+            @if (a.rejectReason) {
+              <p>{{ 'appt.detail.reasonGiven' | t: { reason: a.rejectReason } }}</p>
+            }
+            @if (payment()?.refundAmount; as r) {
+              <p>{{ 'appt.cx.doneRefund' | t: { amount: (r | inr) } }}</p>
+            }
+          </div>
+        </div>
+      }
+      @case ('no-show') {
+        <div class="alert neutral banner" animate.enter="anim-fade-up">
+          <me-icon name="calendar-x" />
+          <div>
+            <strong>{{ 'appt.detail.noShow' | t }}</strong>
+            <p>{{ 'appt.detail.noShowHint' | t }}</p>
+          </div>
+        </div>
+      }
+    }
+
+    @if (followUpDate(); as fu) {
+      <div class="alert success banner follow" animate.enter="anim-fade-up">
+        <me-icon name="calendar-plus" />
+        <div class="grow">
+          <strong>{{ 'appt.detail.followUp' | t }}</strong>
+          <p>{{ 'appt.detail.followUpSuggested' | t: { name: d?.name ?? '', date: (fu | dateLabel: 'long') } }}</p>
+        </div>
+        <a class="btn btn-success btn-sm" [routerLink]="['/patient/book', a.doctorId]" [queryParams]="followUpParams()">
+          {{ 'appt.detail.bookFollowUp' | t }}<me-icon name="arrow-right" [size]="16" />
+        </a>
+      </div>
+    }
+
+    <div class="layout">
+      <div class="main stack">
+        <!-- Visit -->
+        <section class="card" animate.enter="anim-fade-up" style="--i: 0">
+          <h2 class="card-title"><me-icon name="calendar-days" />{{ 'appt.detail.visitInfo' | t }}</h2>
+          <dl class="facts">
+            <div>
+              <dt>{{ 'appt.detail.when' | t }}</dt>
+              <dd>
+                <strong>{{ a.date | dateLabel: 'full' }}</strong><br />{{ a.time | time12 }} – {{ endTime() | time12 }}
+                @if (startsIn(); as s) {
+                  <span class="soon">{{ s }}</span>
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>{{ 'appt.detail.duration' | t }}</dt>
+              <dd>{{ a.durationMin | duration }}</dd>
+            </div>
+            <div>
+              <dt>{{ 'appt.detail.type' | t }}</dt>
+              <dd>
+                <span class="mode" [class.video]="a.mode === 'video'">
+                  <me-icon [name]="a.mode === 'video' ? 'video' : 'hospital'" [size]="16" />{{ 'mode.' + a.mode | t }}
+                </span>
+              </dd>
+            </div>
+            <div class="wide">
+              <dt>{{ 'appt.detail.where' | t }}</dt>
+              <dd>
+                @if (a.mode === 'video') {
+                  <strong>{{ 'appt.detail.videoWhere' | t }}</strong>
+                  <p class="meta">{{ 'appt.detail.videoNote' | t: { n: joinEarly } }}</p>
+                } @else if (hospital(); as h) {
+                  <strong>{{ h.name }}</strong><br />
+                  {{ h.address }}, {{ h.city }}, {{ h.state }} {{ h.pincode }}
+                  <p class="meta">{{ h.timings }} · {{ h.phone }}</p>
+                  <a class="btn btn-ghost btn-sm" routerLink="/patient/hospitals" [queryParams]="{ city: h.city }">
+                    <me-icon name="navigation" [size]="16" />{{ 'appt.detail.directions' | t }}
+                  </a>
+                }
+              </dd>
+            </div>
+            @if (a.followUpOf; as fo) {
+              <div class="wide">
+                <dt>{{ 'appt.followUpTag' | t }}</dt>
+                <dd>
+                  <a [routerLink]="['/patient/appointments', fo]">{{ 'appt.detail.followUpOf' | t: { code: originalCode() } }}</a>
+                </dd>
+              </div>
+            }
+          </dl>
+
+          @if (upcoming()) {
+            <div class="manage">
+              @if (canReschedule()) {
+                <button type="button" class="btn btn-outline" (click)="rescheduleOpen.set(true)">
+                  <me-icon name="calendar-clock" [size]="18" />{{ 'appt.reschedule' | t }}
+                </button>
+              } @else if (rescheduleBlock(); as b) {
+                <p class="meta block-reason"><me-icon name="info" [size]="15" />{{ b }}</p>
+              }
+              @if (canCancel()) {
+                <button type="button" class="btn btn-ghost danger" (click)="cancelOpen.set(true)">
+                  <me-icon name="calendar-x" [size]="18" />{{ 'appt.cancel' | t }}
+                </button>
+              }
+              <span class="meta left">{{ 'appt.detail.rescheduleLeft' | t: { n: reschedulesLeft(), max: maxReschedules } }}</span>
+            </div>
+          } @else {
+            <div class="manage">
+              <a class="btn btn-outline" [routerLink]="['/patient/book', a.doctorId]" [queryParams]="bookAgainParams()">
+                <me-icon name="calendar-plus" [size]="18" />{{ 'appt.bookAgain' | t }}
+              </a>
+            </div>
+          }
+        </section>
+
+        <!-- Patient + reason -->
+        <section class="card" animate.enter="anim-fade-up" style="--i: 1">
+          <h2 class="card-title"><me-icon name="user-round" />{{ 'appt.detail.patient' | t }}</h2>
+          <div class="person">
+            <me-avatar [name]="a.patientName" [size]="44" />
+            <div>
+              <strong>{{ a.patientName }}</strong>
+              <p class="meta">
+                {{ relKey() | t }}
+                @if (person(); as p) {
+                  · {{ 'appt.detail.age' | t: { n: age(p.dob) } }} · {{ 'gender.' + p.gender | t }}
+                }
+              </p>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <h3 class="sub">{{ 'appt.detail.reason' | t }}</h3>
+          <p class="reason">{{ a.reason }}</p>
+          <h3 class="sub">{{ 'appt.detail.symptoms' | t }}</h3>
+          @if (a.symptoms.length) {
+            <div class="chips">
+              @for (s of a.symptoms; track s) {
+                <span class="chip">{{ s }}</span>
+              }
+            </div>
+          } @else {
+            <p class="meta">{{ 'appt.detail.noSymptoms' | t }}</p>
+          }
+          @if (a.notes) {
+            <h3 class="sub">{{ 'appt.detail.notes' | t }}</h3>
+            <p class="notes">{{ a.notes }}</p>
+          }
+        </section>
+
+        <!-- Prescription -->
+        @if (rx(); as r) {
+          <section class="card rx" animate.enter="anim-fade-up" style="--i: 2">
+            <div class="row-between">
+              <h2 class="card-title"><me-icon name="pill" />{{ 'appt.detail.prescription' | t }}</h2>
+              <button type="button" class="btn btn-soft btn-sm" (click)="actions.printPrescription(r)">
+                <me-icon name="printer" [size]="16" />{{ 'appt.detail.printRx' | t }}
+              </button>
+            </div>
+            <p class="meta">{{ r.date | dateLabel: 'long' }}</p>
+            <h3 class="sub">{{ 'appt.detail.diagnosis' | t }}</h3>
+            <p>{{ r.diagnosis }}</p>
+            @if (r.medicines.length) {
+              <h3 class="sub">{{ 'appt.detail.medicines' | t }}</h3>
+              <ul class="meds list-plain">
+                @for (m of r.medicines; track m.name) {
+                  <li>
+                    <span class="icon-tile sm green"><me-icon name="pill" [size]="16" /></span>
+                    <div>
+                      <strong>{{ m.name }}</strong>
+                      <p class="meta">
+                        {{ m.dosage }} · {{ m.frequency }} · {{ 'appt.timing.' + m.timing | t }} · {{ 'appt.detail.days' | t: { n: m.durationDays } }}
+                      </p>
+                      @if (m.instructions) {
+                        <p class="meta">{{ m.instructions }}</p>
+                      }
+                    </div>
+                  </li>
+                }
+              </ul>
+            }
+            @if (r.advice.length) {
+              <h3 class="sub">{{ 'appt.detail.advice' | t }}</h3>
+              <ul class="check-list">
+                @for (x of r.advice; track x) {
+                  <li>{{ x }}</li>
+                }
+              </ul>
+            }
+            @if (r.tests.length) {
+              <h3 class="sub">{{ 'appt.detail.tests' | t }}</h3>
+              <div class="chips">
+                @for (x of r.tests; track x) {
+                  <span class="chip"><me-icon name="flask-conical" [size]="14" />{{ x }}</span>
+                }
+              </div>
+            }
+            <p class="meta disclaimer">{{ 'appt.detail.rxDisclaimer' | t }}</p>
+          </section>
+        }
+
+        <!-- Shared records -->
+        <section class="card" animate.enter="anim-fade-up" style="--i: 3">
+          <div class="row-between">
+            <h2 class="card-title"><me-icon name="files" />{{ 'appt.detail.shared' | t }}</h2>
+            <a class="btn btn-ghost btn-sm" routerLink="/patient/records">{{ 'appt.detail.viewRecords' | t }}<me-icon name="arrow-right" [size]="16" /></a>
+          </div>
+          @if (records().length) {
+            <ul class="records list-plain">
+              @for (r of records(); track r.id) {
+                <li>
+                  <span class="icon-tile sm blue"><me-icon name="file-text" [size]="16" /></span>
+                  <div>
+                    <strong>{{ r.title }}</strong>
+                    <p class="meta">{{ 'booking.recType.' + r.type | t }} · {{ r.date | dateLabel: 'medium' }}</p>
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="meta">{{ 'appt.detail.noShared' | t }}</p>
+          }
+        </section>
+      </div>
+
+      <aside class="side stack">
+        <!-- Doctor -->
+        @if (d) {
+          <section class="card doc" animate.enter="anim-fade-up" style="--i: 1">
+            <h2 class="card-title sm">{{ 'appt.detail.doctor' | t }}</h2>
+            <div class="doc-row">
+              <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="64" shape="rounded" [name]="d.name" />
+              <div>
+                <strong class="doc-name">{{ d.name }}</strong>
+                <p class="meta">{{ spec()?.specialist | l10n }}</p>
+                <p class="meta">{{ d.qualifications.join(', ') }}</p>
+                <me-rating [value]="d.rating" [size]="14" showValue />
+              </div>
+            </div>
+            <a class="btn btn-soft btn-sm btn-block" [routerLink]="['/patient/doctors', d.id]">{{ 'appt.detail.viewProfile' | t }}</a>
+          </section>
+        }
+
+        <!-- Payment -->
+        <section class="card pay" animate.enter="anim-fade-up" style="--i: 2">
+          <div class="row-between">
+            <h2 class="card-title sm"><me-icon name="indian-rupee" [size]="18" />{{ 'appt.detail.payment' | t }}</h2>
+            <me-status-badge [status]="a.paymentStatus" />
+          </div>
+          <table class="lines">
+            <tbody>
+              <tr>
+                <td>{{ 'pay.r.fee' | t }}</td>
+                <td class="num">{{ a.fee | inr }}</td>
+              </tr>
+              <tr>
+                <td>{{ 'pay.r.platform' | t }}</td>
+                <td class="num">{{ a.platformFee | inr }}</td>
+              </tr>
+              @if (a.discount) {
+                <tr class="disc">
+                  <td>{{ 'pay.r.discount' | t }}</td>
+                  <td class="num">− {{ a.discount | inr }}</td>
+                </tr>
+              }
+              <tr class="total">
+                <td>{{ 'pay.r.total' | t }}</td>
+                <td class="num">{{ a.total | inr }}</td>
+              </tr>
+              @if (payment()?.refundAmount; as r) {
+                <tr class="disc">
+                  <td>{{ 'pay.r.refund' | t }}</td>
+                  <td class="num">− {{ r | inr }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (payment(); as p) {
+            <p class="meta">{{ p.methodLabel }} · <span class="mono">{{ p.txnRef }}</span></p>
+            <button type="button" class="btn btn-outline btn-sm btn-block" (click)="receiptOpen.set(true)">
+              <me-icon name="receipt" [size]="16" />{{ 'appt.detail.viewReceipt' | t }}
+            </button>
+          } @else if (a.paymentStatus === 'pay-later') {
+            <p class="meta">{{ 'appt.detail.payAtClinic' | t: { amount: (a.total | inr) } }}</p>
+          }
+          <span class="sim-tag">{{ 'pay.simulated' | t }}</span>
+        </section>
+
+        <!-- Timeline -->
+        <section class="card" animate.enter="anim-fade-up" style="--i: 3">
+          <h2 class="card-title sm"><me-icon name="history" [size]="18" />{{ 'appt.detail.timeline' | t }}</h2>
+          <ol class="timeline list-plain">
+            @for (e of timeline(); track $index) {
+              <li [class]="'ev ev-' + e.type">
+                <span class="dot"><me-icon [name]="evIcon(e.type)" [size]="14" /></span>
+                <div>
+                  <strong>{{ 'appt.ev.' + e.type | t }}</strong>
+                  <span class="meta"> {{ 'appt.by.' + e.by | t }}</span>
+                  <p class="meta">{{ e.at | dateTime }}</p>
+                  @if (e.note) {
+                    <p class="ev-note">{{ e.note }}</p>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
+          <p class="meta">{{ 'sim.notifications' | t }}</p>
+        </section>
+      </aside>
+    </div>
+
+    <me-reschedule-modal [(open)]="rescheduleOpen" [appointment]="a" />
+    <me-cancel-modal [(open)]="cancelOpen" [appointment]="a" />
+    <me-receipt-modal [(open)]="receiptOpen" [payment]="payment()" />
+  } @else {
+    <me-page-header [title]="'appt.detail.title' | t" [crumbs]="[{ label: 'appt.title' | t, link: '/patient/appointments' }]" icon="calendar-days" />
+    <me-empty-state icon="calendar-search" tone="amber" [title]="'appt.detail.notFound' | t" [message]="'appt.detail.notFoundMsg' | t">
+      <a class="btn btn-primary" routerLink="/patient/appointments"><me-icon name="arrow-left" [size]="16" />{{ 'appt.detail.back' | t }}</a>
+    </me-empty-state>
+  }
+</div>

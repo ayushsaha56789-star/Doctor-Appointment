@@ -12,6 +12,8 @@ export interface Payment {
   fee: number;
   platformFee: number;
   discount: number;
+  /** Demo coupon code applied, if any. */
+  coupon?: string;
   amount: number;
   method: PaymentMethod;
   /** e.g. "UPI · demo@okbank" or "Card •••• 4242". */

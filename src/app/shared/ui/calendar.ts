@@ -129,7 +129,7 @@ let nextId = 0;
           </div>
         }
       </div>
-      @for (key of [viewKey()]; track key) {
+      @for (view of [{ key: viewKey() }]; track view.key) {
         <div class="weeks" role="rowgroup" [animate.enter]="'cal-' + dir()">
           @for (week of weeks(); track $index) {
             <div class="row" role="row">

@@ -147,6 +147,12 @@ table {
   outline-offset: 2px;
 }
 
+/* Headings and panels that only receive focus from code (tabindex=-1) need no ring. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
 [hidden] {
   display: none !important;
 }

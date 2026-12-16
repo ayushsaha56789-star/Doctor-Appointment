@@ -69,7 +69,7 @@ let nextId = 0;
         <ng-content select="[slot-empty]" />
       </me-empty-state>
     } @else {
-      @for (day of [dayKey()]; track day) {
+      @for (view of [{ day: dayKey() }]; track view.day) {
         <div class="groups" role="radiogroup" [attr.aria-label]="label() || ('slots.label' | t)">
           @for (g of groups(); track g.period; let gi = $index) {
             <div class="group" role="group" [attr.aria-labelledby]="name + '-' + g.period" [style.--g]="gi">

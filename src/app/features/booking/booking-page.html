@@ -1,0 +1,739 @@
+<div class="container booking" id="booking-top">
+  @if (doctor(); as d) {
+    <me-page-header [title]="'booking.title' | t" [description]="'booking.subtitle' | t" icon="calendar-plus" [crumbs]="crumbs()" />
+
+    @if (restored()) {
+      <div class="alert neutral restored" role="status" animate.enter="anim-fade-down" animate.leave="anim-fade-out">
+        <me-icon name="history" [size]="18" />
+        <span class="grow">{{ 'booking.restored' | t }}</span>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="startOver()"><me-icon name="rotate-ccw" [size]="15" />{{ 'booking.startOver' | t }}</button>
+      </div>
+    }
+
+    <me-stepper class="steps" [steps]="stepItems()" [current]="step()" clickable (stepClick)="onStepClick($event)" />
+
+    <div class="layout">
+      <section class="card wizard" aria-labelledby="booking-step-title" [attr.aria-busy]="processing()">
+        <p class="step-count meta">{{ 'booking.stepOf' | t: { n: step() + 1, total: S.confirm + 1, label: stepLabel() } }}</p>
+        <h2 id="booking-step-title" class="step-title" tabindex="-1">{{ stepTitle() }}</h2>
+
+        @switch (step()) {
+          <!-- (a) Consultation type -->
+          @case (S.type) {
+            <div class="modes" role="radiogroup" [attr.aria-label]="'booking.type.title' | t" animate.enter="anim-fade-up">
+              @for (c of modeCards(); track c.mode) {
+                <label class="mode-opt" [class.selected]="mode() === c.mode" [class.disabled]="!c.available" [class.video]="c.mode === 'video'">
+                  <input
+                    type="radio"
+                    class="sr-only"
+                    name="booking-mode"
+                    [value]="c.mode"
+                    [checked]="mode() === c.mode"
+                    [disabled]="!c.available"
+                    (change)="pickMode(c.mode)"
+                  />
+                  <span class="icon-tile lg" [class.purple]="c.mode === 'video'"><me-icon [name]="c.mode === 'video' ? 'video' : 'hospital'" [size]="24" /></span>
+                  <span class="mode-body">
+                    <strong>{{ 'mode.' + c.mode | t }}</strong>
+                    @if (!c.available) {
+                      <span class="meta">{{ 'booking.type.unavailable' | t }}</span>
+                    } @else if (c.mode === 'video') {
+                      <span class="meta">{{ 'booking.type.videoDesc' | t }}</span>
+                    } @else {
+                      <span class="meta">{{ 'booking.type.inPersonDesc' | t: { hospital: hospital()?.name ?? '', area: hospital()?.area ?? '' } }}</span>
+                    }
+                    <span class="meta small"><me-icon name="clock" [size]="13" />{{ 'booking.type.minutes' | t: { n: d.slotMinutes } }}</span>
+                  </span>
+                  @if (c.available) {
+                    <span class="mode-fee">{{ c.fee | inr }}</span>
+                  }
+                  <span class="tick" aria-hidden="true"><me-icon name="circle-check" [size]="22" /></span>
+                </label>
+              }
+            </div>
+            @if (instant()) {
+              <p class="meta hint"><me-icon name="zap" [size]="15" />{{ 'booking.policy.instant' | t }}</p>
+            } @else {
+              <p class="meta hint"><me-icon name="hourglass" [size]="15" />{{ 'booking.requestHint' | t: { h: P.requestResponseHours } }}</p>
+            }
+          }
+
+          <!-- (b) Date -->
+          @case (S.date) {
+            <div class="stack" animate.enter="anim-fade-up">
+              <p class="meta">{{ 'booking.date.hint' | t: { n: P.bookingWindowDays } }}</p>
+              @if (quickDates().length) {
+                <div class="quick" role="group" [attr.aria-label]="'booking.date.quick' | t">
+                  <span class="meta">{{ 'booking.date.quick' | t }}:</span>
+                  @for (q of quickDates(); track q.date) {
+                    <button type="button" class="chip" [attr.aria-pressed]="date() === q.date" (click)="pickDate(q.date)">
+                      {{ q.date | dateLabel: 'weekdayShort' }}, {{ q.date | dateLabel: 'dayMonth' }}
+                      <span class="free">{{ q.free | num }}</span>
+                    </button>
+                  }
+                </div>
+              } @else {
+                <div class="alert warning"><me-icon name="calendar-x" [size]="18" />{{ 'booking.date.none' | t: { n: P.bookingWindowDays } }}</div>
+              }
+              <div class="cal-wrap">
+                <me-calendar
+                  [value]="date()"
+                  (valueChange)="pickDate($event)"
+                  [min]="window.min"
+                  [max]="window.max"
+                  [availability]="availability()"
+                />
+              </div>
+              @if (date(); as dt) {
+                <p class="picked" role="status" animate.enter="anim-fade-in">
+                  <me-icon name="calendar-check" [size]="18" />
+                  {{ 'booking.date.free' | t: { n: dayFree(), date: (dt | dateLabel: 'full') } }}
+                </p>
+              }
+            </div>
+          }
+
+          <!-- (c) Time -->
+          @case (S.time) {
+            <div class="stack" animate.enter="anim-fade-up">
+              @if (slotsRefreshed()) {
+                <div class="alert warning" role="status"><me-icon name="refresh-cw" [size]="18" />{{ 'booking.time.refreshed' | t }}</div>
+              }
+              @if (date(); as dt) {
+                <div class="row-between wrap">
+                  <p class="meta">{{ 'booking.time.for' | t: { date: (dt | dateLabel: 'full') } }}</p>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="go(S.date)"><me-icon name="calendar-days" [size]="15" />{{ 'booking.time.otherDate' | t }}</button>
+                </div>
+                <me-slot-picker [slots]="slots()" [value]="time()" (valueChange)="pickTime($event)" [label]="'booking.time.title' | t">
+                  <div slot-empty class="slot-empty">
+                    <p>{{ 'booking.time.empty' | t }}</p>
+                    <button type="button" class="btn btn-soft btn-sm" (click)="go(S.date)">{{ 'booking.time.otherDate' | t }}</button>
+                  </div>
+                </me-slot-picker>
+              }
+            </div>
+          }
+
+          <!-- (d) Patient -->
+          @case (S.patient) {
+            <div class="stack" animate.enter="anim-fade-up">
+              <div class="people" role="radiogroup" [attr.aria-label]="'booking.patient.title' | t">
+                @for (p of people(); track p.memberId ?? 'self') {
+                  <label class="person-opt" [class.selected]="(p.memberId ?? null) === memberId()">
+                    <input
+                      type="radio"
+                      class="sr-only"
+                      name="booking-person"
+                      [checked]="(p.memberId ?? null) === memberId()"
+                      (change)="pickMember(p.memberId ?? null)"
+                    />
+                    <me-avatar [name]="p.name" [size]="44" />
+                    <span class="person-body">
+                      <strong>{{ p.name }}</strong>
+                      <span class="meta">{{ rel(p.relation) | t }} · {{ 'booking.patient.age' | t: { n: age(p.dob) } }} · {{ 'gender.' + p.gender | t }}</span>
+                    </span>
+                    <span class="tick" aria-hidden="true"><me-icon name="circle-check" [size]="22" /></span>
+                  </label>
+                }
+              </div>
+              <div class="add-family">
+                <span class="icon-tile sm green"><me-icon name="user-plus" [size]="18" /></span>
+                <div class="grow">
+                  <a routerLink="/patient/family">{{ 'booking.patient.addFamily' | t }}</a>
+                  <p class="meta">{{ 'booking.patient.addFamilyHint' | t }}</p>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- (e) Details -->
+          @case (S.details) {
+            <form class="stack details" [formGroup]="details" (ngSubmit)="next()" animate.enter="anim-fade-up">
+              <div class="field">
+                <label class="field-label req" for="bk-reason">{{ 'booking.reason' | t }}</label>
+                <input
+                  id="bk-reason"
+                  class="input"
+                  formControlName="reason"
+                  maxlength="300"
+                  [placeholder]="'booking.reasonPh' | t"
+                  aria-describedby="bk-reason-err"
+                  [attr.aria-invalid]="details.controls.reason.invalid && details.controls.reason.touched"
+                />
+                <me-field-error id="bk-reason-err" [control]="details.controls.reason" />
+                @if (concerns().length) {
+                  <div class="suggest">
+                    <span class="meta">{{ 'booking.reasonSuggest' | t }}:</span>
+                    @for (c of concerns(); track $index) {
+                      <button type="button" class="chip sm" (click)="useConcern(c)">{{ c | l10n }}</button>
+                    }
+                  </div>
+                }
+              </div>
+
+              <fieldset class="field plain">
+                <legend class="field-label opt">{{ 'booking.symptoms' | t }}</legend>
+                <p class="field-hint">{{ 'booking.symptomsHint' | t }}</p>
+                <div class="chips">
+                  @for (s of symptomsList; track s.key) {
+                    <button type="button" class="chip" [attr.aria-pressed]="hasSymptom(s.en)" (click)="toggleSymptom(s.en)">
+                      {{ 'booking.sym.' + s.key | t }}
+                    </button>
+                  }
+                  @for (s of customSymptoms(); track s) {
+                    <button type="button" class="chip custom" aria-pressed="true" [attr.aria-label]="'booking.symptomRemove' | t: { name: s }" (click)="toggleSymptom(s)">
+                      {{ s }}<me-icon name="x" [size]="13" />
+                    </button>
+                  }
+                </div>
+                <div class="add-sym">
+                  <label class="sr-only" for="bk-sym">{{ 'booking.symptomAdd' | t }}</label>
+                  <input
+                    id="bk-sym"
+                    class="input"
+                    maxlength="40"
+                    [placeholder]="'booking.symptomAdd' | t"
+                    [value]="customSymptom()"
+                    (input)="customSymptom.set($any($event.target).value)"
+                    (keydown.enter)="addSymptom($event)"
+                  />
+                  <button type="button" class="btn btn-soft" (click)="addSymptom()" [disabled]="!customSymptom().trim()">
+                    <me-icon name="plus" [size]="16" />{{ 'booking.symptomAddBtn' | t }}
+                  </button>
+                </div>
+              </fieldset>
+
+              <div class="field">
+                <label class="field-label opt" for="bk-notes">{{ 'booking.notes' | t }}</label>
+                <textarea id="bk-notes" class="textarea" rows="3" maxlength="1000" formControlName="notes" [placeholder]="'booking.notesPh' | t"></textarea>
+              </div>
+
+              <fieldset class="field plain">
+                <legend class="field-label opt">{{ 'booking.records' | t }}</legend>
+                <p class="field-hint">{{ 'booking.recordsHint' | t }}</p>
+                @if (records().length) {
+                  <ul class="list-plain recs">
+                    @for (r of records(); track r.id) {
+                      <li>
+                        <label class="check">
+                          <input type="checkbox" [checked]="isShared(r.id)" (change)="toggleRecord(r.id, $any($event.target).checked)" />
+                          <span>
+                            <strong>{{ r.title }}</strong>
+                            <span class="meta"> · {{ recTypeKey(r.type) | t }} · {{ r.date | dateLabel: 'medium' }}</span>
+                          </span>
+                        </label>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="meta">
+                    {{ 'booking.recordsNone' | t: { name: person()?.name ?? '' } }}
+                    <a routerLink="/patient/records">{{ 'booking.recordsUpload' | t }}</a>
+                  </p>
+                }
+              </fieldset>
+
+              <div class="field">
+                <span class="field-label" id="bk-rem-label">{{ 'booking.reminder' | t }}</span>
+                <me-segmented [options]="reminderOptions()" [value]="'' + reminder()" (valueChange)="setReminder($event)" labelledBy="bk-rem-label" />
+                <p class="field-hint">{{ 'sim.notifications' | t }}</p>
+              </div>
+              <button type="submit" class="sr-only" tabindex="-1">{{ 'common.next' | t }}</button>
+            </form>
+          }
+
+          <!-- (f) Review -->
+          @case (S.review) {
+            <div class="stack review" animate.enter="anim-fade-up">
+              <dl class="review-list">
+                <div>
+                  <dt>{{ 'booking.step.type' | t }}</dt>
+                  <dd>{{ 'mode.' + mode() | t }} · {{ d.slotMinutes | duration }}</dd>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="go(S.type)" [attr.aria-label]="'booking.review.edit' | t: { section: ('booking.step.type' | t) }">
+                    <me-icon name="pencil" [size]="14" />
+                  </button>
+                </div>
+                <div>
+                  <dt>{{ 'booking.step.date' | t }}</dt>
+                  <dd>{{ date() | dateLabel: 'full' }} · {{ time() | time12 }}</dd>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="go(S.date)" [attr.aria-label]="'booking.review.edit' | t: { section: ('booking.step.date' | t) }">
+                    <me-icon name="pencil" [size]="14" />
+                  </button>
+                </div>
+                <div>
+                  <dt>{{ 'booking.step.patient' | t }}</dt>
+                  <dd>{{ person()?.name }} ({{ rel(person()?.relation) | t }})</dd>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="go(S.patient)" [attr.aria-label]="'booking.review.edit' | t: { section: ('booking.step.patient' | t) }">
+                    <me-icon name="pencil" [size]="14" />
+                  </button>
+                </div>
+                <div>
+                  <dt>{{ 'booking.reason' | t }}</dt>
+                  <dd>
+                    {{ details.controls.reason.value }}
+                    @if (symptoms().length) {
+                      <span class="meta block">
+                        @for (s of symptoms(); track s; let last = $last) {
+                          {{ symptomKey(s) ? ('booking.sym.' + symptomKey(s) | t) : s }}{{ last ? '' : ', ' }}
+                        }
+                      </span>
+                    }
+                    <span class="meta block">
+                      {{ sharedRecords().length ? ('booking.sharedCount' | t: { n: sharedRecords().length }) : ('booking.noRecordsShared' | t) }}
+                      · {{ 'booking.reminder.' + reminder() | t }}
+                    </span>
+                  </dd>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="go(S.details)" [attr.aria-label]="'booking.review.edit' | t: { section: ('booking.step.details' | t) }">
+                    <me-icon name="pencil" [size]="14" />
+                  </button>
+                </div>
+              </dl>
+
+              @if (price(); as pr) {
+                <div class="price-box">
+                  <h3 class="sub-title"><me-icon name="receipt" [size]="18" />{{ 'booking.price' | t }}</h3>
+                  <table class="lines">
+                    <tbody>
+                      <tr>
+                        <td>{{ 'booking.fee' | t }}</td>
+                        <td class="num">{{ pr.fee | inr }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ 'booking.platformFee' | t }}</td>
+                        <td class="num">{{ pr.platformFee | inr }}</td>
+                      </tr>
+                      @if (pr.discount > 0) {
+                        <tr class="disc" animate.enter="anim-fade-in">
+                          <td>{{ 'booking.discount' | t: { code: pr.coupon ?? '' } }}</td>
+                          <td class="num">−{{ pr.discount | inr }}</td>
+                        </tr>
+                      }
+                      <tr class="total">
+                        <td>{{ 'booking.total' | t }}</td>
+                        <td class="num">{{ pr.total | inr }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  @if (coupon(); as code) {
+                    <div class="alert success coupon-ok" role="status">
+                      <me-icon name="tag" [size]="18" />
+                      <span class="grow">{{ 'booking.couponApplied' | t: { label: ('booking.coupon.' + code | t) } }}</span>
+                      <button type="button" class="btn btn-ghost btn-sm" (click)="removeCoupon()">{{ 'booking.couponRemove' | t }}</button>
+                    </div>
+                  } @else {
+                    <form class="coupon" (submit)="applyCoupon($event)">
+                      <label class="field-label opt" for="bk-coupon">{{ 'booking.coupon' | t }}</label>
+                      <div class="coupon-row">
+                        <input
+                          id="bk-coupon"
+                          class="input"
+                          autocomplete="off"
+                          maxlength="20"
+                          [value]="couponInput()"
+                          (input)="couponInput.set($any($event.target).value); couponError.set(false)"
+                          [attr.aria-invalid]="couponError()"
+                          aria-describedby="bk-coupon-hint"
+                        />
+                        <button type="submit" class="btn btn-secondary" [disabled]="!couponInput().trim()">{{ 'booking.couponApply' | t }}</button>
+                      </div>
+                      <p class="field-hint" id="bk-coupon-hint" aria-live="polite">
+                        @if (couponError()) {
+                          <span class="err"><me-icon name="circle-alert" [size]="14" />{{ 'booking.couponInvalid' | t }}</span>
+                        } @else {
+                          {{ 'booking.couponTry' | t: { codes: couponCodes } }}
+                        }
+                      </p>
+                    </form>
+                  }
+                </div>
+              }
+
+              <div class="policies">
+                <h3 class="sub-title"><me-icon name="shield-check" [size]="18" />{{ 'booking.policies' | t }}</h3>
+                <ul class="check-list">
+                  <li>{{ 'booking.policy.cancel' | t: { h: P.freeCancelHours, p: P.lateCancelRefundPercent } }}</li>
+                  <li>{{ 'booking.policy.reschedule' | t: { max: P.maxReschedules, h: P.rescheduleCutoffHours } }}</li>
+                  <li>{{ instant() ? ('booking.policy.instant' | t) : ('booking.policy.request' | t: { h: P.requestResponseHours }) }}</li>
+                  @if (mode() === 'video') {
+                    <li>{{ 'booking.policy.video' | t: { n: P.videoJoinEarlyMinutes } }}</li>
+                  }
+                </ul>
+                <label class="check agree" [class.invalid]="tried() && !agreed()">
+                  <input type="checkbox" id="bk-agree" [checked]="agreed()" (change)="agreed.set($any($event.target).checked); tried.set(false)" />
+                  <span>{{ 'booking.agree' | t }}</span>
+                </label>
+              </div>
+            </div>
+          }
+
+          <!-- (g) Payment -->
+          @case (S.payment) {
+            <div class="stack pay" animate.enter="anim-fade-up">
+              <div class="sim-banner" role="note">
+                <me-icon name="shield-check" [size]="22" />
+                <div>
+                  <strong>{{ 'booking.pay.simBig' | t }}</strong>
+                  <p>{{ 'booking.pay.simHint' | t }}</p>
+                </div>
+              </div>
+
+              <div class="pay-grid">
+                <div class="methods" role="radiogroup" [attr.aria-label]="'booking.pay.methods' | t">
+                  @for (m of methods; track m.id) {
+                    @let off = m.id === 'pay-later' && mode() === 'video';
+                    <label class="method-opt" [class.selected]="method() === m.id" [class.disabled]="off">
+                      <input type="radio" class="sr-only" name="booking-method" [checked]="method() === m.id" [disabled]="off" (change)="pickMethod(m.id)" />
+                      <span class="icon-tile sm"><me-icon [name]="m.icon" [size]="18" /></span>
+                      <span class="method-body">
+                        <strong>{{ methodName(m.id) }}</strong>
+                        <span class="meta">
+                          @switch (m.id) {
+                            @case ('upi') { {{ 'booking.pay.upiDesc' | t }} }
+                            @case ('card') { {{ 'booking.pay.cardDesc' | t }} }
+                            @case ('netbanking') { {{ 'booking.pay.netbankingDesc' | t }} }
+                            @case ('wallet') { {{ 'booking.pay.walletDesc' | t }} }
+                            @default { {{ off ? ('booking.pay.laterVideo' | t) : ('booking.pay.laterDesc' | t) }} }
+                          }
+                        </span>
+                      </span>
+                    </label>
+                  }
+                </div>
+
+                <div class="method-panel">
+                  @switch (method()) {
+                    @case ('upi') {
+                      <div class="upi" animate.enter="anim-fade-in">
+                        <figure class="qr">
+                          <svg viewBox="-2 -2 25 25" width="168" height="168" role="img" [attr.aria-label]="'booking.pay.qr' | t">
+                            <rect x="-2" y="-2" width="25" height="25" fill="#fff" />
+                            @for (f of [0, 13]; track f) {
+                              <rect [attr.x]="f" y="0" width="7" height="7" fill="#0f172a" />
+                              <rect [attr.x]="f + 1" y="1" width="5" height="5" fill="#fff" />
+                              <rect [attr.x]="f + 2" y="2" width="3" height="3" fill="#0f172a" />
+                            }
+                            <rect x="0" y="13" width="7" height="7" fill="#0f172a" />
+                            <rect x="1" y="14" width="5" height="5" fill="#fff" />
+                            <rect x="2" y="15" width="3" height="3" fill="#0f172a" />
+                            @for (c of qrCells(); track $index) {
+                              <rect [attr.x]="c.x" [attr.y]="c.y" width="1" height="1" fill="#0f172a" />
+                            }
+                          </svg>
+                          <figcaption class="meta">{{ 'booking.pay.qr' | t }}</figcaption>
+                        </figure>
+                        <div class="or"><span>{{ 'booking.pay.or' | t }}</span></div>
+                        <div class="field">
+                          <label class="field-label opt" for="bk-upi">{{ 'booking.pay.upiId' | t }}</label>
+                          <input
+                            id="bk-upi"
+                            class="input"
+                            autocomplete="off"
+                            inputmode="email"
+                            maxlength="60"
+                            [placeholder]="'booking.pay.upiIdPh' | t"
+                            [value]="upiId()"
+                            (input)="setUpi($any($event.target).value)"
+                            [attr.aria-invalid]="!upiValid()"
+                            aria-describedby="bk-upi-hint"
+                          />
+                          <p class="field-hint" id="bk-upi-hint" aria-live="polite">
+                            @if (!upiValid()) {
+                              <span class="err"><me-icon name="circle-alert" [size]="14" />{{ 'booking.pay.upiInvalid' | t }}</span>
+                            } @else {
+                              {{ 'booking.pay.upiQrOnly' | t }}
+                            }
+                          </p>
+                        </div>
+                      </div>
+                    }
+                    @case ('card') {
+                      <form class="card-form" [formGroup]="card" (ngSubmit)="next()" autocomplete="off" animate.enter="anim-fade-in">
+                        <div class="field">
+                          <label class="field-label req" for="bk-cc">{{ 'booking.pay.cardNumber' | t }}</label>
+                          <div class="input-wrap">
+                            <input
+                              id="bk-cc"
+                              class="input"
+                              formControlName="number"
+                              inputmode="numeric"
+                              autocomplete="off"
+                              maxlength="23"
+                              placeholder="4242 4242 4242 4242"
+                              (input)="formatCardNumber($event)"
+                              aria-describedby="bk-cc-err bk-cc-hint"
+                              [attr.aria-invalid]="card.controls.number.invalid && card.controls.number.touched"
+                            />
+                            @if (brand()) {
+                              <span class="brand" animate.enter="anim-fade-in">{{ brand() }}</span>
+                            }
+                          </div>
+                          <me-field-error id="bk-cc-err" [control]="card.controls.number" />
+                          <p class="field-hint" id="bk-cc-hint">{{ 'booking.pay.cardNumberHint' | t }}</p>
+                        </div>
+                        <div class="form-grid two">
+                          <div class="field">
+                            <label class="field-label req" for="bk-exp">{{ 'booking.pay.expiry' | t }}</label>
+                            <input
+                              id="bk-exp"
+                              class="input"
+                              formControlName="expiry"
+                              inputmode="numeric"
+                              autocomplete="off"
+                              maxlength="5"
+                              placeholder="MM/YY"
+                              (input)="formatExpiry($event)"
+                              aria-describedby="bk-exp-err"
+                              [attr.aria-invalid]="card.controls.expiry.invalid && card.controls.expiry.touched"
+                            />
+                            <me-field-error id="bk-exp-err" [control]="card.controls.expiry" />
+                          </div>
+                          <div class="field">
+                            <label class="field-label req" for="bk-cvv">{{ 'booking.pay.cvv' | t }}</label>
+                            <input
+                              id="bk-cvv"
+                              class="input"
+                              type="password"
+                              formControlName="cvv"
+                              inputmode="numeric"
+                              autocomplete="off"
+                              maxlength="4"
+                              aria-describedby="bk-cvv-err"
+                              [attr.aria-invalid]="card.controls.cvv.invalid && card.controls.cvv.touched"
+                            />
+                            <me-field-error id="bk-cvv-err" [control]="card.controls.cvv" [messages]="{ pattern: ('booking.pay.cvvInvalid' | t) }" />
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label class="field-label req" for="bk-name">{{ 'booking.pay.cardName' | t }}</label>
+                          <input
+                            id="bk-name"
+                            class="input"
+                            formControlName="name"
+                            autocomplete="off"
+                            maxlength="60"
+                            aria-describedby="bk-name-err"
+                            [attr.aria-invalid]="card.controls.name.invalid && card.controls.name.touched"
+                          />
+                          <me-field-error id="bk-name-err" [control]="card.controls.name" />
+                        </div>
+                        <p class="meta lock"><me-icon name="lock" [size]="14" />{{ 'booking.pay.cardNever' | t }}</p>
+                        <button type="submit" class="sr-only" tabindex="-1">{{ 'common.next' | t }}</button>
+                      </form>
+                    }
+                    @case ('netbanking') {
+                      <div class="field" animate.enter="anim-fade-in">
+                        <label class="field-label req" for="bk-bank">{{ 'booking.pay.bank' | t }}</label>
+                        <select id="bk-bank" class="select" [value]="bank()" (change)="bank.set($any($event.target).value)" [attr.aria-invalid]="tried() && !bank()">
+                          <option value="">{{ 'booking.pay.bankPick' | t }}</option>
+                          @for (b of banks; track b) {
+                            <option [value]="b" [selected]="bank() === b">{{ b }}</option>
+                          }
+                        </select>
+                        @if (tried() && !bank()) {
+                          <p class="field-hint err"><me-icon name="circle-alert" [size]="14" />{{ 'booking.pay.bankRequired' | t }}</p>
+                        }
+                      </div>
+                    }
+                    @case ('wallet') {
+                      <fieldset class="field plain" animate.enter="anim-fade-in">
+                        <legend class="field-label req">{{ 'booking.pay.walletPick' | t }}</legend>
+                        <div class="wallets">
+                          @for (w of wallets; track w) {
+                            <label class="check">
+                              <input type="radio" name="booking-wallet" [checked]="wallet() === w" (change)="wallet.set(w)" />
+                              <span>{{ w }}</span>
+                            </label>
+                          }
+                        </div>
+                        @if (tried() && !wallet()) {
+                          <p class="field-hint err"><me-icon name="circle-alert" [size]="14" />{{ 'booking.pay.walletRequired' | t }}</p>
+                        }
+                      </fieldset>
+                    }
+                    @default {
+                      <div class="alert neutral" animate.enter="anim-fade-in">
+                        <me-icon name="banknote" [size]="18" />
+                        {{ 'booking.pay.laterNote' | t: { amount: inr(price()?.total ?? 0) } }}
+                      </div>
+                    }
+                  }
+                </div>
+              </div>
+
+              <div class="fail-switch">
+                <label class="switch">
+                  <input type="checkbox" role="switch" [checked]="simulateFailure()" (change)="simulateFailure.set($any($event.target).checked)" />
+                  <span class="track"></span>
+                  {{ 'booking.pay.fail' | t }}
+                </label>
+                <p class="field-hint">{{ 'booking.pay.failHint' | t }}</p>
+              </div>
+            </div>
+          }
+
+          <!-- (h) Confirm -->
+          @default {
+            <div class="stack confirm" animate.enter="anim-fade-up">
+              <div class="confirm-box">
+                <div class="row">
+                  <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="56" [name]="d.name" />
+                  <div>
+                    <strong>{{ d.name }}</strong>
+                    <p class="meta">{{ spec()?.name | l10n }} · {{ 'mode.' + mode() | t }}</p>
+                    <p class="when"><me-icon name="calendar-clock" [size]="16" />{{ date() | dateLabel: 'full' }} · {{ time() | time12 }}</p>
+                  </div>
+                </div>
+                <div class="divider"></div>
+                <div class="row-between">
+                  <span>{{ 'booking.pay.toPay' | t }}</span>
+                  <strong class="big">{{ price()?.total ?? 0 | inr }}</strong>
+                </div>
+                <p class="meta">
+                  @if (method() === 'pay-later') {
+                    {{ 'booking.pay.laterNote' | t: { amount: inr(price()?.total ?? 0) } }}
+                  } @else {
+                    {{ 'booking.confirm.via' | t: { method: methodLabel() } }}
+                  }
+                </p>
+                <span class="sim-tag"><me-icon name="info" [size]="13" />{{ 'booking.pay.simBig' | t }}</span>
+              </div>
+
+              @if (failure(); as f) {
+                <div class="alert danger failure" id="booking-failure" tabindex="-1" role="alert" animate.enter="anim-shake">
+                  <me-icon name="circle-x" [size]="20" />
+                  <div class="grow">
+                    <strong>{{ 'booking.failed.title' | t }}</strong>
+                    <p>{{ f }}</p>
+                    <p class="meta">{{ 'booking.failed.safe' | t }}</p>
+                    <div class="fail-actions">
+                      <button type="button" class="btn btn-danger btn-sm" (click)="confirm()"><me-icon name="refresh-cw" [size]="15" />{{ 'booking.failed.retry' | t }}</button>
+                      <button type="button" class="btn btn-secondary btn-sm" (click)="confirm(true)">{{ 'booking.failed.retryOk' | t }}</button>
+                      <button type="button" class="btn btn-ghost btn-sm" (click)="go(S.payment)">{{ 'booking.failed.change' | t }}</button>
+                    </div>
+                  </div>
+                </div>
+              }
+
+              <p class="meta note"><me-icon name="info" [size]="14" />{{ 'booking.confirm.note' | t }}</p>
+            </div>
+          }
+        }
+
+        @if (stepError(); as err) {
+          <div class="alert danger step-err" id="booking-step-error" tabindex="-1" role="alert" animate.enter="anim-shake">
+            <me-icon name="circle-alert" [size]="18" />{{ err }}
+          </div>
+        }
+
+        <div class="nav">
+          @if (step() > S.type) {
+            <button type="button" class="btn btn-secondary" (click)="back()" [disabled]="processing()">
+              <me-icon name="arrow-left" [size]="18" />{{ 'common.back' | t }}
+            </button>
+          } @else {
+            <a class="btn btn-ghost" [routerLink]="['/patient/doctors', d.id]"><me-icon name="arrow-left" [size]="18" />{{ 'booking.changeDoctor' | t }}</a>
+          }
+          <span class="spacer"></span>
+          @if (step() < S.confirm) {
+            <button type="button" class="btn btn-primary" id="booking-next" (click)="next()">
+              {{ 'common.next' | t }}<me-icon name="arrow-right" [size]="18" />
+            </button>
+          } @else {
+            <button type="button" class="btn btn-gradient btn-lg" id="booking-confirm" (click)="confirm()" [disabled]="processing()">
+              <me-icon [name]="method() === 'pay-later' ? 'calendar-check' : 'lock'" [size]="18" />
+              @if (method() === 'pay-later') {
+                {{ 'booking.confirm.bookBtn' | t }}
+              } @else {
+                {{ 'booking.confirm.payBtn' | t: { amount: inr(price()?.total ?? 0) } }}
+              }
+            </button>
+          }
+        </div>
+
+        @if (processing()) {
+          <div class="processing" role="status" aria-live="assertive" animate.enter="anim-fade-in" animate.leave="anim-fade-out">
+            <div class="proc-card">
+              <span class="spinner big" aria-hidden="true"></span>
+              <strong>{{ 'booking.proc.title' | t }}</strong>
+              <ol class="proc-steps">
+                @for (k of ['s1', 's2', 's3']; track k; let i = $index) {
+                  <li [class.done]="procStage() > i" [class.now]="procStage() === i">
+                    <me-icon [name]="procStage() > i ? 'circle-check' : 'loader'" [size]="16" [class.spin]="procStage() === i" />
+                    {{ 'booking.proc.' + k | t }}
+                  </li>
+                }
+              </ol>
+              <span class="meta">{{ 'booking.proc.dont' | t }}</span>
+              <span class="sim-tag">{{ 'sim.payment' | t }}</span>
+            </div>
+          </div>
+        }
+      </section>
+
+      <!-- Summary -->
+      <aside class="side stack" [attr.aria-label]="'booking.yourBooking' | t">
+        <div class="card doc-card">
+          <div class="doc-row">
+            <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="64" shape="rounded" [name]="d.name" />
+            <div class="grow">
+              <a class="doc-name" [routerLink]="['/patient/doctors', d.id]"><strong>{{ d.name }}</strong></a>
+              <p class="meta">{{ spec()?.specialist | l10n }} · {{ 'booking.exp' | t: { n: d.experienceYears } }}</p>
+              <me-rating [value]="d.rating" [size]="14" showValue [count]="d.reviewCount" />
+            </div>
+          </div>
+          @if (hospital(); as h) {
+            <p class="meta place"><me-icon name="map-pin" [size]="14" />{{ h.name }}, {{ h.area }}, {{ h.city }}</p>
+          }
+          <p class="badge" [class.success]="instant()" [class.info]="!instant()">
+            <me-icon [name]="instant() ? 'zap' : 'hourglass'" [size]="13" />{{ instant() ? ('booking.instant' | t) : ('booking.request' | t) }}
+          </p>
+          @if (!d.acceptingNewPatients) {
+            <p class="meta">{{ 'booking.notAccepting' | t }}</p>
+          }
+          <a class="btn btn-ghost btn-sm change" routerLink="/patient/doctors" [queryParams]="spec() ? { specialization: spec()!.id } : {}">
+            <me-icon name="repeat" [size]="15" />{{ 'booking.changeDoctor' | t }}
+          </a>
+        </div>
+
+        <div class="card mine">
+          <h3 class="sub-title"><me-icon name="clipboard-list" [size]="18" />{{ 'booking.yourBooking' | t }}</h3>
+          @if (originalVisit(); as o) {
+            <p class="badge purple fu"><me-icon name="repeat" [size]="13" />{{ 'booking.followUpOf' | t: { date: (o.date | dateLabel: 'medium') } }}</p>
+          }
+          <dl class="sum">
+            <div>
+              <dt><me-icon name="stethoscope" [size]="15" />{{ 'booking.step.type' | t }}</dt>
+              <dd>{{ mode() ? ('mode.' + mode() | t) : ('booking.notChosen' | t) }}</dd>
+            </div>
+            <div>
+              <dt><me-icon name="calendar" [size]="15" />{{ 'booking.step.date' | t }}</dt>
+              <dd>{{ date() ? (date() | dateLabel: 'medium') : ('booking.notChosen' | t) }}</dd>
+            </div>
+            <div>
+              <dt><me-icon name="clock" [size]="15" />{{ 'booking.step.time' | t }}</dt>
+              <dd>{{ time() ? (time() | time12) : ('booking.notChosen' | t) }}</dd>
+            </div>
+            <div>
+              <dt><me-icon name="user" [size]="15" />{{ 'booking.step.patient' | t }}</dt>
+              <dd>{{ person()?.name }}</dd>
+            </div>
+          </dl>
+          @if (price(); as pr) {
+            <div class="divider"></div>
+            <div class="row-between total-row">
+              <span>{{ 'booking.total' | t }}</span>
+              <strong>{{ pr.total | inr }}</strong>
+            </div>
+            <p class="meta small">{{ 'booking.fee' | t }} {{ pr.fee | inr }} + {{ 'booking.platformFee' | t }} {{ pr.platformFee | inr }}@if (pr.discount) { − {{ pr.discount | inr }} }</p>
+          }
+          <span class="sim-tag"><me-icon name="info" [size]="13" />{{ 'sim.payment' | t }}</span>
+        </div>
+      </aside>
+    </div>
+  } @else {
+    <me-empty-state icon="user-x" tone="amber" [title]="'booking.notFound' | t" [message]="'booking.notFoundMsg' | t">
+      <a class="btn btn-primary" routerLink="/patient/doctors"><me-icon name="search" [size]="16" />{{ 'booking.findAnother' | t }}</a>
+    </me-empty-state>
+  }
+</div>

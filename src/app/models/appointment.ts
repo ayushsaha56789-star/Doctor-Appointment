@@ -51,6 +51,8 @@ export interface Appointment {
   fee: number;
   platformFee: number;
   discount: number;
+  /** Demo coupon code applied at booking, if any. */
+  coupon?: string;
   /** fee + platformFee − discount. */
   total: number;
   paymentStatus: AppointmentPaymentStatus;
