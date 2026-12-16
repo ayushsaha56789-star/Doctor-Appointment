@@ -110,7 +110,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** the dashboard shows live data, and family changes persist.
 
-### Phase 6: Doctor discovery and doctor profiles (§5, §6)
+### Phase 6: Doctor discovery and doctor profiles (§5, §6) ✅
 - Find Doctors page:
   - search by doctor name;
   - filters for specialization, location, experience, fee, rating and availability (today or this week);

@@ -1,0 +1,952 @@
+@use 'mixins' as *;
+
+:host {
+  display: block;
+  padding-bottom: 3rem;
+}
+
+// Leave room for the sticky mobile booking bar
+.has-bar {
+  padding-bottom: 5.5rem;
+}
+
+// Lifts the assistant launcher above the mobile booking bar while it shows.
+::ng-deep :root:has(.dp-mobilebar) {
+  --me-assistant-offset: 4.75rem;
+}
+
+.no-m {
+  margin: 0;
+}
+.no-p {
+  padding: 0;
+  margin: 0;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+}
+
+// Breadcrumbs (same look as the shared page header)
+.crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.crumbs a {
+  color: var(--text-muted);
+  text-decoration: none;
+  border-radius: var(--radius-xs);
+  &:hover {
+    color: var(--primary-strong);
+    text-decoration: underline;
+  }
+}
+.crumbs me-icon {
+  color: var(--text-faint);
+}
+.crumbs [aria-current] {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+// Layout: hero + details on the left, sticky booking panel on the right.
+// Sized by the available width (container queries), so it also fits inside the
+// patient shell next to its sidebar.
+.profile-wrap {
+  container: profile / inline-size;
+}
+.profile {
+  display: grid;
+  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'hero' 'book' 'main';
+  align-items: start;
+  @container profile (min-width: 56rem) {
+    grid-template-columns: minmax(0, 1fr) 23rem;
+    grid-template-areas:
+      'hero book'
+      'main book';
+    gap: 1.5rem;
+  }
+  @container profile (min-width: 72rem) {
+    grid-template-columns: minmax(0, 1fr) 24.5rem;
+  }
+}
+.hero {
+  grid-area: hero;
+}
+.book {
+  grid-area: book;
+}
+.main {
+  grid-area: main;
+  min-width: 0;
+  container: main / inline-size;
+}
+
+// ---- Hero ------------------------------------------------------------------------
+.hero {
+  display: grid;
+  gap: 1.25rem;
+  overflow: hidden;
+  position: relative;
+  // The hero is narrower inside the patient shell, so it sizes by its own width.
+  container: hero / inline-size;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 9rem;
+    background: linear-gradient(120deg, var(--primary-soft), transparent 75%);
+    mask-image: linear-gradient(to bottom, #000 35%, transparent);
+    pointer-events: none;
+  }
+  > * {
+    position: relative;
+  }
+}
+.hero-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem 1.25rem;
+  align-items: start;
+  @container hero (min-width: 44rem) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+.hero-media {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  @include down(sm) {
+    width: 92px;
+    height: 92px;
+    me-doctor-portrait,
+    .photo {
+      width: 92px !important;
+      height: 92px !important;
+    }
+  }
+  me-doctor-portrait,
+  .photo {
+    display: block;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    border: 3px solid var(--surface);
+  }
+  .photo {
+    width: 128px;
+    height: 128px;
+    object-fit: cover;
+  }
+}
+.seal {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--success);
+  box-shadow: var(--shadow-sm);
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
+}
+.hero-info {
+  min-width: 0;
+}
+.name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  h1 {
+    margin: 0;
+    font-size: clamp(1.4rem, 1.15rem + 1vw, 1.9rem);
+    line-height: 1.2;
+  }
+}
+.verified {
+  @include down(sm) {
+    display: none;
+  }
+}
+.specialist {
+  margin: 0.3rem 0 0.2rem;
+  font-weight: 650;
+  color: var(--primary-strong);
+  .sub {
+    color: var(--text-2);
+    font-weight: 500;
+  }
+}
+.quals {
+  margin: 0 0 0.6rem;
+  color: var(--text-muted);
+}
+.facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  color: var(--text-2);
+  li {
+    display: flex;
+    gap: 0.45rem;
+    align-items: flex-start;
+  }
+  me-icon {
+    flex: none;
+    color: var(--text-faint);
+    margin-top: 0.1rem;
+  }
+}
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.badges .badge {
+  white-space: normal;
+  max-width: 100%;
+}
+.hero-actions {
+  grid-column: 1 / -1;
+  @container hero (min-width: 44rem) {
+    grid-column: auto;
+  }
+}
+// Phones: name and specialty sit beside the portrait, the rest runs full width.
+@include down(sm) {
+  .hero-top {
+    row-gap: 0;
+    column-gap: 1rem;
+  }
+  .hero-info {
+    display: contents;
+  }
+  .hero-media {
+    grid-row: 1 / span 3;
+  }
+  .name-row,
+  .specialist,
+  .quals {
+    grid-column: 2;
+  }
+  .quals {
+    margin-bottom: 0;
+  }
+  .facts {
+    grid-column: 1 / -1;
+    margin: 1rem 0 0.75rem;
+  }
+  .badges {
+    grid-column: 1 / -1;
+  }
+  .hero-actions {
+    margin-top: 1rem;
+  }
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.stat {
+  min-width: 0;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  dt {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  @include down(sm) {
+    padding: 0.6rem 0.65rem;
+    dt {
+      font-size: 0.72rem;
+    }
+  }
+  dd {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.15rem 0.3rem;
+    margin: 0.2rem 0 0;
+  }
+  .star {
+    color: var(--warning-solid, #f59e0b);
+    align-self: center;
+  }
+}
+.stat-num {
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 1rem + 0.8vw, 1.55rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.stat-unit {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+// ---- Booking panel ---------------------------------------------------------------
+.book {
+  display: grid;
+  gap: 1rem;
+  outline: none;
+  scroll-margin-top: calc(var(--header-h, 4rem) + 1rem);
+  @container profile (min-width: 56rem) {
+    position: sticky;
+    top: calc(var(--header-h, 4rem) + 1rem);
+    max-height: calc(100dvh - var(--header-h, 4rem) - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    @include thin-scrollbar;
+  }
+  &:focus-visible {
+    box-shadow: var(--focus-ring);
+  }
+}
+.book-head {
+  h2 {
+    margin: 0 0 0.2rem;
+    font-size: 1.15rem;
+    font-family: var(--font-display);
+  }
+  p {
+    margin: 0;
+  }
+}
+.fee-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+}
+.fee-amt {
+  display: grid;
+  justify-items: end;
+  strong {
+    font-size: 1.3rem;
+    font-family: var(--font-display);
+    color: var(--text);
+  }
+}
+.quick-title {
+  margin: 0 0 0.4rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.quick-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.quick-chip {
+  flex-direction: column;
+  gap: 0;
+  padding: 0.35rem 0.4rem;
+  border-radius: var(--radius-sm);
+  min-height: 3rem;
+  line-height: 1.25;
+  text-align: center;
+  .q-day {
+    font-size: 0.72rem;
+    font-weight: 500;
+    opacity: 0.85;
+  }
+  .q-time {
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+}
+.slots-title {
+  margin: 0 0 0.6rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+.book-cta {
+  display: grid;
+  gap: 0.6rem;
+}
+.selected {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--success-soft);
+  font-weight: 600;
+  font-size: 0.9rem;
+  me-icon {
+    color: var(--success);
+    flex: none;
+  }
+}
+.policy {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.85rem 0 0;
+  border-top: 1px dashed var(--border);
+  color: var(--text-muted);
+  li {
+    display: flex;
+    gap: 0.45rem;
+    align-items: flex-start;
+  }
+  me-icon {
+    flex: none;
+    margin-top: 0.1rem;
+    color: var(--primary);
+  }
+}
+
+// ---- Tabs and sections -----------------------------------------------------------
+.panel {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  outline: none;
+  &:focus-visible {
+    box-shadow: var(--focus-ring);
+    border-radius: var(--radius);
+  }
+}
+.block {
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.85rem;
+    font-size: 1.08rem;
+    font-family: var(--font-display);
+    me-icon {
+      color: var(--primary);
+    }
+  }
+}
+.two {
+  display: grid;
+  gap: 1rem;
+  @container main (min-width: 34rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.bio {
+  margin: 0 0 1.1rem;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+.about-meta {
+  display: grid;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  @container main (min-width: 30rem) {
+    grid-template-columns: 1.4fr 1fr;
+  }
+}
+.meta-label {
+  margin: 0 0 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+}
+.tag {
+  padding: 0.25rem 0.7rem;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--text-2);
+  &.accent {
+    background: var(--primary-soft);
+    border-color: transparent;
+    color: var(--primary-strong);
+    font-weight: 550;
+  }
+}
+.timeline {
+  position: relative;
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0 0 0 1.25rem;
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0.3rem;
+    top: 0.4rem;
+    bottom: 0.4rem;
+    width: 2px;
+    background: var(--border);
+    border-radius: 2px;
+  }
+  li {
+    position: relative;
+  }
+  .dot {
+    position: absolute;
+    left: -1.25rem;
+    top: 0.3rem;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    border: 2px solid var(--primary);
+  }
+  .current .dot {
+    background: var(--primary);
+    box-shadow: 0 0 0 4px var(--primary-soft);
+  }
+  .years {
+    margin-top: 0.15rem;
+    color: var(--primary-strong);
+    font-weight: 600;
+  }
+}
+.awards {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+}
+
+// Clinic
+.hosp {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem;
+}
+.hosp-name {
+  margin: 0 0 0.4rem;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+.hosp-dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+  > div {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+  }
+  dt {
+    flex: none;
+    color: var(--text-faint);
+    margin-top: 0.1rem;
+  }
+  dd {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 0.92rem;
+  }
+}
+.fees {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  @container main (min-width: 30rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.fee-box {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.15rem 0.65rem;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  .icon-tile {
+    grid-row: span 3;
+    align-self: start;
+  }
+  .fee-mode {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  .fee-val {
+    font-size: 1.35rem;
+    font-family: var(--font-display);
+  }
+  &.off {
+    opacity: 0.7;
+  }
+}
+.hours-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+  h2 {
+    margin: 0;
+  }
+}
+.hours {
+  width: 100%;
+  border-collapse: collapse;
+  th[scope='row'] {
+    background: transparent;
+    color: var(--text);
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  td {
+    font-variant-numeric: tabular-nums;
+  }
+  tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+  tr.today > * {
+    background: var(--primary-soft);
+  }
+  @include down(sm) {
+    th,
+    td {
+      padding: 0.7rem 0.75rem;
+    }
+  }
+}
+.today-badge {
+  margin-inline-start: 0.35rem;
+}
+.leave {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.85rem 0 0;
+  color: var(--warning);
+  font-weight: 600;
+}
+
+// Reviews
+.rev-summary {
+  display: grid;
+  gap: 1.25rem;
+  align-items: center;
+  @container main (min-width: 30rem) {
+    grid-template-columns: 11rem minmax(0, 1fr);
+  }
+}
+.rev-score {
+  display: grid;
+  justify-items: center;
+  gap: 0.3rem;
+  text-align: center;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  .big {
+    font-family: var(--font-display);
+    font-size: 2.4rem;
+    line-height: 1;
+  }
+}
+.bars-title {
+  margin-bottom: 0.45rem;
+}
+.bars ul {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+}
+.bar-row {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+}
+.bar-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--text-2);
+  font-weight: 600;
+  me-icon {
+    color: var(--warning-solid, #f59e0b);
+  }
+}
+.bar {
+  height: 0.55rem;
+  border-radius: var(--radius-full);
+  background: var(--surface-3, var(--border));
+  overflow: hidden;
+}
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--warning-solid, #f59e0b), #fbbf24);
+  transition: width var(--dur-5, 0.6s) var(--ease-out);
+}
+.bar-count {
+  text-align: end;
+  color: var(--text-muted);
+}
+.rev-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.rev-list {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding: 0;
+}
+.review {
+  display: grid;
+  gap: 0.6rem;
+}
+.rev-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-full);
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.rev-who p.strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.verified-visit {
+  font-size: 0.7rem;
+}
+.rev-title {
+  margin: 0;
+  font-size: 1rem;
+}
+.rev-text {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.reply {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--primary);
+  background: var(--surface-2);
+  p.strong {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--primary-strong);
+  }
+}
+.rev-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+.helpful {
+  gap: 0.35rem;
+  color: var(--text-2);
+  &.is-done {
+    color: var(--primary-strong);
+    background: var(--primary-soft);
+  }
+}
+.more {
+  justify-self: center;
+}
+.howto {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  margin: 0.25rem 0 0;
+  me-icon {
+    flex: none;
+    margin-top: 0.1rem;
+    color: var(--info);
+  }
+  a {
+    font-weight: 600;
+    margin-inline-start: 0.25rem;
+  }
+}
+
+// Not found
+.notfound {
+  max-width: 40rem;
+  margin: 2rem auto;
+}
+
+// Similar doctors
+.similar {
+  margin-top: 2.5rem;
+  h2 {
+    margin: 0;
+    font-size: 1.3rem;
+    font-family: var(--font-display);
+  }
+}
+.similar-desc {
+  margin: 0.25rem 0 1rem;
+}
+.similar-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+}
+
+// Mobile booking bar
+.mobilebar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: var(--me-bottom-nav-h, 0px);
+  z-index: var(--z-sticky, 20);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem calc(0.7rem + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.08);
+  .btn {
+    flex: none;
+  }
+}
+// In the role shell the bottom nav is 4rem plus the safe-area inset, so the bar sits
+// above both and needs no inset padding of its own. Public pages keep bottom: 0 + padding.
+@media (max-width: 900px) {
+  ::ng-deep :root:has(.me-shell .bottom-nav) .dp-mobilebar {
+    bottom: calc(var(--me-bottom-nav-h, 0px) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: 0.7rem;
+  }
+}
+.mb-info {
+  display: grid;
+  min-width: 0;
+  strong {
+    font-size: 1.15rem;
+    font-family: var(--font-display);
+  }
+}
+.mb-label {
+  @include truncate;
+}
+
+// Skeleton
+.sk-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.sk-portrait {
+  width: 128px;
+  height: 128px;
+  border-radius: var(--radius-lg);
+  @include down(sm) {
+    width: 92px;
+    height: 92px;
+  }
+}
+.sk-lines,
+.sk-book {
+  display: grid;
+  gap: 0.7rem;
+  align-content: start;
+}
+.sk-line {
+  height: 0.85rem;
+  border-radius: var(--radius-full);
+  &.tall {
+    height: 1.3rem;
+  }
+}
+.sk-block {
+  height: 16rem;
+  border-radius: var(--radius);
+}
+.sk-btn {
+  height: 3rem;
+  border-radius: var(--radius);
+}
+.sk-tabs {
+  display: block;
+  height: 2.75rem;
+  margin-bottom: 1rem;
+  border-radius: var(--radius);
+}
+.w40 { width: 40%; }
+.w50 { width: 50%; }
+.w60 { width: 60%; }
+.w70 { width: 70%; }
+.w80 { width: 80%; }
+.w90 { width: 90%; }

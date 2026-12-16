@@ -1,0 +1,604 @@
+@let d = doctor();
+<div class="container" [class.has-bar]="!!d && !bp.desktop()">
+  <nav class="crumbs" [attr.aria-label]="'nav.breadcrumb' | t">
+    <ol>
+      @for (c of crumbs(); track $index; let last = $last) {
+        <li>
+          @if (c.link && !last) {
+            <a [routerLink]="c.link" [queryParams]="c.params ?? null">{{ c.label }}</a>
+            <me-icon name="chevron-right" [size]="14" aria-hidden="true" />
+          } @else {
+            <span [attr.aria-current]="last ? 'page' : null">{{ c.label }}</span>
+          }
+        </li>
+      }
+    </ol>
+  </nav>
+
+  @if (!ready()) {
+    <div class="profile-wrap" aria-hidden="true">
+    <div class="profile">
+      <div class="hero card sk-hero">
+        <span class="skeleton sk-portrait"></span>
+        <span class="sk-lines">
+          <span class="skeleton sk-line w50 tall"></span>
+          <span class="skeleton sk-line w40"></span>
+          <span class="skeleton sk-line w70"></span>
+          <span class="skeleton sk-line w60"></span>
+        </span>
+      </div>
+      <div class="book card sk-book">
+        <span class="skeleton sk-line w60 tall"></span>
+        <span class="skeleton sk-block"></span>
+        <span class="skeleton sk-btn"></span>
+      </div>
+      <div class="main">
+        <span class="skeleton sk-tabs"></span>
+        <div class="card sk-lines">
+          <span class="skeleton sk-line w40 tall"></span>
+          <span class="skeleton sk-line w90"></span>
+          <span class="skeleton sk-line w80"></span>
+          <span class="skeleton sk-line w60"></span>
+        </div>
+      </div>
+    </div>
+    </div>
+    <p class="sr-only" aria-live="polite">{{ 'common.loading' | t }}</p>
+  } @else if (!d) {
+    <div class="card notfound" animate.enter="anim-fade-up">
+      <me-empty-state icon="user-x" tone="amber" [title]="'doctors.profile.notFound' | t" [message]="'doctors.profile.notFoundMsg' | t">
+        <a class="btn btn-primary" [routerLink]="searchBase()">
+          <me-icon name="search" [size]="16" />
+          {{ 'doctors.profile.backToSearch' | t }}
+        </a>
+      </me-empty-state>
+    </div>
+  } @else {
+    @let s = spec();
+    @let h = hospital();
+    <div class="profile-wrap">
+    <div class="profile">
+      <!-- Header -->
+      <section class="hero card" aria-labelledby="doc-name" animate.enter="anim-fade-up">
+        <div class="hero-top">
+          <div class="hero-media">
+            @if (d.photoUrl) {
+              <img class="photo" [src]="d.photoUrl" alt="" width="128" height="128" />
+            } @else {
+              <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="128" shape="rounded" [name]="d.name" />
+            }
+            <span class="seal" [meTooltip]="'doctors.verifiedHint' | t" tabindex="0" [attr.aria-label]="'doctors.verified' | t">
+              <me-icon name="badge-check" [size]="20" />
+            </span>
+          </div>
+
+          <div class="hero-info">
+            <div class="name-row">
+              <h1 id="doc-name">{{ d.name }}</h1>
+              <span class="badge success verified" [meTooltip]="'doctors.verifiedHint' | t">
+                <me-icon name="badge-check" [size]="14" />
+                {{ 'doctors.verified' | t }}
+              </span>
+            </div>
+            <p class="specialist">
+              {{ s?.specialist | l10n }}
+              @if (d.subSpecialty) {
+                <span class="sub">· {{ d.subSpecialty }}</span>
+              }
+            </p>
+            <p class="quals small">{{ d.qualifications.join(', ') }}</p>
+            <ul class="facts list-plain small">
+              @if (h) {
+                <li>
+                  <me-icon name="hospital" [size]="16" />
+                  <span>{{ h.name }}, {{ h.area }}, {{ h.city | cityName }}</span>
+                </li>
+              }
+              <li>
+                <me-icon name="languages" [size]="16" />
+                <span>{{ 'doctors.speaks' | t: { list: (d.languages | langName) } }}</span>
+              </li>
+            </ul>
+            <div class="badges">
+              @if (d.modes.includes('video')) {
+                <span class="badge info"><me-icon name="video" [size]="13" /> {{ 'doctors.videoAvailable' | t }}</span>
+              }
+              @if (d.instantBooking) {
+                <span class="badge success" [meTooltip]="'doctors.instantHint' | t"><me-icon name="zap" [size]="13" /> {{ 'doctors.instantBooking' | t }}</span>
+              } @else {
+                <span class="badge warning"><me-icon name="hourglass" [size]="13" /> {{ 'doctors.requestHint' | t: { h: policies.requestResponseHours } }}</span>
+              }
+              @if (!d.acceptingNewPatients) {
+                <span class="badge danger">{{ 'doctors.notAccepting' | t }}</span>
+              }
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="share()">
+              <me-icon name="share" [size]="16" />
+              {{ 'doctors.profile.share' | t }}
+            </button>
+          </div>
+        </div>
+
+        <dl class="stats">
+          <div class="stat">
+            <dt>{{ 'doctors.profile.experience' | t }}</dt>
+            <dd>
+              <span class="stat-num" [meCountUp]="d.experienceYears" [countFormat]="numFormat()">{{ d.experienceYears | num }}</span>
+              <span class="stat-unit">{{ 'doctors.profile.yearsUnit' | t }}</span>
+            </dd>
+          </div>
+          <div class="stat">
+            <dt>{{ 'doctors.profile.patients' | t }}</dt>
+            <dd>
+              <span class="stat-num" [meCountUp]="d.patientsServed" [countFormat]="numFormat()">{{ d.patientsServed | num }}</span>
+              <span class="stat-unit">+</span>
+            </dd>
+          </div>
+          <div class="stat">
+            <dt>{{ 'doctors.profile.reviews' | t }}</dt>
+            <dd>
+              @if (d.reviewCount) {
+                <me-icon name="star" [size]="20" class="star" />
+                <span class="stat-num" [meCountUp]="d.rating" [countFormat]="ratingFormat()">{{ d.rating | num: 'plain' : 1 }}</span>
+                <span class="stat-unit">({{ d.reviewCount | num }})</span>
+              } @else {
+                <span class="badge primary" [meTooltip]="'doctors.newHint' | t">{{ 'doctors.new' | t }}</span>
+              }
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- Booking -->
+      <aside class="book card" #bookPanel id="book" tabindex="-1" aria-labelledby="book-title">
+        <div class="book-head">
+          <h2 id="book-title">{{ 'doctors.profile.bookTitle' | t }}</h2>
+          <p class="small muted">{{ 'doctors.profile.bookHint' | t }}</p>
+        </div>
+
+        <me-segmented [options]="modeOptions()" [value]="mode()" (valueChange)="setMode($event)" [label]="'doctors.filter.mode' | t" size="sm" block />
+
+        <div class="fee-line">
+          <span class="small">{{ 'doctors.feeLabel' | t }}</span>
+          <span class="fee-amt">
+            <strong class="tabular">{{ fee() | inr }}</strong>
+            <span class="tiny muted">{{ 'doctors.profile.platformFeeShort' | t: { fee: platformFee() } }}</span>
+          </span>
+        </div>
+
+        @if (!firstFreeDay()) {
+          <div class="alert warning">
+            <me-icon name="calendar-x" [size]="18" />
+            <div>
+              <strong>{{ 'doctors.profile.noAvailability' | t: { n: policies.bookingWindowDays } }}</strong>
+              <p class="small no-m">{{ 'doctors.profile.noAvailabilityHint' | t }}</p>
+            </div>
+          </div>
+        } @else {
+          @if (quickSlots().length) {
+            <div class="quick">
+              <p class="tiny quick-title" id="quick-title">{{ 'doctors.profile.quickPick' | t }}</p>
+              <div class="quick-row" role="group" aria-labelledby="quick-title">
+                @for (q of quickSlots(); track q.date + q.time) {
+                  <button
+                    type="button"
+                    class="chip quick-chip"
+                    [attr.aria-pressed]="date() === q.date && time() === q.time"
+                    (click)="pickQuick(q.date, q.time)"
+                  >
+                    <span class="q-day">{{ q.date | dateLabel: 'weekdayShort' }}, {{ q.date | dateLabel: 'dayMonth' }}</span>
+                    <span class="q-time">{{ q.time | time12 }}</span>
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
+          <me-calendar [(value)]="date" [min]="today()" [max]="maxDate()" [availability]="availability()" />
+
+          <div class="slots">
+            <h3 class="slots-title">
+              @if (date(); as dt) {
+                {{ 'doctors.profile.slotsOn' | t: { date: (dt | dateLabel: 'full') } }}
+              } @else {
+                {{ 'doctors.profile.pickDate' | t }}
+              }
+            </h3>
+            @if (date()) {
+              <me-slot-picker [slots]="slots()" [(value)]="time" [label]="'doctors.profile.chooseTime' | t" [showUnavailable]="true">
+                <p slot-empty class="small muted no-m">{{ 'slots.noneHint' | t }}</p>
+              </me-slot-picker>
+            }
+          </div>
+        }
+
+        <div class="book-cta">
+          @if (selectedLabel()) {
+            <p class="selected" aria-live="polite">
+              <me-icon name="calendar-check" [size]="18" />
+              <span><span class="tiny muted">{{ 'doctors.profile.selected' | t }}</span> {{ selectedLabel() }}</span>
+            </p>
+          } @else {
+            <p class="tiny muted no-m" aria-live="polite">{{ 'doctors.profile.pickSlotFirst' | t }}</p>
+          }
+          <a class="btn btn-primary btn-block btn-lg" data-tour="book" [routerLink]="bookLink()" [queryParams]="bookParams()">
+            <me-icon name="calendar-plus" [size]="18" />
+            {{ time() ? ('doctors.profile.bookSlot' | t) : ('doctors.book' | t) }}
+          </a>
+        </div>
+
+        <ul class="policy list-plain tiny">
+          <li>
+            <me-icon [name]="d.instantBooking ? 'zap' : 'hourglass'" [size]="14" />
+            <span>{{ d.instantBooking ? ('doctors.profile.instantNote' | t) : ('doctors.profile.requestNote' | t: { h: policies.requestResponseHours }) }}</span>
+          </li>
+          <li>
+            <me-icon name="circle-check" [size]="14" />
+            <span>{{ 'doctors.profile.freeCancel' | t: { h: policies.freeCancelHours } }}</span>
+          </li>
+          <li>
+            <me-icon name="repeat" [size]="14" />
+            <span>{{ 'doctors.profile.reschedule' | t: { n: policies.maxReschedules } }}</span>
+          </li>
+          @if (mode() === 'video') {
+            <li>
+              <me-icon name="video" [size]="14" />
+              <span>{{ 'doctors.profile.videoNote' | t }}</span>
+            </li>
+          }
+        </ul>
+      </aside>
+
+      <!-- Details -->
+      <div class="main">
+        <me-tabs #tabsRef [tabs]="tabs()" [value]="tab()" (valueChange)="setTab($event)" [label]="'doctors.tab.label' | t" />
+        <div [meTabPanel]="tabsRef" class="panel">
+          @switch (tab()) {
+            @case ('about') {
+              <section class="block card" aria-labelledby="sec-about">
+                <h2 id="sec-about">{{ 'doctors.profile.about' | t: { name: d.name } }}</h2>
+                <p class="bio">{{ d.bio | l10n }}</p>
+                <div class="about-meta">
+                  <div>
+                    <p class="meta-label">{{ 'doctors.profile.languages' | t }}</p>
+                    <ul class="tags list-plain">
+                      @for (l of d.languages; track l) {
+                        <li class="tag">{{ l | langName }}</li>
+                      }
+                    </ul>
+                  </div>
+                  <div>
+                    <p class="meta-label">{{ 'doctors.profile.registration' | t }}</p>
+                    <p class="no-m mono">{{ d.registrationNo }}</p>
+                    <p class="tiny muted no-m">{{ 'doctors.profile.registrationNote' | t }}</p>
+                  </div>
+                </div>
+              </section>
+
+              <div class="two">
+                <section class="block card" aria-labelledby="sec-expertise">
+                  <h2 id="sec-expertise"><me-icon name="sparkles" [size]="18" /> {{ 'doctors.profile.expertise' | t }}</h2>
+                  <ul class="tags list-plain">
+                    @for (x of d.expertise; track x) {
+                      <li class="tag accent">{{ x }}</li>
+                    }
+                  </ul>
+                </section>
+                <section class="block card" aria-labelledby="sec-services">
+                  <h2 id="sec-services"><me-icon name="clipboard-check" [size]="18" /> {{ 'doctors.profile.services' | t }}</h2>
+                  <ul class="check-list no-p">
+                    @for (x of d.services; track x) {
+                      <li><me-icon name="check" [size]="16" /><span>{{ x }}</span></li>
+                    }
+                  </ul>
+                </section>
+              </div>
+
+              <div class="two">
+                <section class="block card" aria-labelledby="sec-edu">
+                  <h2 id="sec-edu"><me-icon name="graduation-cap" [size]="18" /> {{ 'doctors.profile.education' | t }}</h2>
+                  <ol class="timeline list-plain">
+                    @for (e of d.education; track $index) {
+                      <li>
+                        <span class="dot" aria-hidden="true"></span>
+                        <p class="strong no-m">{{ e.degree }}</p>
+                        <p class="small muted no-m">{{ e.institute }} · {{ e.year }}</p>
+                      </li>
+                    }
+                  </ol>
+                </section>
+                <section class="block card" aria-labelledby="sec-career">
+                  <h2 id="sec-career"><me-icon name="briefcase" [size]="18" /> {{ 'doctors.profile.career' | t }}</h2>
+                  <ol class="timeline list-plain">
+                    @for (e of d.experience; track $index) {
+                      <li [class.current]="!e.to">
+                        <span class="dot" aria-hidden="true"></span>
+                        <p class="strong no-m">{{ e.role }}</p>
+                        <p class="small muted no-m">{{ e.place }}</p>
+                        <p class="tiny no-m years">{{ e.from }} – {{ e.to ?? ('doctors.profile.present' | t) }}</p>
+                      </li>
+                    }
+                  </ol>
+                </section>
+              </div>
+
+              @if (d.awards.length) {
+                <section class="block card" aria-labelledby="sec-awards">
+                  <h2 id="sec-awards"><me-icon name="award" [size]="18" /> {{ 'doctors.profile.awards' | t }}</h2>
+                  <ul class="awards list-plain">
+                    @for (a of d.awards; track a) {
+                      <li><span class="icon-tile sm amber" aria-hidden="true"><me-icon name="trophy" [size]="16" /></span>{{ a }}</li>
+                    }
+                  </ul>
+                </section>
+              }
+            }
+
+            @case ('clinic') {
+              @if (h) {
+                <section class="block card" aria-labelledby="sec-clinic">
+                  <h2 id="sec-clinic"><me-icon name="hospital" [size]="18" /> {{ 'doctors.profile.clinic' | t }}</h2>
+                  <div class="hosp">
+                    <span class="icon-tile lg blue" aria-hidden="true"><me-icon name="building-2" [size]="24" /></span>
+                    <div class="hosp-info">
+                      <p class="hosp-name">{{ h.name }}</p>
+                      <div class="badges">
+                        @if (h.open24x7) {
+                          <span class="badge success">{{ 'doctors.profile.open24' | t }}</span>
+                        }
+                        @if (h.emergency) {
+                          <span class="badge danger"><me-icon name="siren" [size]="13" /> {{ 'doctors.profile.emergency' | t }}</span>
+                        }
+                      </div>
+                      <dl class="hosp-dl">
+                        <div>
+                          <dt><me-icon name="map-pin" [size]="16" /> <span class="sr-only">{{ 'doctors.profile.address' | t }}</span></dt>
+                          <dd>{{ h.address.includes(h.area) ? h.address : h.address + ", " + h.area }}, {{ h.city | cityName }} {{ h.pincode }}</dd>
+                        </div>
+                        <div>
+                          <dt><me-icon name="clock" [size]="16" /> <span class="sr-only">{{ 'doctors.profile.timingsLabel' | t }}</span></dt>
+                          <dd>{{ h.timings }}</dd>
+                        </div>
+                        <div>
+                          <dt><me-icon name="phone" [size]="16" /> <span class="sr-only">{{ 'doctors.profile.phone' | t }}</span></dt>
+                          <dd>
+                            <span class="tabular">{{ h.phone }}</span>
+                            <span class="tiny muted"> · {{ 'doctors.profile.demoPhone' | t }}</span>
+                          </dd>
+                        </div>
+                      </dl>
+                      <a class="card-link" [routerLink]="hospitalsLink()" [queryParams]="{ hospital: h.id }">
+                        {{ 'doctors.profile.viewHospital' | t }}
+                        <me-icon name="arrow-right" [size]="16" />
+                      </a>
+                    </div>
+                  </div>
+                </section>
+              }
+
+              <section class="block card" aria-labelledby="sec-fees">
+                <h2 id="sec-fees"><me-icon name="indian-rupee" [size]="18" /> {{ 'doctors.profile.fees' | t }}</h2>
+                <div class="fees">
+                  <div class="fee-box" [class.off]="!d.modes.includes('in-person')">
+                    <span class="icon-tile sm" aria-hidden="true"><me-icon name="hospital" [size]="16" /></span>
+                    <span class="fee-mode">{{ 'mode.in-person' | t }}</span>
+                    @if (d.modes.includes('in-person')) {
+                      <strong class="fee-val tabular">{{ d.fee | inr }}</strong>
+                      <span class="tiny muted">{{ 'doctors.profile.perVisit' | t }}</span>
+                    } @else {
+                      <span class="small muted">{{ 'doctors.profile.notOffered' | t }}</span>
+                    }
+                  </div>
+                  <div class="fee-box" [class.off]="!d.modes.includes('video')">
+                    <span class="icon-tile sm purple" aria-hidden="true"><me-icon name="video" [size]="16" /></span>
+                    <span class="fee-mode">{{ 'mode.video' | t }}</span>
+                    @if (d.modes.includes('video')) {
+                      <strong class="fee-val tabular">{{ (d.videoFee ?? d.fee) | inr }}</strong>
+                      <span class="tiny muted">{{ 'doctors.profile.perVisit' | t }}</span>
+                    } @else {
+                      <span class="small muted">{{ 'doctors.profile.notOffered' | t }}</span>
+                    }
+                  </div>
+                </div>
+                <div class="alert neutral small">
+                  <me-icon name="info" [size]="18" />
+                  <span>{{ 'doctors.profile.platformFee' | t: { fee: platformFee() } }}</span>
+                </div>
+              </section>
+
+              <section class="block card" aria-labelledby="sec-hours">
+                <div class="hours-head">
+                  <h2 id="sec-hours"><me-icon name="calendar-clock" [size]="18" /> {{ 'doctors.profile.hours' | t }}</h2>
+                  <span class="badge">{{ 'doctors.profile.slotLength' | t: { n: d.slotMinutes } }}</span>
+                </div>
+                <div class="table-wrap">
+                  <table class="table hours">
+                    <thead>
+                      <tr>
+                        <th scope="col">{{ 'doctors.profile.day' | t }}</th>
+                        <th scope="col">{{ 'doctors.profile.timings' | t }}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (row of hours(); track row.key) {
+                        <tr [class.today]="row.today">
+                          <th scope="row">
+                            {{ row.label }}
+                            @if (row.today) {
+                              <span class="badge primary today-badge">{{ 'common.today' | t }}</span>
+                            }
+                          </th>
+                          <td>
+                            @if (row.ranges.length) {
+                              {{ row.ranges.join(', ') }}
+                            } @else {
+                              <span class="muted">{{ 'doctors.profile.closed' | t }}</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                @if (leave()) {
+                  <p class="leave small">
+                    <me-icon name="calendar-x" [size]="16" />
+                    {{ 'doctors.profile.leaveNote' | t: { dates: leave() } }}
+                  </p>
+                }
+              </section>
+            }
+
+            @case ('reviews') {
+              <section class="block card" aria-labelledby="sec-reviews">
+                <h2 id="sec-reviews"><me-icon name="star" [size]="18" /> {{ 'doctors.reviews.title' | t }}</h2>
+                <div class="rev-summary">
+                  <div class="rev-score">
+                    @if (d.reviewCount) {
+                      <strong class="big tabular">{{ d.rating | num: 'plain' : 1 }}</strong>
+                      <me-rating [value]="d.rating" [size]="18" />
+                      <p class="small muted no-m">{{ 'doctors.reviews.basedOn' | t: { n: (d.reviewCount | num) } }}</p>
+                    } @else {
+                      <span class="badge primary">{{ 'doctors.new' | t }}</span>
+                      <p class="small muted no-m">{{ 'doctors.reviews.newDoctor' | t }}</p>
+                    }
+                  </div>
+                  <div class="bars">
+                    <p class="tiny muted no-m bars-title">{{ 'doctors.reviews.distribution' | t }}</p>
+                    <ul class="list-plain">
+                      @for (b of distribution(); track b.stars) {
+                        <li class="bar-row">
+                          <span class="sr-only">{{ barLabel(b.stars, b.count) }}</span>
+                          <span class="bar-stars" aria-hidden="true">{{ b.stars }} <me-icon name="star" [size]="12" /></span>
+                          <span class="bar" aria-hidden="true">
+                            <span class="fill" [style.width.%]="distTotal() ? (b.count / distTotal()) * 100 : 0"></span>
+                          </span>
+                          <span class="bar-count tabular" aria-hidden="true">{{ b.count }}</span>
+                        </li>
+                      }
+                    </ul>
+                  </div>
+                </div>
+              </section>
+
+              @if (reviews().length) {
+                <div class="rev-toolbar">
+                  <p class="small strong no-m">
+                    {{ reviews().length === 1 ? ('doctors.reviews.writtenOne' | t) : ('doctors.reviews.written' | t: { n: reviews().length }) }}
+                  </p>
+                  <me-segmented [options]="reviewSortOptions()" [value]="reviewSort()" (valueChange)="setReviewSort($event)" [label]="'doctors.reviews.sort' | t" size="sm" />
+                </div>
+                <ul class="rev-list list-plain">
+                  @for (r of visibleReviews(); track r.id; let i = $index) {
+                    <li class="review card" animate.enter="anim-fade-up" [style.--i]="i % 5">
+                      <div class="rev-head">
+                        <span class="avatar" aria-hidden="true">{{ r.patientName | initials }}</span>
+                        <div class="rev-who">
+                          <p class="strong no-m">
+                            {{ r.patientName }}
+                            @if (r.verified) {
+                              <span class="badge success verified-visit"><me-icon name="badge-check" [size]="12" /> {{ 'doctors.reviews.verifiedVisit' | t }}</span>
+                            }
+                          </p>
+                          <p class="tiny muted no-m">{{ r.date | dateLabel: 'medium' }}</p>
+                        </div>
+                        <me-rating [value]="r.rating" [size]="14" />
+                      </div>
+                      @if (r.title) {
+                        <h3 class="rev-title">{{ r.title }}</h3>
+                      }
+                      <p class="rev-text">{{ r.comment }}</p>
+                      @if (r.tags.length) {
+                        <ul class="tags list-plain">
+                          @for (tg of r.tags; track tg) {
+                            <li class="tag">{{ tg }}</li>
+                          }
+                        </ul>
+                      }
+                      @if (r.doctorReply; as reply) {
+                        <div class="reply">
+                          <p class="small strong no-m"><me-icon name="message-square-text" [size]="14" /> {{ 'doctors.reviews.reply' | t: { name: d.name } }}</p>
+                          <p class="small no-m">{{ reply.text }}</p>
+                          <p class="tiny muted no-m">{{ reply.date | dateLabel: 'medium' }}</p>
+                        </div>
+                      }
+                      <div class="rev-foot">
+                        @let done = helpful().has(r.id);
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-sm helpful"
+                          [class.is-done]="done"
+                          [attr.aria-pressed]="done"
+                          [attr.aria-label]="done ? ('doctors.reviews.helpfulDone' | t) : ('doctors.reviews.helpfulAria' | t)"
+                          (click)="markHelpful(r)"
+                        >
+                          <me-icon name="thumbs-up" [size]="15" />
+                          {{ 'doctors.reviews.helpful' | t }}
+                          <span class="tabular">({{ r.helpfulCount | num }})</span>
+                        </button>
+                      </div>
+                    </li>
+                  }
+                </ul>
+                @if (sortedReviews().length > visibleReviews().length) {
+                  <button type="button" class="btn btn-secondary more" (click)="showMoreReviews()">
+                    {{ 'doctors.reviews.showMore' | t }}
+                    <me-icon name="chevron-down" [size]="16" />
+                  </button>
+                }
+              } @else {
+                <div class="card">
+                  <me-empty-state icon="message-square-text" compact [title]="'doctors.reviews.none' | t" [message]="'doctors.reviews.noneMsg' | t" />
+                </div>
+              }
+              <p class="howto small muted">
+                <me-icon name="info" [size]="16" />
+                <span>
+                  {{ 'doctors.reviews.howTo' | t: { n: policies.reviewWindowDays } }}
+                  @if (inPatientArea) {
+                    <a routerLink="/patient/reviews">{{ 'doctors.reviews.myReviews' | t }}</a>
+                  }
+                </span>
+              </p>
+            }
+          }
+        </div>
+      </div>
+    </div>
+    </div>
+
+    @if (similar().length) {
+      <section class="similar" aria-labelledby="similar-title">
+        <h2 id="similar-title">{{ 'doctors.profile.similar' | t }}</h2>
+        <p class="muted similar-desc">{{ 'doctors.profile.similarDesc' | t: { name: (s?.name | l10n) } }}</p>
+        <div class="similar-grid">
+          @for (o of similar(); track o.id; let i = $index) {
+            <me-doctor-card [doctor]="o" variant="compact" meReveal="up" [revealIndex]="i" />
+          }
+        </div>
+      </section>
+    }
+
+    @if (!bp.desktop()) {
+      <div class="mobilebar dp-mobilebar" animate.enter="anim-fade-up">
+        <div class="mb-info">
+          <span class="tiny muted mb-label">{{ selectedLabel() || ('doctors.feeLabel' | t) }}</span>
+          <strong class="tabular">{{ fee() | inr }}</strong>
+        </div>
+        @if (time()) {
+          <a class="btn btn-primary" [routerLink]="bookLink()" [queryParams]="bookParams()">
+            {{ 'doctors.profile.bookSlot' | t }}
+          </a>
+        } @else {
+          <button type="button" class="btn btn-primary" (click)="scrollToBooking()">
+            <me-icon name="calendar-days" [size]="18" />
+            {{ 'doctors.profile.chooseTime' | t }}
+          </button>
+        }
+      </div>
+    }
+  }
+</div>

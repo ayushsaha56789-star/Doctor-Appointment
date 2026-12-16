@@ -1,0 +1,192 @@
+@let s = state();
+<div class="container">
+  <me-page-header
+    [title]="'doctors.search.title' | t"
+    [eyebrow]="'doctors.search.eyebrow' | t"
+    [description]="'doctors.search.desc' | t"
+    icon="stethoscope"
+    [crumbs]="crumbs()"
+  />
+
+  <div class="search-bar">
+    <me-search-input
+      data-tour="search"
+      size="lg"
+      [value]="s.q"
+      (valueChange)="setQuery($event)"
+      (submitted)="submitQuery($event)"
+      [placeholder]="'doctors.search.placeholder' | t"
+      [label]="'doctors.search.label' | t"
+      controls="doctor-results"
+    />
+    @if (!bp.desktop()) {
+      <button
+        type="button"
+        class="btn btn-secondary filter-btn"
+        (click)="openDrawer()"
+        aria-haspopup="dialog"
+        [attr.aria-label]="filterCount() ? ('doctors.filter.openCount' | t: { n: filterCount() }) : null"
+      >
+        <me-icon name="sliders-horizontal" [size]="18" />
+        <span>{{ 'common.filters' | t }}</span>
+        @if (filterCount()) {
+          <span class="count-pill filter-count" aria-hidden="true">{{ filterCount() }}</span>
+        }
+      </button>
+    }
+  </div>
+
+  <div class="layout">
+    @if (bp.desktop()) {
+      <aside class="sidebar card" [attr.aria-label]="'doctors.filter.title' | t">
+        <div class="side-head">
+          <h2 class="side-title">
+            <me-icon name="sliders-horizontal" [size]="18" />
+            {{ 'common.filters' | t }}
+          </h2>
+          @if (filterCount()) {
+            <span class="badge primary">{{ 'doctors.filter.applied' | t: { n: filterCount() } }}</span>
+          }
+        </div>
+        <me-doctor-filters [value]="s" (valueChange)="applyFilters($event)" (clear)="clearFilters()" />
+      </aside>
+    }
+
+    <section class="results" id="doctor-results" [attr.aria-busy]="!ready()">
+      <div class="results-head" #resultsTop>
+        <div class="count-wrap">
+          <h2 class="count" aria-live="polite">
+            @if (ready()) {
+              {{ countLabel() }}
+              @if (s.q.trim()) {
+                <span class="count-q">{{ 'doctors.resultsFor' | t: { q: s.q.trim() } }}</span>
+              }
+            } @else {
+              {{ 'doctors.search.loading' | t }}
+            }
+          </h2>
+          @if (ready() && results().length > pageSize) {
+            <p class="tiny muted range">
+              {{ 'pagination.showing' | t: { from: (page() - 1) * pageSize + 1, to: (page() - 1) * pageSize + visible().length, total: results().length } }}
+            </p>
+          }
+        </div>
+        <div class="sort">
+          <label class="sort-label small muted" for="doctor-sort">{{ 'common.sortBy' | t }}</label>
+          <select id="doctor-sort" class="select" (change)="setSort($event)">
+            @for (o of sorts; track o) {
+              <option [value]="o" [selected]="o === s.sort">{{ 'doctors.sort.' + o | t }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      @if (chips().length) {
+        <div class="active" role="group" [attr.aria-label]="'doctors.filter.active' | t">
+          @for (c of chips(); track c.key) {
+            <button type="button" class="chip active-chip" (click)="remove(c.key)" [attr.aria-label]="removeLabel(c)" animate.enter="anim-scale-in">
+              <span class="truncate">{{ c.label }}</span>
+              <me-icon name="x" [size]="14" />
+            </button>
+          }
+          @if (chips().length > 1) {
+            <button type="button" class="btn btn-ghost btn-sm clear-all" (click)="clearAll()">
+              {{ 'common.clearAll' | t }}
+            </button>
+          }
+        </div>
+      }
+
+      @if (!ready()) {
+        <ul class="list list-plain" aria-hidden="true">
+          @for (i of [0, 1, 2, 3]; track i) {
+            <li class="sk-card card">
+              <span class="skeleton sk-portrait"></span>
+              <span class="sk-lines">
+                <span class="skeleton sk-line w60"></span>
+                <span class="skeleton sk-line w40"></span>
+                <span class="skeleton sk-line w80"></span>
+                <span class="skeleton sk-line w50"></span>
+              </span>
+              <span class="sk-aside">
+                <span class="skeleton sk-line w70"></span>
+                <span class="skeleton sk-chip"></span>
+                <span class="skeleton sk-btn"></span>
+              </span>
+            </li>
+          }
+        </ul>
+      } @else if (visible().length) {
+        <ol class="list list-plain">
+          @for (d of visible(); track d.id; let i = $index) {
+            <li animate.enter="anim-fade-up" [style.--i]="i">
+              <me-doctor-card [doctor]="d" [mode]="s.mode" />
+            </li>
+          }
+        </ol>
+        @if (results().length > pageSize) {
+          <me-pagination class="pager" [total]="results().length" [pageSize]="pageSize" [page]="page()" (pageChange)="setPage($event)" />
+        }
+      } @else {
+        <div class="empty card" animate.enter="anim-fade-up">
+          <me-empty-state icon="search-x" [title]="'doctors.empty.title' | t" [message]="'doctors.empty.message' | t">
+            @if (chips().length) {
+              <button type="button" class="btn btn-primary" (click)="clearAll()">
+                <me-icon name="rotate-ccw" [size]="16" />
+                {{ 'doctors.chip.removeAll' | t }}
+              </button>
+            }
+          </me-empty-state>
+
+          @if (chips().length > 1) {
+            <div class="suggest">
+              <p class="suggest-title">{{ 'doctors.empty.tryRemoving' | t }}</p>
+              <div class="chip-row">
+                @for (c of chips(); track c.key) {
+                  <button type="button" class="chip" (click)="remove(c.key)" [attr.aria-label]="removeLabel(c)">
+                    <me-icon name="x" [size]="14" />
+                    <span class="truncate">{{ c.label }}</span>
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
+          <div class="suggest">
+            <p class="suggest-title">{{ 'doctors.empty.popular' | t }}</p>
+            <div class="chip-row">
+              @for (p of popular(); track p.spec.id) {
+                <a class="chip" [routerLink]="[]" [queryParams]="{ specialization: p.spec.id }">
+                  {{ p.spec.name | l10n }}
+                  <span class="tiny muted tabular">{{ p.count }}</span>
+                </a>
+              }
+            </div>
+            <a class="btn btn-ghost btn-sm browse" [routerLink]="specsLink()">
+              <me-icon name="layout-grid" [size]="16" />
+              {{ 'doctors.empty.browse' | t }}
+            </a>
+          </div>
+        </div>
+      }
+    </section>
+  </div>
+</div>
+
+<me-modal
+  [(open)]="drawerOpen"
+  [title]="'common.filters' | t"
+  [subtitle]="'doctors.filter.drawerSub' | t"
+  icon="sliders-horizontal"
+  size="md"
+>
+  <me-doctor-filters [(value)]="draft" [showClear]="false" />
+  <div modal-footer class="sheet-foot">
+    <button type="button" class="btn btn-ghost" (click)="resetDraft()" [disabled]="!draftHasFilters()">
+      {{ 'common.reset' | t }}
+    </button>
+    <button type="button" class="btn btn-primary grow" (click)="applyDraft()">
+      {{ draftLabel() }}
+    </button>
+  </div>
+</me-modal>
