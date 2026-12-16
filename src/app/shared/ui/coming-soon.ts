@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
@@ -47,6 +47,9 @@ import { map } from 'rxjs';
 })
 export class ComingSoon {
   private readonly route = inject(ActivatedRoute);
-  protected readonly phase = toSignal(this.route.data.pipe(map((d) => d['phase'] ?? '–')), { initialValue: '–' });
+  /** The phase that builds this page (falls back to the route's `data.phase`). */
+  readonly forPhase = input<number>(undefined, { alias: 'phase' });
+  private readonly routePhase = toSignal(this.route.data.pipe(map((d) => d['phase'] ?? '–')), { initialValue: '–' });
+  protected readonly phase = computed(() => this.forPhase() ?? this.routePhase());
   protected readonly title = toSignal(this.route.title.pipe(map((t) => t ?? 'MediEase')), { initialValue: 'MediEase' });
 }

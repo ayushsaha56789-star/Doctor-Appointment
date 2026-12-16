@@ -74,12 +74,14 @@ The order follows the development instructions in spec §21.
 
 **Done when:** the kit page shows all components correctly in light and dark mode.
 
-### Phase 2: Data models, mock data and core services (§19, §22)
-- Models: User, Patient, FamilyMember, Doctor, Specialization, Hospital, Slot, Appointment and its statuses, Prescription, MedicalRecord, Review, Notification, Reminder, MedicineSchedule, Payment, ConsultationNote, ActivityLog.
-- Mock data: about 24 doctors across 12 specializations, 10 hospitals and clinics in Indian cities, sample patients, appointments, reviews, records and transactions.
-- StorageService: versioned localStorage, plus "Reset demo data".
-- Data services built on signals and RxJS, behind an API-style interface. Switching to a real backend later is a one-line change.
-- Simulated network delay, so that loading, error and empty states are real.
+### Phase 2: Data models, mock data and core services (§19, §22) ✅
+- [x] Models: User, Patient, FamilyMember, Doctor, Specialization, Hospital, Slot, Appointment and its statuses, Prescription, MedicalRecord, Review, Notification, Reminder, MedicineSchedule, Payment, ConsultationNote, ActivityLog.
+- [x] Mock data: 26 doctors (2 awaiting admin approval) across 12 specializations, 10 hospitals and clinics in Indian cities, sample patients, 175 appointments, reviews, records and transactions. Every date is relative to today, so the demo never goes stale.
+- [x] Versioned localStorage database (`DbService`), kept in step across open tabs, with "Reset demo data".
+- [x] Services: auth, doctors (search, filters, slot availability), appointments (book, pay, reschedule, cancel, accept, reject, complete, prescriptions, follow-ups), patients and family, records, reminders and medicines, reviews, notifications, support and users. Reads are signals; every write is an async call, so a real HTTP backend can replace the storage later without changing the pages.
+- [x] Simulated network delay, so that loading, error and empty states are real. Business-rule failures (slot taken, wrong password…) come back as bilingual errors.
+- [x] Route guards: signed-out users go to login and come back afterwards; the wrong role sees "Access denied"; signed-in users skip the login pages.
+- [x] Every route is wired to its own page file, so later phases only fill those pages in.
 - ~~Translation service, SettingsService and the models~~: done early, in Phase 1.
 
 **Done when:** services return data, and settings survive a page reload.

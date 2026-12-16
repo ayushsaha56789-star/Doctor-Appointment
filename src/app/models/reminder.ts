@@ -15,6 +15,8 @@ export interface Reminder {
   notes?: string;
   repeat: 'none' | 'weekly' | 'monthly' | 'yearly';
   done: boolean;
+  /** Set for reminders created by a booking (moved or removed with it). */
+  appointmentId?: ID;
   createdAt: ISODateTime;
 }
 

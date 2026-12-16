@@ -1,0 +1,180 @@
+import type { AppNotification, Appointment, AppointmentEventType, ISODateTime, L10n, NotificationType } from '@models';
+import { POLICIES } from '@core/policies';
+import { day, minutesAgo } from './mock-time';
+import { counter } from './seed-utils';
+
+/** In-app notifications for the three demo accounts. Nothing is sent by SMS or email. */
+export function createNotifications(appointments: Appointment[]): AppNotification[] {
+  const nextId = counter('n');
+  const byId = new Map(appointments.map((a) => [a.id, a]));
+  const appt = (id: string) => byId.get(id) as Appointment;
+  /** Timestamp of an appointment event, so notifications match the timeline. */
+  const eventAt = (id: string, type: AppointmentEventType): ISODateTime =>
+    appt(id).history.find((e) => e.type === type)?.at ?? appt(id).createdAt;
+
+  const n = (
+    userId: string,
+    type: NotificationType,
+    title: L10n,
+    body: L10n,
+    createdAt: ISODateTime,
+    opts: { read?: boolean; link?: string; priority?: 'normal' | 'high' } = {},
+  ): AppNotification => ({
+    id: nextId(),
+    userId,
+    type,
+    title,
+    body,
+    createdAt,
+    read: opts.read ?? false,
+    link: opts.link,
+    priority: opts.priority ?? 'normal',
+  });
+
+  const todaysForD1 = appointments.filter((a) => a.doctorId === 'd1' && a.date === day(0) && a.status === 'confirmed').length;
+
+  return [
+    // ---- Patient: Rohan Mehta (u-p1) ----------------------------------------
+    n('u-p1', 'request',
+      { en: 'Request sent to Dr. Ananya Rao', hi: 'डॉ. अनन्या राव को अनुरोध भेजा गया' },
+      {
+        en: `Your request for Prakash Mehta is waiting for the doctor to accept. Doctors usually respond within ${POLICIES.requestResponseHours} hours.`,
+        hi: `प्रकाश मेहता के लिए आपका अनुरोध डॉक्टर की स्वीकृति का इंतज़ार कर रहा है। डॉक्टर आमतौर पर ${POLICIES.requestResponseHours} घंटे में जवाब देते हैं।`,
+      },
+      eventAt('a7', 'booked'), { link: '/patient/appointments/a7' }),
+    n('u-p1', 'appointment',
+      { en: 'Appointment confirmed', hi: 'अपॉइंटमेंट पक्की हो गई' },
+      {
+        en: 'Your video consultation with Dr. Sneha Kapoor is confirmed. You can join 10 minutes before the start time.',
+        hi: 'डॉ. स्नेहा कपूर के साथ आपका वीडियो परामर्श पक्का हो गया है। आप शुरू होने से 10 मिनट पहले जुड़ सकते हैं।',
+      },
+      eventAt('a2', 'confirmed'), { link: '/patient/appointments/a2' }),
+    n('u-p1', 'appointment',
+      { en: 'Follow-up confirmed with Dr. Ananya Rao', hi: 'डॉ. अनन्या राव के साथ फ़ॉलो-अप पक्का' },
+      {
+        en: 'Your in-person follow-up is confirmed. The CBC and X-ray you shared are attached to the visit.',
+        hi: 'आपका क्लिनिक फ़ॉलो-अप पक्का हो गया है। आपकी साझा की गई सीबीसी और एक्स-रे रिपोर्ट इस विज़िट से जुड़ी हैं।',
+      },
+      eventAt('a1', 'confirmed'), { link: '/patient/appointments/a1', read: true }),
+    n('u-p1', 'medicine',
+      { en: 'Time for Montelukast 10 mg', hi: 'मॉन्टेलुकास्ट 10 मि.ग्रा. का समय' },
+      { en: 'Your 9:30 PM dose is due. Mark it as taken once done.', hi: 'रात 9:30 बजे की खुराक का समय हो गया है। लेने के बाद इसे "ली गई" चिह्नित करें।' },
+      minutesAgo(18 * 60), { link: '/patient/reminders' }),
+    n('u-p1', 'review',
+      { en: 'How was your visit?', hi: 'आपकी विज़िट कैसी रही?' },
+      {
+        en: `Rate your recent visit with Dr. Ananya Rao. You can review a visit for up to ${POLICIES.reviewWindowDays} days.`,
+        hi: `डॉ. अनन्या राव के साथ अपनी हाल की विज़िट को रेटिंग दें। आप ${POLICIES.reviewWindowDays} दिनों तक समीक्षा लिख सकते हैं।`,
+      },
+      eventAt('a3', 'completed'), { link: '/patient/appointments/a3' }),
+    n('u-p1', 'prescription',
+      { en: 'New prescription available', hi: 'नया पर्चा उपलब्ध है' },
+      { en: 'Dr. Ananya Rao added a prescription after your visit. It is saved in your records.', hi: 'डॉ. अनन्या राव ने आपकी विज़िट के बाद पर्चा जोड़ा है। यह आपके रिकॉर्ड में सुरक्षित है।' },
+      eventAt('a3', 'prescription'), { link: '/patient/records', read: true }),
+    n('u-p1', 'payment',
+      { en: 'Refund processed (simulated)', hi: 'रिफ़ंड पूरा हुआ (सिम्युलेटेड)' },
+      {
+        en: `Your request to Dr. Farhan Qureshi was declined, so ₹${appt('a10').total} has been refunded in full. No real money was moved.`,
+        hi: `डॉ. फ़रहान क़ुरैशी ने अनुरोध अस्वीकार किया, इसलिए ₹${appt('a10').total} पूरा वापस किया गया। कोई असली पैसा नहीं लिया गया था।`,
+      },
+      eventAt('a10', 'refund'), { link: '/patient/payments', read: true }),
+    n('u-p1', 'reminder',
+      { en: 'Aarav’s vaccination is coming up', hi: 'आरव का टीकाकरण जल्द है' },
+      { en: 'A reminder for the next vaccine dose is saved. Keep the vaccination card handy.', hi: 'अगली वैक्सीन खुराक का रिमाइंडर सेव है। टीकाकरण कार्ड पास रखें।' },
+      minutesAgo(3 * 24 * 60), { link: '/patient/reminders', read: true }),
+    n('u-p1', 'account',
+      { en: 'Welcome to MediEase', hi: 'मेडीईज़ में आपका स्वागत है' },
+      { en: 'Complete your health profile so doctors have the right context before your visit.', hi: 'अपनी स्वास्थ्य प्रोफ़ाइल पूरी करें, ताकि विज़िट से पहले डॉक्टरों को सही जानकारी मिले।' },
+      minutesAgo(400 * 24 * 60), { link: '/patient/profile', read: true }),
+    n('u-p1', 'system',
+      { en: 'This is a demo', hi: 'यह एक डेमो है' },
+      {
+        en: 'Payments are simulated and no SMS or email is ever sent. Please do not enter real health or payment details.',
+        hi: 'भुगतान सिम्युलेटेड हैं और कोई एसएमएस या ईमेल नहीं भेजा जाता। कृपया असली स्वास्थ्य या भुगतान जानकारी न डालें।',
+      },
+      minutesAgo(400 * 24 * 60 - 5), { read: true, link: '/patient/help' }),
+
+    // ---- Doctor: Dr. Ananya Rao (u-d1) -----------------------------------------
+    n('u-d1', 'request',
+      { en: 'New appointment request', hi: 'नया अपॉइंटमेंट अनुरोध' },
+      { en: 'Arvind Kumar requested a video consultation for a report review.', hi: 'अरविंद कुमार ने रिपोर्ट दिखाने के लिए वीडियो परामर्श का अनुरोध किया है।' },
+      eventAt('a17', 'booked'), { link: '/doctor/requests', priority: 'high' }),
+    n('u-d1', 'request',
+      { en: 'New appointment request', hi: 'नया अपॉइंटमेंट अनुरोध' },
+      { en: 'Rohan Mehta requested an in-person visit for his father, Prakash Mehta.', hi: 'रोहन मेहता ने अपने पिता प्रकाश मेहता के लिए क्लिनिक विज़िट का अनुरोध किया है।' },
+      eventAt('a7', 'booked'), { link: '/doctor/requests', priority: 'high' }),
+    n('u-d1', 'request',
+      { en: 'New appointment request', hi: 'नया अपॉइंटमेंट अनुरोध' },
+      { en: 'Kunal Bhatia requested a video consultation for a sore throat and mild fever.', hi: 'कुणाल भाटिया ने गले में खराश और हल्के बुखार के लिए वीडियो परामर्श का अनुरोध किया है।' },
+      eventAt('a18', 'booked'), { link: '/doctor/requests' }),
+    n('u-d1', 'request',
+      { en: 'Request waiting for a response', hi: 'अनुरोध जवाब का इंतज़ार कर रहा है' },
+      {
+        en: `Gopal Iyer’s request is still open. Please accept or decline within ${POLICIES.requestResponseHours} hours of booking.`,
+        hi: `गोपाल अय्यर का अनुरोध अभी खुला है। कृपया बुकिंग के ${POLICIES.requestResponseHours} घंटे के भीतर स्वीकार या अस्वीकार करें।`,
+      },
+      eventAt('a19', 'booked'), { link: '/doctor/requests', priority: 'high' }),
+    n('u-d1', 'appointment',
+      { en: `${todaysForD1} appointments today`, hi: `आज ${todaysForD1} अपॉइंटमेंट` },
+      { en: 'Your schedule for today is ready. Video patients can join 10 minutes early.', hi: 'आज का शेड्यूल तैयार है। वीडियो वाले मरीज़ 10 मिनट पहले जुड़ सकते हैं।' },
+      minutesAgo(Math.min(8 * 60, Math.max(5, new Date().getHours() * 60 - 7 * 60))), { link: '/doctor/appointments' }),
+    n('u-d1', 'appointment',
+      { en: 'Appointment rescheduled', hi: 'अपॉइंटमेंट का समय बदला गया' },
+      { en: 'Zoya Ansari moved her video consultation to a new time today.', hi: 'ज़ोया अंसारी ने अपना वीडियो परामर्श आज के नए समय पर कर दिया है।' },
+      eventAt('a15', 'rescheduled'), { link: '/doctor/appointments/a15', read: true }),
+    n('u-d1', 'reminder',
+      { en: 'Follow-up due next week', hi: 'अगले हफ़्ते फ़ॉलो-अप' },
+      { en: 'Manoj Das is due for a follow-up after his throat infection.', hi: 'गले के संक्रमण के बाद मनोज दास का फ़ॉलो-अप होना है।' },
+      eventAt('a21', 'prescription'), { link: '/doctor/follow-ups', read: true }),
+    n('u-d1', 'review',
+      { en: 'You received a new review', hi: 'आपको नई समीक्षा मिली' },
+      { en: 'A patient rated their visit 5 stars: “Listened to every concern without rushing.”', hi: 'एक मरीज़ ने अपनी विज़िट को 5 स्टार दिए: “बिना जल्दबाज़ी के हर बात सुनी।”' },
+      minutesAgo(2 * 24 * 60 + 130), { link: '/doctor/reviews', read: true }),
+    n('u-d1', 'account',
+      { en: 'Profile verified', hi: 'प्रोफ़ाइल सत्यापित' },
+      { en: 'Your profile is live and patients can now book with you.', hi: 'आपकी प्रोफ़ाइल लाइव है और अब मरीज़ आपसे अपॉइंटमेंट बुक कर सकते हैं।' },
+      minutesAgo(719 * 24 * 60), { link: '/doctor/profile', read: true }),
+    n('u-d1', 'system',
+      { en: 'Tip: keep your availability up to date', hi: 'सुझाव: अपनी उपलब्धता अपडेट रखें' },
+      { en: 'Block leave days in advance so patients only see slots you can take.', hi: 'छुट्टी के दिन पहले से ब्लॉक करें, ताकि मरीज़ों को सिर्फ़ वही स्लॉट दिखें जो आप ले सकते हैं।' },
+      minutesAgo(30 * 24 * 60), { link: '/doctor/availability', read: true }),
+
+    // ---- Admin (u-admin) ----------------------------------------------------
+    n('u-admin', 'request',
+      { en: 'New doctor application', hi: 'नए डॉक्टर का आवेदन' },
+      { en: 'Dr. Isha Rawat (Pediatrics) applied to join. Review the documents and approve or reject.', hi: 'डॉ. ईशा रावत (बाल रोग) ने जुड़ने के लिए आवेदन किया है। दस्तावेज़ देखकर स्वीकृत या अस्वीकार करें।' },
+      minutesAgo(24 * 60 - 40), { link: '/admin/doctors/d26', priority: 'high' }),
+    n('u-admin', 'request',
+      { en: 'New doctor application', hi: 'नए डॉक्टर का आवेदन' },
+      { en: 'Dr. Varun Saxena (General Medicine) applied to join.', hi: 'डॉ. वरुण सक्सेना (सामान्य चिकित्सा) ने जुड़ने के लिए आवेदन किया है।' },
+      minutesAgo(3 * 24 * 60 - 90), { link: '/admin/doctors/d25', priority: 'high' }),
+    n('u-admin', 'review',
+      { en: 'Review flagged for moderation', hi: 'समीक्षा मॉडरेशन के लिए चिह्नित' },
+      { en: 'A review on Dr. Amit Banerjee’s profile contains a phone number and promotional text.', hi: 'डॉ. अमित बनर्जी की प्रोफ़ाइल पर एक समीक्षा में फ़ोन नंबर और प्रचार वाला टेक्स्ट है।' },
+      minutesAgo(5 * 60), { link: '/admin/doctors/d13', priority: 'high' }),
+    n('u-admin', 'review',
+      { en: 'Review flagged for moderation', hi: 'समीक्षा मॉडरेशन के लिए चिह्नित' },
+      { en: 'A review on Dr. Imran Shaikh’s profile was reported as abusive.', hi: 'डॉ. इमरान शेख़ की प्रोफ़ाइल पर एक समीक्षा को अपमानजनक बताया गया है।' },
+      minutesAgo(26 * 60), { link: '/admin/doctors/d20' }),
+    n('u-admin', 'account',
+      { en: 'Account suspended', hi: 'खाता निलंबित' },
+      { en: 'Siddharth Jain’s account was suspended after repeated no-shows.', hi: 'बार-बार न आने के कारण सिद्धार्थ जैन का खाता निलंबित किया गया।' },
+      minutesAgo(4 * 24 * 60), { link: '/admin/users', read: true }),
+    n('u-admin', 'system',
+      { en: 'New support ticket', hi: 'नया सपोर्ट टिकट' },
+      { en: 'TKT-1044: “Video call not connecting on my phone.”', hi: 'TKT-1044: “मेरे फ़ोन पर वीडियो कॉल कनेक्ट नहीं हो रही।”' },
+      minutesAgo(3 * 60), { priority: 'high' }),
+    n('u-admin', 'payment',
+      { en: 'Refunds this week', hi: 'इस हफ़्ते के रिफ़ंड' },
+      { en: 'Several simulated refunds were issued for cancelled and declined appointments.', hi: 'रद्द और अस्वीकार की गई अपॉइंटमेंट के लिए कई सिम्युलेटेड रिफ़ंड जारी किए गए।' },
+      minutesAgo(2 * 24 * 60), { link: '/admin/appointments', read: true }),
+    n('u-admin', 'system',
+      { en: 'Monthly report ready', hi: 'मासिक रिपोर्ट तैयार' },
+      { en: 'Appointments, revenue and top specializations for the last month are ready to view.', hi: 'पिछले महीने की अपॉइंटमेंट, आय और शीर्ष विशेषज्ञताओं की रिपोर्ट देखने के लिए तैयार है।' },
+      minutesAgo(6 * 24 * 60), { link: '/admin/reports', read: true }),
+    n('u-admin', 'account',
+      { en: 'New patients this week', hi: 'इस हफ़्ते के नए मरीज़' },
+      { en: 'New patient sign-ups are up compared with last week.', hi: 'पिछले हफ़्ते की तुलना में नए मरीज़ों के पंजीकरण बढ़े हैं।' },
+      minutesAgo(7 * 24 * 60), { link: '/admin/patients', read: true }),
+  ];
+}
