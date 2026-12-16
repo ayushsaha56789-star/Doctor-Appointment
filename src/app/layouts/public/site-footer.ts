@@ -111,7 +111,9 @@ interface FooterLink {
       position: relative;
       overflow: hidden;
       margin-top: 2rem;
-      padding: 4rem 0 1.5rem;
+      // The bottom padding also clears the MediAssist button (--me-toast-lift is set by
+      // its launcher while the button shows), so "Back to top" is never under it. WCAG 2.4.11.
+      padding: 4rem 0 max(1.5rem, calc(var(--me-toast-lift, 0px) + 1rem));
       background: linear-gradient(180deg, #0b1f3a 0%, #071628 100%);
       color: #c3d1df;
       font-size: 0.93rem;

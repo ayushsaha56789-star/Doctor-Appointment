@@ -417,7 +417,10 @@
   width: 100%;
   max-width: 1440px;
   margin-inline: auto;
-  padding: 1.75rem 2rem 3rem;
+  // The bottom padding also clears the MediAssist button (--me-toast-lift is set by
+  // its launcher while the button shows), so the last row of a page isn't hidden
+  // under it once the page is scrolled to the end. WCAG 2.4.11.
+  padding: 1.75rem 2rem max(3rem, calc(var(--me-toast-lift, 0px) + 1rem));
   &:focus {
     outline: none;
   }
@@ -498,7 +501,11 @@
   }
 
   .main {
-    padding: 1.25rem 1rem calc(var(--me-bottom-nav-h, 4rem) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+    padding: 1.25rem 1rem
+      calc(
+        var(--me-bottom-nav-h, 4rem) + env(safe-area-inset-bottom, 0px) +
+          max(1.5rem, calc(var(--me-toast-lift, 0px) + 1rem))
+      );
   }
 
   .bottom-nav {

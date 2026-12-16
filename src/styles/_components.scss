@@ -764,6 +764,9 @@
 
 // ── Tables ───────────────────────────────────────────────────
 .table-wrap {
+  // Contains absolutely positioned children (e.g. .sr-only text in a header
+  // cell), so the overflow clips them instead of widening the whole page.
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
