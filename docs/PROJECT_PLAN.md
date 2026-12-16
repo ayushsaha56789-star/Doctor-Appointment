@@ -146,7 +146,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** a booking made in the wizard appears in My Appointments and can be rescheduled or cancelled, and it is still there after a reload.
 
-### Phase 8: Doctor dashboard (§3B)
+### Phase 8: Doctor dashboard (§3B) ✅
 - Dashboard: today's schedule, pending requests, and statistics with Chart.js charts.
 - Appointments:
   - day, week and month views;
