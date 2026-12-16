@@ -1,0 +1,995 @@
+import { POLICIES as P } from '@core/policies';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '@mock-data/people.data';
+import type { AssistantContext, AssistantRole } from './assistant.types';
+import { ASSISTANT_ROUTES } from './assistant.types';
+import { A, R, T, doctorsRoute, helpRoute, settingsRoute, type ActionDraft, type Draft, type Text } from './text';
+
+/**
+ * How-to intents. The engine takes the FIRST intent (in this order) whose
+ * pattern matches and whose roles include the user's role. `weak` intents give
+ * way to a described symptom ("book a doctor for my rash" → symptom routing).
+ */
+export interface Intent {
+  id: string;
+  match: RegExp;
+  roles?: AssistantRole[];
+  weak?: boolean;
+  /** text is the normalized message. */
+  build: (ctx: AssistantContext, text: string) => Draft;
+}
+
+const PT = ASSISTANT_ROUTES.patient;
+const DR = ASSISTANT_ROUTES.doctor;
+const AD = ASSISTANT_ROUTES.admin;
+
+/** Suggestion chips (sent as messages when tapped). Every one must route to a real intent. */
+export const S = {
+  book: T('How do I book an appointment?', 'अपॉइंटमेंट कैसे बुक करूं?'),
+  reschedule: T('How do I reschedule?', 'समय कैसे बदलूं?'),
+  cancel: T('How do I cancel?', 'अपॉइंटमेंट कैसे रद्द करूं?'),
+  refund: T('How do refunds work?', 'रिफंड कैसे मिलता है?'),
+  pay: T('How do payments work?', 'भुगतान कैसे होता है?'),
+  video: T('How do video consultations work?', 'वीडियो परामर्श कैसे होता है?'),
+  records: T('How do I upload a report?', 'रिपोर्ट कैसे अपलोड करूं?'),
+  reminders: T('Set a medicine reminder', 'दवा का रिमाइंडर लगाएं'),
+  family: T('How do I add a family member?', 'परिवार का सदस्य कैसे जोड़ूं?'),
+  next: T('When is my next appointment?', 'मेरी अगली अपॉइंटमेंट कब है?'),
+  privacy: T('Is my data safe?', 'क्या मेरा डेटा सुरक्षित है?'),
+  tour: T('Show me around', 'ऐप का टूर दिखाओ'),
+  demo: T('Which demo accounts can I use?', 'कौन से डेमो खाते इस्तेमाल कर सकता हूं?'),
+  rash: T('Which doctor should I see for a skin rash?', 'त्वचा पर दाने हों तो किस डॉक्टर को दिखाऊं?'),
+  language: T('Change the language', 'भाषा बदलें'),
+  today: T('How many appointments do I have today?', 'आज मेरी कितनी अपॉइंटमेंट हैं?'),
+  accept: T('How do I accept requests?', 'अनुरोध कैसे स्वीकार करूं?'),
+  prescribe: T('How do I write a prescription?', 'पर्चा कैसे लिखूं?'),
+  availability: T('Set my availability', 'मेरी उपलब्धता सेट करें'),
+  followups: T('How do follow-ups work?', 'फॉलो-अप कैसे काम करते हैं?'),
+  approvals: T('How many doctors are pending approval?', 'कितने डॉक्टर मंजूरी के लिए बाकी हैं?'),
+  addDoctor: T('How do I add a doctor?', 'डॉक्टर कैसे जोड़ूं?'),
+  reports: T('Show reports', 'रिपोर्ट दिखाएं'),
+  suspend: T('How do I suspend a user?', 'यूजर को निलंबित कैसे करूं?'),
+};
+
+/** Specialty chips under "Find a doctor". Each is a specialist's name, so tapping it opens that search. */
+const SPECIALTY_CHIPS: Text[] = [
+  T('General physician', 'सामान्य चिकित्सक'),
+  T('Dermatologist', 'त्वचा रोग विशेषज्ञ'),
+  T('Pediatrician', 'बाल रोग विशेषज्ञ'),
+  T('Gynecologist', 'स्त्री रोग विशेषज्ञ'),
+];
+
+/** Shown to guests when a feature needs an account. */
+const needsLogin = (ctx: AssistantContext): ActionDraft[] => (ctx.role === 'guest' ? [A.login(), A.register()] : []);
+const loginLine = T('Log in or create a free account to use this.', 'इसके लिए लॉग इन करें या मुफ़्त खाता बनाएं।');
+
+const roleOnly = (ctx: AssistantContext, role: AssistantRole, actions: ActionDraft[]): ActionDraft[] =>
+  ctx.role === role ? actions : needsLogin(ctx);
+
+const lateCancel: Text =
+  P.lateCancelRefundPercent === 0
+    ? T("Later cancellations aren't refunded, so rescheduling may be better.", 'उसके बाद रद्द करने पर रिफंड नहीं मिलता, इसलिए समय बदलना बेहतर हो सकता है।')
+    : T(
+        `Later cancellations get ${P.lateCancelRefundPercent}% of the consultation fee back.`,
+        `उसके बाद रद्द करने पर परामर्श फ़ीस का ${P.lateCancelRefundPercent}% वापस मिलता है।`,
+      );
+
+function recordsHow(ctx: AssistantContext): Draft {
+  return {
+    intent: 'records.how',
+    p: [
+      T('Go to Medical Records and choose Upload to add a report, scan or prescription. Prescriptions from your visits are saved there too.', '"मेडिकल रिकॉर्ड" में जाएं और रिपोर्ट, स्कैन या पर्चा जोड़ने के लिए "अपलोड" चुनें। आपकी विज़िट के पर्चे भी वहीं सेव होते हैं।'),
+      T('To share, attach records while booking or from the record page. Files stay in this browser, so please use sample documents only.', 'साझा करने के लिए, बुकिंग के समय या रिकॉर्ड पेज से रिकॉर्ड जोड़ें। फ़ाइलें इसी ब्राउज़र में रहती हैं, इसलिए कृपया सिर्फ़ सैंपल दस्तावेज़ इस्तेमाल करें।'),
+      ...(ctx.role === 'guest' ? [loginLine] : []),
+    ],
+    actions: roleOnly(ctx, 'patient', [A.go(T('Medical Records', 'मेडिकल रिकॉर्ड'), 'upload', PT.records, 'primary')]),
+    suggestions: [S.privacy, S.book],
+  };
+}
+
+/** Booking how-to for guests and patients. */
+function bookingHow(ctx: AssistantContext): Draft {
+  return {
+    intent: 'booking.how',
+    p: [
+      T(
+        'Find a doctor, open their profile and pick a free slot, in person or by video. Then choose who the visit is for, add your reason and pay, all in a few steps.',
+        'डॉक्टर खोजें, उनकी प्रोफ़ाइल खोलें और खाली स्लॉट चुनें, क्लिनिक में या वीडियो पर। फिर चुनें कि विज़िट किसके लिए है, कारण लिखें और भुगतान करें, बस कुछ ही कदमों में।',
+      ),
+      T(
+        `You can book up to ${P.bookingWindowDays} days ahead. Some doctors confirm each request themselves, within ${P.requestResponseHours} hours.`,
+        `आप ${P.bookingWindowDays} दिन आगे तक बुक कर सकते हैं। कुछ डॉक्टर हर अनुरोध ख़ुद ${P.requestResponseHours} घंटे के अंदर कन्फ़र्म करते हैं।`,
+      ),
+      ...(ctx.role === 'guest' ? [T('You can browse doctors now and log in when you book.', 'आप अभी डॉक्टर देख सकते हैं और बुक करते समय लॉग इन कर सकते हैं।')] : []),
+    ],
+    actions: [A.findDoctor(ctx.role)],
+    suggestions: [S.video, S.pay, S.rash],
+  };
+}
+
+export const INTENTS: Intent[] = [
+  // ---- Demo, account, privacy --------------------------------------------------
+  {
+    id: 'demo.accounts',
+    match: R('\\bdemo\\b', '\\breset\\b.{0,15}\\b(data|app|everything|demo)', '\\bsample data', '\\btest (account|login|user)s?', '\\bstart over', 'डेमो', 'डेटा.{0,10}रीसेट', 'रीसेट.{0,10}डेटा'),
+    build: () => ({
+      intent: 'demo.accounts',
+      p: [
+        T(
+          `Try the app with the demo accounts ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}. They all use the password ${DEMO_PASSWORD}.`,
+          `ऐप को इन डेमो खातों से आज़माएं: ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}। सभी का पासवर्ड ${DEMO_PASSWORD} है।`,
+        ),
+        T('To start over, use Reset demo data in Settings. It restores the sample data in this browser.', 'फिर से शुरू करने के लिए सेटिंग्स में "डेमो डेटा रीसेट करें" चुनें। इससे इस ब्राउज़र में सैंपल डेटा वापस आ जाता है।'),
+      ],
+      actions: [A.go(T('Go to login', 'लॉगिन पेज'), 'user-round', ASSISTANT_ROUTES.guest.login)],
+      suggestions: [S.tour, S.privacy],
+    }),
+  },
+  {
+    id: 'privacy.data',
+    match: R('\\bprivacy', '\\bprivate\\b', '\\bdata\\b.{0,10}\\b(safe|secure|stored|saved)', '\\b(safe|secure)\\b.{0,10}\\bdata', '\\blocal ?storage', '\\bencrypt', '\\bwho can see', 'गोपनीयता', 'डेटा.{0,10}(सुरक्षित|कहां)', 'प्राइवेसी'),
+    build: () => ({
+      intent: 'privacy.data',
+      p: [
+        T(
+          "This is a prototype: your data, including passwords, is stored unencrypted in this browser's local storage. Please use sample data only, not real health details.",
+          'यह एक प्रोटोटाइप है: पासवर्ड समेत आपका डेटा इस ब्राउज़र की लोकल स्टोरेज में बिना एन्क्रिप्शन के रहता है। कृपया असली स्वास्थ्य जानकारी नहीं, सिर्फ़ सैंपल डेटा इस्तेमाल करें।',
+        ),
+        T('Records you share are visible only to the doctors you choose.', 'आपके साझा किए रिकॉर्ड सिर्फ़ आपके चुने हुए डॉक्टर देख सकते हैं।'),
+      ],
+      suggestions: [S.demo],
+    }),
+  },
+  {
+    id: 'account.doctor-join',
+    roles: ['guest', 'patient'],
+    match: R(
+      '\\b(join|register|sign ?up|apply|enrol+|list myself)\\b.{0,8}\\bas (a )?doctors?\\b',
+      '\\b(join|register|list|add)\\b.{0,8}\\bmy (clinic|practice)\\b',
+      '\\bi am a doctor\\b',
+      "\\bi'?m a doctor\\b",
+      '\\bdoctor (registration|sign ?up|account)',
+      'डॉक्टर.{0,10}(रजिस्टर|पंजीकरण|जुड़)',
+    ),
+    build: () => ({
+      intent: 'account.doctor-join',
+      p: [
+        T('Doctors can register too: choose the doctor option when you create an account and add your qualifications, fees and timings.', 'डॉक्टर भी रजिस्टर कर सकते हैं: खाता बनाते समय डॉक्टर विकल्प चुनें और अपनी योग्यता, फ़ीस और समय जोड़ें।'),
+        T('An admin reviews every new doctor profile, and patients can book you once it is approved.', 'एडमिन हर नई डॉक्टर प्रोफ़ाइल की जांच करते हैं, और मंज़ूरी के बाद मरीज़ आपको बुक कर सकते हैं।'),
+      ],
+      actions: [{ ...A.register(), tone: 'primary' }, A.go(T('Doctor demo login', 'डॉक्टर डेमो लॉगिन'), 'user-round', ASSISTANT_ROUTES.guest.login)],
+      suggestions: [S.demo],
+    }),
+  },
+  {
+    id: 'account.help',
+    match: R('\\bpassword', '\\blog ?in\\b', '\\blogin', '\\bsign ?(in|up)\\b', '\\bregist', '\\baccount\\b', '\\bforgot', '\\botp\\b', '\\blocked out', 'पासवर्ड', 'लॉग ?इन', 'साइन ?अप', 'खाता', 'अकाउंट', 'रजिस्टर'),
+    build: (ctx) => ({
+      intent: 'account.help',
+      p:
+        ctx.role === 'guest'
+          ? [
+              T('Create an account with your name, email and a password, or log in with a demo account.', 'अपने नाम, ईमेल और पासवर्ड से खाता बनाएं, या किसी डेमो खाते से लॉग इन करें।'),
+              T("There's no OTP, because this demo never sends SMS or email.", 'कोई OTP नहीं आता, क्योंकि यह डेमो कभी एसएमएस या ईमेल नहीं भेजता।'),
+            ]
+          : [
+              T('You can change your password and account details in Settings.', 'आप अपना पासवर्ड और खाते की जानकारी सेटिंग्स में बदल सकते हैं।'),
+              T("This demo never sends SMS, email or OTPs, so there's nothing to wait for.", 'यह डेमो कभी एसएमएस, ईमेल या OTP नहीं भेजता, इसलिए किसी संदेश का इंतज़ार न करें।'),
+            ],
+      actions:
+        ctx.role === 'guest'
+          ? [A.login(), A.register()]
+          : [A.go(T('Open Settings', 'सेटिंग्स खोलें'), 'settings', settingsRoute(ctx.role) ?? ASSISTANT_ROUTES.guest.login)],
+      suggestions: [S.demo, S.privacy],
+    }),
+  },
+  {
+    id: 'profile.edit',
+    match: R(
+      '\\b(my|edit|update|change|add)\\b.{0,10}\\b(profile|personal (details|info)|phone( number)?|mobile( number)?|address|photo|picture|date of birth|dob)\\b',
+      '\\bemergency contacts?\\b',
+      '\\bblood group',
+      '\\b(add|update|edit|list) (my )?allergies',
+      '(मेरी|मेरा).{0,10}(प्रोफाइल|जानकारी)',
+      'प्रोफाइल.{0,10}(बदल|अपडेट|एडिट)',
+      'ब्लड ग्रुप',
+    ),
+    build: (ctx) =>
+      ctx.role === 'doctor'
+        ? {
+            intent: 'profile.edit',
+            p: [T('Update your photo, bio, qualifications, languages and fees in Profile. Patients see these details on your public profile.', '"प्रोफ़ाइल" में अपनी फ़ोटो, परिचय, योग्यता, भाषाएं और फ़ीस अपडेट करें। मरीज़ ये जानकारी आपकी सार्वजनिक प्रोफ़ाइल पर देखते हैं।')],
+            actions: [A.go(T('Profile', 'प्रोफ़ाइल'), 'user-round', DR.profile, 'primary')],
+          }
+        : ctx.role === 'admin'
+          ? {
+              intent: 'profile.edit',
+              p: [T('Your admin account details are in Settings.', 'आपके एडमिन खाते की जानकारी सेटिंग्स में है।')],
+              actions: [A.go(T('Open Settings', 'सेटिंग्स खोलें'), 'settings', AD.settings, 'primary')],
+            }
+          : {
+              intent: 'profile.edit',
+              p: [
+                T('Update your phone, address, blood group, allergies and emergency contact in Profile. Doctors see these details when you book.', '"प्रोफ़ाइल" में अपना फ़ोन, पता, ब्लड ग्रुप, एलर्जी और आपातकालीन संपर्क अपडेट करें। बुकिंग के समय डॉक्टर यह जानकारी देखते हैं।'),
+                ...(ctx.role === 'guest' ? [loginLine] : []),
+              ],
+              actions: roleOnly(ctx, 'patient', [A.go(T('Profile', 'प्रोफ़ाइल'), 'user-round', PT.profile, 'primary')]),
+              suggestions: [S.family],
+            },
+  },
+
+  // ---- Appointments and payments ---------------------------------------------------
+  {
+    id: 'appointments.reschedule',
+    match: R(
+      '\\breschedul',
+      '\\bpostpone',
+      '\\bprepone',
+      '\\b(change|move|shift)\\b.{0,20}\\b(time|date|slot|day|appointment)',
+      '\\b(time|date|samay|tarikh|tareekh|slot|din)\\b.{0,10}\\b(badal|badl|change)',
+      'रीशेड्यूल',
+      '(समय|तारीख|टाइम|दिन).{0,10}(बदल|चेंज)',
+    ),
+    build: (ctx) => ({
+      intent: 'appointments.reschedule',
+      p:
+        ctx.role === 'doctor'
+          ? [
+              T('Patients reschedule their own visits from their appointment page.', 'मरीज़ अपनी अपॉइंटमेंट के पेज से ख़ुद समय बदलते हैं।'),
+              T('To change your hours, update Availability or block a leave day.', 'अपना समय बदलने के लिए "उपलब्धता" अपडेट करें या छुट्टी का दिन ब्लॉक करें।'),
+            ]
+          : [
+              T(
+                `Open the appointment and choose Reschedule to pick a new free slot. You can reschedule up to ${P.maxReschedules} times, until ${P.rescheduleCutoffHours} hours before the visit.`,
+                `अपॉइंटमेंट खोलें और नया खाली स्लॉट चुनने के लिए "रीशेड्यूल" दबाएं। आप विज़िट से ${P.rescheduleCutoffHours} घंटे पहले तक, अधिकतम ${P.maxReschedules} बार समय बदल सकते हैं।`,
+              ),
+              T('After that, you can cancel and book a new slot instead.', 'उसके बाद, आप रद्द करके नया स्लॉट बुक कर सकते हैं।'),
+              ...(ctx.role === 'guest' ? [loginLine] : []),
+            ],
+      actions:
+        ctx.role === 'doctor'
+          ? [A.go(T('Availability', 'उपलब्धता'), 'calendar-clock', DR.availability, 'primary')]
+          : roleOnly(ctx, 'patient', [A.go(T('My appointments', 'मेरी अपॉइंटमेंट'), 'calendar-clock', PT.appointments, 'primary')]),
+      suggestions: ctx.role === 'doctor' ? [S.availability] : [S.cancel, S.refund],
+    }),
+  },
+  {
+    id: 'appointments.cancel',
+    match: R('\\bcancel', '\\bradd\\b', 'रद्द', 'कैंसिल', 'कैंसल'),
+    build: (ctx) => {
+      if (ctx.role === 'doctor') {
+        return {
+          intent: 'appointments.cancel',
+          p: [
+            T("To cancel a patient's visit, open it in Appointments and choose Cancel with a reason.", 'किसी मरीज़ की विज़िट रद्द करने के लिए, उसे "अपॉइंटमेंट" में खोलें और कारण के साथ "रद्द करें" चुनें।'),
+            T('The patient is told in the app and gets a full (simulated) refund.', 'मरीज़ को ऐप में सूचना मिलती है और पूरा (सिम्युलेटेड) रिफंड मिलता है।'),
+          ],
+          actions: [A.go(T('Appointments', 'अपॉइंटमेंट'), 'calendar-x', DR.appointments, 'primary')],
+          suggestions: [S.availability],
+        };
+      }
+      if (ctx.role === 'admin') {
+        return {
+          intent: 'appointments.cancel',
+          p: [T('You can view or cancel any booking from Appointments. The patient and doctor are both told in the app.', 'आप "अपॉइंटमेंट" से कोई भी बुकिंग देख या रद्द कर सकते हैं। मरीज़ और डॉक्टर दोनों को ऐप में सूचना मिलती है।')],
+          actions: [A.go(T('Appointments', 'अपॉइंटमेंट'), 'calendar-x', AD.appointments, 'primary')],
+        };
+      }
+      return {
+        intent: 'appointments.cancel',
+        p: [
+          T(
+            `Open the appointment and choose Cancel. Cancel at least ${P.freeCancelHours} hours before for a full refund to the original payment method.`,
+            `अपॉइंटमेंट खोलें और "रद्द करें" चुनें। पूरा रिफंड पाने के लिए कम से कम ${P.freeCancelHours} घंटे पहले रद्द करें, पैसा उसी तरीके में वापस आता है जिससे भुगतान किया था।`,
+          ),
+          lateCancel,
+          ...(ctx.role === 'guest' ? [loginLine] : []),
+        ],
+        actions: roleOnly(ctx, 'patient', [A.go(T('My appointments', 'मेरी अपॉइंटमेंट'), 'calendar-x', PT.appointments, 'primary')]),
+        suggestions: [S.reschedule, S.refund],
+      };
+    },
+  },
+  {
+    id: 'payments.refund',
+    match: R('\\brefund', '\\bmoney back', '\\b(paisa|paise|paisay) (wapas|vapas)', 'रिफंड', 'पैसे वापस', 'पैसा वापस'),
+    build: (ctx) => ({
+      intent: 'payments.refund',
+      p: [
+        T(
+          'Refunds go back to the original payment method and show up in Payments. Payments and refunds in this demo are simulated, so no real money moves.',
+          'रिफंड उसी तरीके में वापस जाता है जिससे भुगतान किया था और "भुगतान" में दिखता है। इस डेमो में भुगतान और रिफंड सिम्युलेटेड हैं, कोई असली पैसा नहीं जाता।',
+        ),
+        T(
+          `You get a full refund if you cancel at least ${P.freeCancelHours} hours before, or if the doctor declines or cancels.`,
+          `अगर आप कम से कम ${P.freeCancelHours} घंटे पहले रद्द करें, या डॉक्टर अनुरोध अस्वीकार या रद्द करें, तो पूरा रिफंड मिलता है।`,
+        ),
+      ],
+      actions: roleOnly(ctx, 'patient', [A.go(T('Payments', 'भुगतान'), 'credit-card', PT.payments, 'primary')]),
+      suggestions: [S.cancel],
+    }),
+  },
+  {
+    id: 'payments.how',
+    match: R(
+      '\\bpay(ments?|ing|s)?\\b',
+      '\\bupi\\b',
+      '\\b(credit|debit) card',
+      '\\bnet ?banking',
+      '\\bwallet',
+      '\\bfees?\\b',
+      '\\bcharges?\\b',
+      '\\b(cost|price)s?\\b',
+      '\\bhow much (is it|does it|will it|for|to)\\b',
+      '\\bkitne (paise|rupaye|rupay)',
+      '\\bkitna (paisa|lagega|charge)',
+      '\\b(invoice|receipt)',
+      'भुगतान',
+      'पेमेंट',
+      'फीस',
+      'शुल्क',
+      'कितने पैसे',
+      'रसीद',
+    ),
+    build: (ctx) => {
+      if (ctx.role === 'doctor') {
+        return {
+          intent: 'payments.how',
+          p: [
+            T(
+              `Set your in-person and video fees in Profile. Patients pay your fee plus a ₹${P.platformFee} platform fee, and all payments in this demo are simulated.`,
+              `"प्रोफ़ाइल" में क्लिनिक और वीडियो विज़िट की फ़ीस सेट करें। मरीज़ आपकी फ़ीस के साथ ₹${P.platformFee} प्लेटफ़ॉर्म फ़ीस देते हैं, और इस डेमो में सभी भुगतान सिम्युलेटेड हैं।`,
+            ),
+          ],
+          actions: [A.go(T('Profile', 'प्रोफ़ाइल'), 'credit-card', DR.profile, 'primary')],
+        };
+      }
+      if (ctx.role === 'admin') {
+        return {
+          intent: 'payments.how',
+          p: [
+            T(
+              `Patients pay the doctor's fee plus a ₹${P.platformFee} platform fee, and every payment in this demo is simulated. Reports shows revenue and refunds over time.`,
+              `मरीज़ डॉक्टर की फ़ीस के साथ ₹${P.platformFee} प्लेटफ़ॉर्म फ़ीस देते हैं, और इस डेमो में हर भुगतान सिम्युलेटेड है। "रिपोर्ट" में समय के साथ राजस्व और रिफंड दिखते हैं।`,
+            ),
+          ],
+          actions: [A.go(T('Reports', 'रिपोर्ट'), 'chart-column', AD.reports, 'primary')],
+        };
+      }
+      return {
+        intent: 'payments.how',
+        p: [
+          T(
+            `Each doctor's fee is on their profile, and every booking adds a ₹${P.platformFee} platform fee. Pay by UPI, card, net banking or wallet, or choose to pay later at the clinic.`,
+            `हर डॉक्टर की फ़ीस उनकी प्रोफ़ाइल पर है, और हर बुकिंग में ₹${P.platformFee} प्लेटफ़ॉर्म फ़ीस जुड़ती है। UPI, कार्ड, नेट बैंकिंग या वॉलेट से भुगतान करें, या बाद में क्लिनिक पर भुगतान चुनें।`,
+          ),
+          T('All payments are simulated, so no real money is charged. Your receipts are in Payments.', 'सभी भुगतान सिम्युलेटेड हैं, कोई असली पैसा नहीं लिया जाता। आपकी रसीदें "भुगतान" में हैं।'),
+        ],
+        actions: roleOnly(ctx, 'patient', [A.go(T('Payments', 'भुगतान'), 'credit-card', PT.payments, 'primary')]),
+        suggestions: [S.refund, S.book],
+      };
+    },
+  },
+  {
+    id: 'appointments.pending',
+    roles: ['guest', 'patient'],
+    match: R(
+      '\\b(pending|awaiting|wait\\w*)\\b.{0,25}\\b(confirm\\w*|approv\\w*|response|reply|doctor)',
+      '\\bhow long\\b.{0,25}\\b(confirm\\w*|approv\\w*|respon\\w*|reply)',
+      '\\b(not|still not|isn\'?t|hasn\'?t been) (yet )?(confirmed|accepted|approved)',
+      '\\b(doctor|request)\\b.{0,20}\\b(not respond\\w*|no response|hasn\'?t (replied|responded|confirmed))',
+      '\\bnot responding\\b',
+      '\\b(request|booking) status',
+      '\\bpending (appointments?|bookings?|requests?)',
+      '\\bconfirm(ation|ed)?\\b.{0,12}\\b(kab|when)\\b',
+      '\\bconfirm (nahi|nhi|nahin) (hu|hui|hua)',
+      '(कन्फर्म|पुष्टि).{0,12}(नहीं|कब)',
+    ),
+    build: (ctx) => ({
+      intent: 'appointments.pending',
+      p: [
+        T(
+          `Some doctors confirm each booking themselves, and they aim to respond within ${P.requestResponseHours} hours. You'll get a notification as soon as they do.`,
+          `कुछ डॉक्टर हर बुकिंग ख़ुद कन्फ़र्म करते हैं, और ${P.requestResponseHours} घंटे में जवाब देने की कोशिश करते हैं। जवाब मिलते ही आपको सूचना मिलेगी।`,
+        ),
+        T('If a doctor declines, you get a full refund to the original payment method.', 'अगर डॉक्टर अस्वीकार करें, तो पूरा पैसा उसी तरीके में वापस आता है जिससे भुगतान किया था।'),
+      ],
+      actions: roleOnly(ctx, 'patient', [A.go(T('My appointments', 'मेरी अपॉइंटमेंट'), 'calendar-clock', PT.appointments, 'primary')]),
+      suggestions: [S.cancel, S.refund],
+    }),
+  },
+
+  // ---- Doctor ---------------------------------------------------------------------------
+  {
+    id: 'doctor.availability',
+    roles: ['doctor'],
+    match: R(
+      '\\bavailab',
+      '\\bschedule\\b',
+      '\\bslots?\\b',
+      '\\bworking hours',
+      '\\b(clinic|consultation|opd) (hours|timings?)',
+      '\\btimings?\\b',
+      '\\bleave\\b',
+      '\\bday off',
+      '\\bholiday',
+      '\\bblock\\b',
+      '\\bchh?utt?i',
+      'उपलब्धता',
+      'छुट्टी',
+      'स्लॉट',
+      'समय सारणी',
+    ),
+    build: () => ({
+      intent: 'doctor.availability',
+      p: [T('Open Availability to set your weekly hours, slot length and video timings, and to block leave days. Patients can only book the slots you open.', '"उपलब्धता" में अपना साप्ताहिक समय, स्लॉट की अवधि और वीडियो का समय सेट करें, और छुट्टी के दिन ब्लॉक करें। मरीज़ सिर्फ़ वही स्लॉट बुक कर सकते हैं जो आप खोलते हैं।')],
+      actions: [A.go(T('Availability', 'उपलब्धता'), 'calendar-clock', DR.availability, 'primary')],
+      suggestions: [S.accept, S.today],
+    }),
+  },
+  {
+    id: 'doctor.requests',
+    roles: ['doctor'],
+    match: R('\\brequests?\\b', '\\baccept', '\\bapprov', '\\breject', '\\bdecline', '\\bpending', '\\bconfirm', 'अनुरोध', 'स्वीकार', 'अस्वीकार', 'रिक्वेस्ट'),
+    build: () => ({
+      intent: 'doctor.requests',
+      p: [
+        T('Booking requests wait in Requests, where you can accept or decline each one.', 'बुकिंग अनुरोध "अनुरोध" में रहते हैं, जहां आप हर एक को स्वीकार या अस्वीकार कर सकते हैं।'),
+        T(
+          `Please respond within ${P.requestResponseHours} hours. Declined requests are refunded to the patient in full.`,
+          `कृपया ${P.requestResponseHours} घंटे में जवाब दें। अस्वीकार किए गए अनुरोधों का पूरा पैसा मरीज़ को वापस मिलता है।`,
+        ),
+      ],
+      actions: [A.go(T('Requests', 'अनुरोध'), 'clipboard-list', DR.requests, 'primary')],
+      suggestions: [S.today, S.availability],
+    }),
+  },
+  {
+    id: 'doctor.consultation',
+    roles: ['doctor'],
+    match: R(
+      '\\bstart\\b.{0,15}\\b(consult|visit|call|video|session)',
+      '\\bbegin\\b.{0,10}\\bconsult',
+      '\\bconsultation\\b',
+      '\\bnotes?\\b',
+      '\\bmark\\b.{0,15}\\b(complete|done|no ?show)',
+      '\\bno ?show',
+      '\\bvideo',
+      'परामर्श',
+      'कंसल्टेशन',
+      'वीडियो',
+    ),
+    build: () => ({
+      intent: 'doctor.consultation',
+      p: [
+        T('Open the visit from Appointments and choose Start consultation. Video visits open the video room, which is a simulation in this demo.', '"अपॉइंटमेंट" से विज़िट खोलें और "परामर्श शुरू करें" चुनें। वीडियो विज़िट में वीडियो रूम खुलता है, जो इस डेमो में एक सिमुलेशन है।'),
+        T("Add notes and a prescription, then mark the visit complete. If the patient doesn't come, mark it as a no-show.", 'नोट्स और पर्चा जोड़ें, फिर विज़िट को पूरा मार्क करें। अगर मरीज़ न आए, तो उसे "नहीं आए" मार्क करें।'),
+      ],
+      actions: [A.go(T('Appointments', 'अपॉइंटमेंट'), 'stethoscope', DR.appointments, 'primary')],
+      suggestions: [S.prescribe, S.followups],
+    }),
+  },
+  {
+    id: 'doctor.prescription',
+    roles: ['doctor'],
+    match: R('\\bprescri', '\\brx\\b', 'पर्चा', 'प्रिस्क्रिप्शन', 'नुस्खा'),
+    build: () => ({
+      intent: 'doctor.prescription',
+      p: [
+        T('Write a prescription from the consultation screen, or from Prescriptions for a completed visit. Add each medicine with its dose, timing and duration, plus advice and tests.', 'परामर्श स्क्रीन से, या पूरी हुई विज़िट के लिए "पर्चे" से पर्चा लिखें। हर दवा के साथ उसकी खुराक, समय और अवधि लिखें, साथ में सलाह और जांचें भी।'),
+        T('The patient can see it in their records straight away.', 'मरीज़ इसे तुरंत अपने रिकॉर्ड में देख सकते हैं।'),
+      ],
+      actions: [A.go(T('Prescriptions', 'पर्चे'), 'file-text', DR.prescriptions, 'primary')],
+      suggestions: [S.followups],
+    }),
+  },
+  {
+    id: 'doctor.patients',
+    roles: ['doctor'],
+    match: R('\\bmy patients', '\\bpatients?\\b.{0,10}\\b(list|history|records?|details)', '\\b(past|previous) (visits|patients)', '\\bshared\\b', '\\breports?\\b', '\\brecords?\\b', 'मरीजों', 'मरीज', 'पेशेंट'),
+    build: () => ({
+      intent: 'doctor.patients',
+      p: [T("Patients lists everyone you've seen, with their past visits, prescriptions and notes. Records a patient shares with you appear on their appointment.", '"मरीज़" में वे सभी मरीज़ हैं जिन्हें आपने देखा है, उनकी पिछली विज़िट, पर्चों और नोट्स के साथ। मरीज़ के साझा किए रिकॉर्ड उनकी अपॉइंटमेंट पर दिखते हैं।')],
+      actions: [A.go(T('Patients', 'मरीज़'), 'users', DR.patients, 'primary')],
+      suggestions: [S.followups],
+    }),
+  },
+
+  // ---- Admin -----------------------------------------------------------------------------
+  {
+    id: 'admin.specializations',
+    roles: ['admin'],
+    match: R('\\bspeciali[sz]ations?', '\\bdepartments?', '\\bcategor', 'विशेषज्ञता', 'विभाग'),
+    build: () => ({
+      intent: 'admin.specializations',
+      p: [T('Manage specializations under Specializations: add new ones, or edit their names, descriptions and common concerns.', '"विशेषज्ञता" में विशेषज्ञताएं संभालें: नई जोड़ें, या उनके नाम, विवरण और आम समस्याएं बदलें।')],
+      actions: [A.go(T('Specializations', 'विशेषज्ञता'), 'stethoscope', AD.specializations, 'primary')],
+    }),
+  },
+  {
+    id: 'admin.reviews',
+    roles: ['admin'],
+    match: R('\\breviews?\\b', '\\bflag', '\\bmoderat', '\\breported\\b', 'समीक्षा'),
+    build: () => ({
+      intent: 'admin.reviews',
+      p: [T('Flagged, reported and pending reviews wait for moderation. You can publish or remove each one, and the action is recorded in the Activity log.', 'फ़्लैग, रिपोर्ट और पेंडिंग समीक्षाएं जांच के लिए रुकी रहती हैं। आप हर एक को प्रकाशित कर सकते हैं या हटा सकते हैं, और यह गतिविधि लॉग में दर्ज होता है।')],
+      actions: [A.go(T('Dashboard', 'डैशबोर्ड'), 'star', AD.dashboard, 'primary'), A.go(T('Activity log', 'गतिविधि लॉग'), 'activity', AD.activity)],
+    }),
+  },
+  {
+    id: 'admin.reports',
+    roles: ['admin'],
+    match: R('\\breports?\\b', '\\banalytics', '\\bstat(s|istics)\\b', '\\brevenue', '\\bexport', '\\bcsv\\b', '\\bcharts?\\b', '\\bearnings', 'रिपोर्ट', 'आंकड़े', 'राजस्व'),
+    build: () => ({
+      intent: 'admin.reports',
+      p: [T('Reports shows bookings, revenue, cancellations and top doctors over time. You can export the data as CSV.', '"रिपोर्ट" में समय के साथ बुकिंग, राजस्व, रद्द हुई अपॉइंटमेंट और टॉप डॉक्टर दिखते हैं। आप डेटा CSV में एक्सपोर्ट कर सकते हैं।')],
+      actions: [A.go(T('Reports', 'रिपोर्ट'), 'chart-column', AD.reports, 'primary')],
+    }),
+  },
+  {
+    id: 'admin.users',
+    roles: ['admin'],
+    match: R('\\busers?\\b', '\\bsuspend', '\\bban\\b', '\\bblock', '\\breactivat', '\\bpatients?\\b', 'उपयोगकर्ता', 'निलंबित', 'यूजर', 'मरीज'),
+    build: () => ({
+      intent: 'admin.users',
+      p: [T("Users lists every account; you can suspend or reactivate one, and suspended users can't log in. Patient details are under Patients.", '"यूज़र" में हर खाता दिखता है; आप किसी को निलंबित या फिर से सक्रिय कर सकते हैं, और निलंबित यूज़र लॉग इन नहीं कर पाते। मरीज़ों की जानकारी "मरीज़" में है।')],
+      actions: [A.go(T('Users', 'यूज़र'), 'users', AD.users, 'primary'), A.go(T('Patients', 'मरीज़'), 'user-round', AD.patients)],
+    }),
+  },
+  {
+    id: 'admin.activity',
+    roles: ['admin'],
+    match: R('\\bactivity', '\\baudit', '\\blogs?\\b', '\\bhistory', '\\bwho (did|changed)', 'गतिविधि', 'लॉग'),
+    build: () => ({
+      intent: 'admin.activity',
+      p: [T('The Activity log records sign-ins, bookings, approvals and setting changes, newest first. Warnings and critical events are highlighted.', 'गतिविधि लॉग में साइन-इन, बुकिंग, मंज़ूरी और सेटिंग के बदलाव, नए से पुराने क्रम में दर्ज होते हैं। चेतावनी और गंभीर घटनाएं अलग से दिखती हैं।')],
+      actions: [A.go(T('Activity log', 'गतिविधि लॉग'), 'activity', AD.activity, 'primary')],
+    }),
+  },
+  {
+    id: 'admin.doctors',
+    roles: ['admin'],
+    match: R('\\bdoctors?\\b', '\\bapprov', '\\bverif', '\\bapplications?', '\\bonboard', 'डॉक्टर', 'मंजूरी', 'अनुमोदन'),
+    build: () => ({
+      intent: 'admin.doctors',
+      p: [T('New doctor applications wait under Doctors with a Pending tag; review the details, then approve or reject. Use Add doctor to create a profile yourself.', 'नए डॉक्टरों के आवेदन "डॉक्टर" में "पेंडिंग" टैग के साथ रहते हैं; जानकारी देखकर मंज़ूर या अस्वीकार करें। ख़ुद प्रोफ़ाइल बनाने के लिए "डॉक्टर जोड़ें" चुनें।')],
+      actions: [A.go(T('Doctors', 'डॉक्टर'), 'stethoscope', AD.doctors, 'primary'), A.go(T('Add doctor', 'डॉक्टर जोड़ें'), 'user-plus', AD.addDoctor)],
+      suggestions: [S.approvals],
+    }),
+  },
+
+  // ---- Patient features (role-aware) ------------------------------------------------------
+  {
+    id: 'records.how',
+    roles: ['guest', 'patient'],
+    // Strong only with a records verb; bare "report" waits until after symptom routing.
+    match: R(
+      '\\bupload',
+      '\\b(add|share|attach|save|store|view|see|find|download|delete|remove|where)\\b.{0,25}\\b(records?|reports?|lab|test results?|x ?rays?|scans?|documents?|prescriptions?|files?)\\b',
+      '\\b(records?|reports?|documents?|prescriptions?)\\b.{0,15}\\b(upload|share|attach|kaise|kahan|kaha)\\b',
+      '\\b(medical|health) (records?|history)',
+      'अपलोड',
+      '(रिकॉर्ड|रिपोर्ट|दस्तावेज|पर्चा|पर्चे|प्रिस्क्रिप्शन).{0,15}(अपलोड|शेयर|साझा|कैसे|कहां|देख)',
+    ),
+    build: (ctx) => recordsHow(ctx),
+  },
+  {
+    id: 'reminders.how',
+    roles: ['guest', 'patient'],
+    match: R('\\bremind', '\\balarm', '\\b(medicine|medication|pill|dose) (schedule|time|tracker|log)', '\\byaa?d dila', 'रिमाइंडर', 'याद दिला', 'अलार्म'),
+    build: (ctx) => ({
+      intent: 'reminders.how',
+      p: [
+        T('Open Reminders to add a medicine schedule or a health reminder, like a check-up or vaccination. You can mark each dose as taken.', '"रिमाइंडर" में दवा का शेड्यूल या स्वास्थ्य रिमाइंडर जोड़ें, जैसे जांच या टीका। आप हर खुराक को "ले ली" मार्क कर सकते हैं।'),
+        T('Reminders appear inside the app only. Nothing is sent by SMS, email or WhatsApp.', 'रिमाइंडर सिर्फ़ ऐप के अंदर दिखते हैं। एसएमएस, ईमेल या व्हाट्सऐप से कुछ नहीं भेजा जाता।'),
+        ...(ctx.role === 'guest' ? [loginLine] : []),
+      ],
+      actions: roleOnly(ctx, 'patient', [A.go(T('Reminders', 'रिमाइंडर'), 'bell', PT.reminders, 'primary')]),
+      suggestions: [S.family],
+    }),
+  },
+  {
+    id: 'notifications.how',
+    match: R('\\bnotif', '\\balerts?\\b', '\\bbell\\b', '\\bunread', 'सूचना', 'सूचनाएं', 'नोटिफिकेशन'),
+    build: (ctx) => ({
+      intent: 'notifications.how',
+      p: [
+        T('The bell in the header shows your notifications, like confirmations, reminders and refunds. Open one to go to the related page.', 'हेडर में घंटी के आइकन पर आपकी सूचनाएं दिखती हैं, जैसे पुष्टि, रिमाइंडर और रिफंड। किसी सूचना को खोलकर उससे जुड़े पेज पर जाएं।'),
+        T('Notifications stay inside the app; nothing is sent by SMS or email.', 'सूचनाएं ऐप के अंदर ही रहती हैं; एसएमएस या ईमेल से कुछ नहीं भेजा जाता।'),
+      ],
+      actions: ctx.role === 'patient' ? [A.go(T('Notifications', 'सूचनाएं'), 'bell', PT.notifications, 'primary')] : needsLogin(ctx),
+    }),
+  },
+  {
+    id: 'settings.accessibility',
+    match: R(
+      '\\baccessib',
+      '\\btext size',
+      '\\bfont',
+      '\\b(bigger|larger|large|small(er)?) (text|font|letters)',
+      '\\bcontrast',
+      '\\breduced? motion',
+      '\\banimations?\\b',
+      '\\bsimple mode',
+      '\\bscreen reader',
+      "\\b(can'?t|cannot|hard to) read\\b",
+      'अक्षर',
+      'टेक्स्ट',
+      'फॉन्ट',
+      'सुलभता',
+      'कंट्रास्ट',
+      'आसान मोड',
+    ),
+    build: (ctx) => {
+      const route = settingsRoute(ctx.role);
+      return {
+        intent: 'settings.accessibility',
+        p: [
+          T('Go to Settings, then Accessibility, to change the text size, turn on high contrast, reduce motion or switch on Simple mode.', 'सेटिंग्स में "सुलभता" खोलें और टेक्स्ट का आकार बदलें, हाई कंट्रास्ट चालू करें, एनिमेशन कम करें या "आसान मोड" चालू करें।'),
+          T('Your choices are saved in this browser.', 'आपकी पसंद इसी ब्राउज़र में सेव रहती है।'),
+        ],
+        actions: route ? [A.go(T('Open Settings', 'सेटिंग्स खोलें'), 'accessibility', route, 'primary')] : [],
+        suggestions: [S.language],
+      };
+    },
+  },
+  {
+    id: 'onboarding.tour',
+    match: R(
+      '\\btour\\b',
+      '\\bwalk ?through',
+      '\\bshow me around',
+      '\\bguide me (around|through (the )?(app|site))',
+      '\\b(app|site) guide\\b',
+      '\\bhow (do i|to|can i) use\\b.{0,10}\\b(app|site|website|mediease|this)',
+      '\\bgetting started',
+      '\\bonboarding',
+      '\\b(app|site)\\b.{0,5}\\b(kaise|kese)\\b.{0,5}\\b(use|chala)',
+      'टूर',
+      'ऐप.{0,10}(कैसे|इस्तेमाल|चला)',
+    ),
+    build: (ctx) => ({
+      intent: 'onboarding.tour',
+      p: [T('The quick tour shows you the main parts of the app in about a minute. You can replay it any time from here or the Help center.', 'छोटा-सा टूर लगभग एक मिनट में ऐप के मुख्य हिस्से दिखाता है। आप इसे कभी भी यहां से या सहायता केंद्र से दोबारा देख सकते हैं।')],
+      actions: [{ ...A.tour(), tone: 'primary' }, A.help(ctx.role)],
+    }),
+  },
+  {
+    id: 'help.support',
+    match: R(
+      '\\bhelp ?(cent(er|re)|desk)',
+      '\\bsupport\\b',
+      '\\bcontact (us|support|the team|team|admin|mediease|customer)',
+      '\\bcontact\\b $',
+      '\\bcomplain',
+      '\\btickets?\\b',
+      '\\bcustomer care',
+      '\\b(raise|report) (an? )?(issue|problem|bug)',
+      '\\bbug\\b',
+      '\\b(app|site|website|page|button|link|screen)\\b.{0,15}\\b(not working|broken|crash\\w*|error|stuck|not loading)',
+      '\\b(error|crash\\w*|glitch)\\b',
+      '\\bfaqs?\\b',
+      'सहायता केंद्र',
+      // "डॉक्टर से संपर्क" is doctors.contact; "दवा काम नहीं कर रही" is not an app problem.
+      '^(?!.*(डॉक्टर|डॉ)).*संपर्क',
+      'शिकायत',
+      'सपोर्ट',
+      '^(?!.*(दवा|दवाई|गोली|इलाज|खुराक|डोज)).*काम नहीं कर',
+    ),
+    build: (ctx) => ({
+      intent: 'help.support',
+      p: [T("The Help center answers common questions and has a form to contact support. You'll get a ticket number to track your request.", 'सहायता केंद्र में आम सवालों के जवाब हैं और सपोर्ट से संपर्क का फ़ॉर्म भी है। आपको अपना अनुरोध ट्रैक करने के लिए टिकट नंबर मिलेगा।')],
+      actions: [{ ...A.help(ctx.role), tone: 'primary' }],
+      suggestions: [S.tour],
+    }),
+  },
+  {
+    id: 'followups',
+    roles: ['guest', 'patient', 'doctor'],
+    match: R('\\bfollow ?ups?\\b', '\\brevisit', '\\bdobara', 'फॉलो ?अप', 'दोबारा'),
+    build: (ctx) =>
+      ctx.role === 'doctor'
+        ? {
+            intent: 'doctor.followups',
+            p: [T('Follow-ups lists patients whose suggested follow-up date is coming up or overdue. Set a follow-up date when you complete a consultation.', '"फॉलो-अप" में वे मरीज़ दिखते हैं जिनकी फॉलो-अप तारीख़ पास है या निकल चुकी है। परामर्श पूरा करते समय फॉलो-अप की तारीख़ सेट करें।')],
+            actions: [A.go(T('Follow-ups', 'फॉलो-अप'), 'calendar-check', DR.followUps, 'primary')],
+          }
+        : {
+            intent: 'appointments.follow-up',
+            p: [
+              T("If your doctor suggested a follow-up, you'll see the date on that past appointment. Book it with the same doctor like any other visit.", 'अगर डॉक्टर ने फॉलो-अप बताया है, तो उसकी तारीख़ पिछली अपॉइंटमेंट पर दिखेगी। उसे उसी डॉक्टर के साथ किसी भी दूसरी विज़िट की तरह बुक करें।'),
+            ],
+            actions: roleOnly(ctx, 'patient', [A.go(T('My appointments', 'मेरी अपॉइंटमेंट'), 'calendar-check', PT.appointments, 'primary')]),
+            suggestions: [S.book],
+          },
+  },
+
+  // ---- Weak: give way to a described symptom ------------------------------------------------
+  {
+    id: 'video.how',
+    weak: true,
+    match: R(
+      '\\bvideo',
+      '\\bonline\\b.{0,8}\\b(consult|doctor|visit|appointment)',
+      '\\btele ?(consult|medicine|health)',
+      '\\bjoin\\b.{0,15}\\b(call|consult|meeting|room)',
+      '\\b(camera|microphone|mic)\\b',
+      'वीडियो',
+      'ऑनलाइन',
+      'कैमरा',
+    ),
+    build: (ctx) => ({
+      intent: 'video.how',
+      p: [
+        T(
+          `Book a doctor with the video option, then open the appointment and tap Join up to ${P.videoJoinEarlyMinutes} minutes before the start. Allow camera and microphone access when the browser asks.`,
+          `वीडियो विकल्प वाले डॉक्टर को बुक करें, फिर अपॉइंटमेंट खोलें और शुरू होने से ${P.videoJoinEarlyMinutes} मिनट पहले तक "जुड़ें" दबाएं। ब्राउज़र पूछे तो कैमरा और माइक्रोफ़ोन की अनुमति दें।`,
+        ),
+        T('The video room in this demo is a simulation, so no real call is made.', 'इस डेमो में वीडियो रूम एक सिमुलेशन है, कोई असली कॉल नहीं होती।'),
+      ],
+      actions: [
+        A.findDoctor(ctx.role, 'mode=video', T('Video doctors', 'वीडियो डॉक्टर')),
+        ...(ctx.role === 'patient' ? [A.go(T('My appointments', 'मेरी अपॉइंटमेंट'), 'video', PT.appointments)] : []),
+      ],
+      suggestions: [S.pay],
+    }),
+  },
+  {
+    id: 'family.how',
+    weak: true,
+    roles: ['guest', 'patient'],
+    match: R(
+      '\\bfamily',
+      '\\b(add|book for|for my|appointment for)\\b.{0,10}\\b(wife|husband|mother|mom|mum|father|dad|parents?|son|daughter|child|kid|baby|grand\\w+|brother|sister|spouse)',
+      '\\bdependents?',
+      '\\bparivar',
+      '\\b(maa|mummy|papa|pita|patni|pati|beta|beti|bhai|behen|bachche)\\b.{0,12}\\b(ke liye|ka|ki|ko)\\b',
+      'परिवार',
+      '(मां|माता|पिता|पत्नी|पति|बेटे|बेटी|बच्चे).{0,6}के लिए',
+    ),
+    build: (ctx) => ({
+      intent: 'family.how',
+      p: [
+        T('Add family members under Family with their name, age and any allergies. While booking, choose who the visit is for.', '"परिवार" में सदस्यों को उनके नाम, उम्र और किसी एलर्जी के साथ जोड़ें। बुकिंग के समय चुनें कि विज़िट किसके लिए है।'),
+        T('Their appointments, records and reminders stay under your account.', 'उनकी अपॉइंटमेंट, रिकॉर्ड और रिमाइंडर आपके खाते में ही रहते हैं।'),
+        ...(ctx.role === 'guest' ? [loginLine] : []),
+      ],
+      actions: roleOnly(ctx, 'patient', [A.go(T('Family', 'परिवार'), 'users', PT.family, 'primary')]),
+      suggestions: [S.book],
+    }),
+  },
+  {
+    id: 'hospitals.how',
+    weak: true,
+    match: R('\\bhospitals?\\b', '\\bclinics?\\b', '\\bnear ?(by|me)\\b', '\\bmaps?\\b', '\\blocation', '\\baddress', '\\bdirections?', '\\bnazdee?k', '\\bpaas (me|mein|ka|ki|wala)', 'अस्पताल', 'क्लिनिक', 'नजदीक', 'पास में', 'नक्शा'),
+    build: (ctx) => ({
+      intent: 'hospitals.how',
+      p: [T('Open Hospitals to browse partner hospitals and clinics on a map, with their address, timings and departments. Each hospital page lists its doctors.', '"अस्पताल" में साझेदार अस्पताल और क्लिनिक नक्शे पर देखें, उनके पते, समय और विभागों के साथ। हर अस्पताल के पेज पर उसके डॉक्टरों की सूची है।')],
+      actions: [{ ...A.hospitals(ctx.role), tone: 'primary' }],
+      suggestions: [S.book],
+    }),
+  },
+  {
+    id: 'doctors.profile',
+    weak: true,
+    match: R('\\breviews?\\b', '\\bratings?\\b', '\\brate\\b', '\\bstars?\\b', '\\bfeedback', "\\bdoctor'?s? (profile|experience|qualification|details|degree)", '\\bverified', 'समीक्षा', 'रेटिंग', 'प्रोफाइल'),
+    build: (ctx) =>
+      ctx.role === 'doctor'
+        ? {
+            intent: 'doctor.reviews',
+            p: [T('Your reviews are under Reviews, where you can reply publicly to each one. You can report a review that breaks the rules, and an admin will check it.', 'आपकी समीक्षाएं "समीक्षाएं" में हैं, जहां आप हर एक का सार्वजनिक जवाब दे सकते हैं। नियम तोड़ने वाली समीक्षा की रिपोर्ट करें, एडमिन उसकी जांच करेंगे।')],
+            actions: [A.go(T('Reviews', 'समीक्षाएं'), 'star', DR.reviews, 'primary')],
+          }
+        : {
+            intent: 'doctors.profile',
+            p: [
+              T("Each doctor's profile shows their qualifications, experience, fees, timings and patient reviews. Reviews marked Verified come from completed visits.", 'हर डॉक्टर की प्रोफ़ाइल में उनकी योग्यता, अनुभव, फ़ीस, समय और मरीज़ों की समीक्षाएं दिखती हैं। "सत्यापित" समीक्षाएं पूरी हुई विज़िट से आती हैं।'),
+              T(
+                `After a completed visit, you can rate the doctor within ${P.reviewWindowDays} days.`,
+                `पूरी हुई विज़िट के बाद आप ${P.reviewWindowDays} दिनों के भीतर डॉक्टर को रेटिंग दे सकते हैं।`,
+              ),
+            ],
+            actions: [A.findDoctor(ctx.role), ...(ctx.role === 'patient' ? [A.go(T('My reviews', 'मेरी समीक्षाएं'), 'star', PT.reviews)] : [])],
+          },
+  },
+  {
+    id: 'records.how',
+    weak: true,
+    roles: ['guest', 'patient'],
+    match: R(
+      '\\brecords?\\b',
+      '\\breports?\\b',
+      '\\blab\\b',
+      '\\btest results?',
+      '\\bx ?rays?\\b',
+      '\\bscans?\\b',
+      '\\bdocuments?\\b',
+      '\\bprescriptions?\\b',
+      'रिकॉर्ड',
+      'रिपोर्ट',
+      'दस्तावेज',
+      'पर्चा',
+      'पर्चे',
+      'प्रिस्क्रिप्शन',
+    ),
+    build: (ctx) => recordsHow(ctx),
+  },
+  {
+    id: 'doctors.contact',
+    weak: true,
+    roles: ['guest', 'patient'],
+    match: R(
+      '\\b(talk|speak|chat) (to|with) (a |my |the )?doctor',
+      '\\b(contact|message|reach|call) (my |the |a )?doctor',
+      '\\bdoctor se baat',
+      '\\bdoctor ko (call|message|contact)',
+      'डॉक्टर से बात',
+      'डॉक्टर से संपर्क',
+    ),
+    build: (ctx) => ({
+      intent: 'doctors.contact',
+      p: [
+        T('You talk to a doctor during a consultation, at the clinic or by video. Book a slot, or open an upcoming appointment to join it.', 'आप परामर्श के दौरान डॉक्टर से बात करते हैं, क्लिनिक में या वीडियो पर। कोई स्लॉट बुक करें, या आने वाली अपॉइंटमेंट खोलकर उससे जुड़ें।'),
+        T("For anything urgent, don't wait: call 112.", 'कुछ भी ज़रूरी हो तो इंतज़ार न करें: 112 पर कॉल करें।'),
+      ],
+      actions: [
+        A.findDoctor(ctx.role),
+        ...(ctx.role === 'patient' ? [A.go(T('My appointments', 'मेरी अपॉइंटमेंट'), 'calendar-check', PT.appointments)] : []),
+      ],
+      suggestions: [S.video],
+    }),
+  },
+  {
+    id: 'appointments.view',
+    weak: true,
+    roles: ['guest', 'patient'],
+    match: R(
+      '\\bmy (appointments?|bookings?|visits?)\\b',
+      '\\b(view|see|check|show|find)\\b.{0,15}\\b(appointments?|bookings?|visits?)',
+      '\\bappointment (history|status|details)',
+      '\\b(past|previous|old) (visits|appointments|consultations)',
+      'मेरी अपॉइंटमेंट',
+      'अपॉइंटमेंट.{0,8}(देख|स्टेटस)',
+    ),
+    build: (ctx) => ({
+      intent: 'appointments.view',
+      p: [T('My appointments shows your upcoming and past visits with their status, like pending, confirmed or completed. Open one to reschedule, cancel or join a video visit.', '"मेरी अपॉइंटमेंट" में आपकी आने वाली और पिछली विज़िट उनके स्टेटस के साथ दिखती हैं, जैसे पेंडिंग, कन्फ़र्म या पूरी। किसी को खोलकर आप समय बदल सकते हैं, रद्द कर सकते हैं या वीडियो विज़िट से जुड़ सकते हैं।')],
+      actions: roleOnly(ctx, 'patient', [A.go(T('My appointments', 'मेरी अपॉइंटमेंट'), 'calendar-check', PT.appointments, 'primary')]),
+      suggestions: [S.next, S.reschedule],
+    }),
+  },
+  {
+    id: 'doctors.find',
+    weak: true,
+    match: R(
+      '\\b(find|search|look(ing)? for|need|want|best|good|top|choose)\\b.{0,15}\\bdoctors?\\b',
+      '\\bspecialists?\\b',
+      '\\bdoctors?\\b.{0,6}\\b(dhoo?n?dh|khoj|chahiye)',
+      '\\bdoctor list',
+      'डॉक्टर.{0,6}(ढूंढ|खोज|चाहिए)',
+    ),
+    build: (ctx) =>
+      ctx.role === 'guest' || ctx.role === 'patient'
+        ? {
+            // Also the "Find a doctor" quick action: ask what they need, offer specialties.
+            intent: 'doctors.find',
+            p: [
+              T("Let's find the right doctor for you. What do you need help with?", 'आइए, आपके लिए सही डॉक्टर ढूंढते हैं। आपको किस बात में मदद चाहिए?'),
+              T(
+                'Tap a specialty below, or tell me your symptoms, like "skin rash" or "fever for 3 days". You can also browse every doctor and filter by fee, rating or language.',
+                'नीचे कोई विशेषज्ञता चुनें, या अपने लक्षण बताएं, जैसे "त्वचा पर दाने" या "3 दिन से बुखार"। आप सभी डॉक्टर देखकर उन्हें फ़ीस, रेटिंग या भाषा से छांट भी सकते हैं।',
+              ),
+            ],
+            actions: [
+              A.findDoctor(ctx.role, '', T('Browse all doctors', 'सभी डॉक्टर देखें')),
+              A.go(T('All specializations', 'सभी विशेषज्ञताएं'), 'stethoscope', ASSISTANT_ROUTES.guest.specializations),
+            ],
+            suggestions: SPECIALTY_CHIPS,
+          }
+        : {
+            intent: 'doctors.find',
+            p: [T('Use Find Doctors to search by name, specialization, city or symptom, and filter by fee, rating, language and video visits. Open a profile to see timings and book.', '"डॉक्टर खोजें" में नाम, विशेषज्ञता, शहर या लक्षण से खोजें, और फ़ीस, रेटिंग, भाषा और वीडियो विज़िट के हिसाब से छांटें। समय देखने और बुक करने के लिए प्रोफ़ाइल खोलें।')],
+            actions: [A.findDoctor(ctx.role), A.go(T('Specializations', 'विशेषज्ञताएं'), 'stethoscope', ASSISTANT_ROUTES.guest.specializations)],
+            suggestions: [S.rash, S.book],
+          },
+  },
+  {
+    id: 'booking.how',
+    weak: true,
+    match: R(
+      '\\bbook',
+      '\\b(make|get|take|schedule|fix)\\b.{0,8}\\b(an? )?(appointment|visit|consultation)',
+      '\\bappointments?\\b',
+      '\\b(kaise|kese)\\b.{0,8}\\b(book|milega|milegi|le|lu|loon)\\b',
+      'बुक',
+      'बुकिंग',
+      'अपॉइंटमेंट',
+    ),
+    build: (ctx) =>
+      ctx.role === 'doctor'
+        ? {
+            intent: 'booking.how',
+            p: [
+              T('Patients book the open slots on your public profile, and your visits appear in Appointments. Requests that need your confirmation wait in Requests.', 'मरीज़ आपकी सार्वजनिक प्रोफ़ाइल पर खुले स्लॉट बुक करते हैं, और आपकी विज़िट "अपॉइंटमेंट" में दिखती हैं। जिन अनुरोधों को आपकी पुष्टि चाहिए, वे "अनुरोध" में रहते हैं।'),
+            ],
+            actions: [A.go(T('Appointments', 'अपॉइंटमेंट'), 'calendar-check', DR.appointments, 'primary'), A.go(T('Requests', 'अनुरोध'), 'clipboard-list', DR.requests)],
+            suggestions: [S.availability, S.accept],
+          }
+        : ctx.role === 'admin'
+          ? {
+              intent: 'booking.how',
+              p: [T('Appointments lists every booking on the platform, with its status and payment. You can filter it or open any booking to cancel it.', '"अपॉइंटमेंट" में प्लेटफ़ॉर्म की हर बुकिंग उसके स्टेटस और भुगतान के साथ दिखती है। आप उसे फ़िल्टर कर सकते हैं या कोई भी बुकिंग खोलकर रद्द कर सकते हैं।')],
+              actions: [A.go(T('Appointments', 'अपॉइंटमेंट'), 'calendar-check', AD.appointments, 'primary')],
+              suggestions: [S.reports],
+            }
+          : bookingHow(ctx),
+  },
+  {
+    id: 'settings.language',
+    weak: true,
+    match: R('\\blanguages?\\b', '\\bhindi\\b', '\\benglish\\b', '\\bbhaa?sha', 'भाषा', 'हिंदी', 'अंग्रेजी', 'इंग्लिश'),
+    build: (ctx) => {
+      const route = settingsRoute(ctx.role);
+      return {
+        intent: 'settings.language',
+        p: [T('Use the language button in the header, or go to Settings, to switch between English and Hindi. The whole app, including MediAssist, follows your choice.', 'अंग्रेज़ी और हिंदी के बीच बदलने के लिए हेडर में भाषा का बटन दबाएं, या सेटिंग्स में जाएं। MediAssist समेत पूरा ऐप आपकी चुनी भाषा में चलता है।')],
+        actions: route ? [A.go(T('Open Settings', 'सेटिंग्स खोलें'), 'languages', route, 'primary')] : [],
+      };
+    },
+  },
+];
+
+
+/** Suggestions per role, for greetings and the fallback. */
+export function roleSuggestions(role: AssistantRole): Text[] {
+  switch (role) {
+    case 'patient':
+      return [S.next, S.reschedule, S.records, S.reminders];
+    case 'doctor':
+      return [S.today, S.accept, S.prescribe, S.availability];
+    case 'admin':
+      return [S.approvals, S.addDoctor, S.reports, S.suspend];
+    default:
+      return [S.book, S.rash, S.privacy, S.tour];
+  }
+}
+
+/**
+ * The spec's five shortcuts (§8) for patients and guests, then the tour. Guests
+ * reach My appointments and Medical records through the login guard.
+ */
+function careQuickActions(role: 'patient' | 'guest'): ActionDraft[] {
+  const findDoctor = T('Find a doctor', 'डॉक्टर खोजें');
+  return [
+    A.ask(findDoctor, 'search', findDoctor, 'primary'),
+    A.go(T('Book appointment', 'अपॉइंटमेंट बुक करें'), 'calendar-plus', doctorsRoute(role)),
+    A.go(T('My appointments', 'मेरी अपॉइंटमेंट'), 'calendar-check', PT.appointments),
+    A.go(T('View medical records', 'मेडिकल रिकॉर्ड देखें'), 'file-text', PT.records),
+    A.go(T('Contact support', 'सहायता से संपर्क करें'), 'life-buoy', helpRoute(role)),
+    A.tour(),
+  ];
+}
+
+export function roleQuickActions(ctx: AssistantContext): ActionDraft[] {
+  switch (ctx.role) {
+    case 'patient':
+      return careQuickActions('patient');
+    case 'doctor':
+      return [
+        A.ask(T("Today's schedule", 'आज का शेड्यूल'), 'calendar-check', S.today),
+        A.go(T('Pending requests', 'पेंडिंग अनुरोध'), 'clipboard-list', DR.requests, 'primary'),
+        A.go(T('Set availability', 'उपलब्धता सेट करें'), 'calendar-clock', DR.availability),
+        A.ask(T('Write a prescription', 'पर्चा लिखें'), 'file-text', S.prescribe),
+        A.go(T('Follow-ups', 'फॉलो-अप'), 'calendar-plus', DR.followUps),
+      ];
+    case 'admin':
+      return [
+        A.ask(T('Pending approvals', 'लंबित मंजूरी'), 'shield-check', S.approvals),
+        A.go(T('Add a doctor', 'डॉक्टर जोड़ें'), 'user-plus', AD.addDoctor, 'primary'),
+        A.go(T('Reports', 'रिपोर्ट'), 'chart-column', AD.reports),
+        A.go(T('Activity log', 'गतिविधि लॉग'), 'activity', AD.activity),
+        A.go(T('Manage users', 'यूज़र प्रबंधन'), 'users', AD.users),
+      ];
+    default:
+      return careQuickActions('guest');
+  }
+}

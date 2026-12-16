@@ -57,7 +57,9 @@ const ICONS: Record<ToastKind, string> = {
     :host {
       position: fixed;
       right: 1.25rem;
-      bottom: 1.25rem;
+      /* Above the bottom navigation on tablets and phones (set by the app shell), and above
+         the MediAssist button while it shows (set by the launcher). Both default to 0. */
+      bottom: calc(1.25rem + var(--me-bottom-nav-h, 0px) + var(--me-toast-lift, 0px));
       z-index: 1200;
       pointer-events: none;
     }
@@ -193,7 +195,7 @@ const ICONS: Record<ToastKind, string> = {
       :host {
         left: 0.75rem;
         right: 0.75rem;
-        bottom: calc(0.75rem + env(safe-area-inset-bottom));
+        bottom: calc(0.75rem + var(--me-bottom-nav-h, 0px) + var(--me-toast-lift, 0px) + env(safe-area-inset-bottom));
       }
       .stack {
         width: 100%;

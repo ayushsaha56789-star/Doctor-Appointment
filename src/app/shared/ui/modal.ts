@@ -352,6 +352,34 @@ export class Modal {
     }
     const target = this.returnTo;
     this.returnTo = null;
-    if (target?.isConnected) target.focus({ preventScroll: true });
+    if (!target) return;
+    // A closing dialog stays modal while it animates out, and the page behind it stays
+    // inert (unfocusable) until then: give focus back once the dialog has been removed.
+    // Watch the whole document: a wrapper around the dialog (or the modal host itself)
+    // may be what gets removed, not the dialog directly.
+    const dialog = this.dialog()?.nativeElement;
+    if (!dialog?.isConnected) {
+      restoreFocus(target);
+      return;
+    }
+    const done = (): void => {
+      removal.disconnect();
+      clearTimeout(fallback);
+      restoreFocus(target);
+    };
+    const removal = new MutationObserver(() => {
+      if (!dialog.isConnected) done();
+    });
+    removal.observe(document.body, { childList: true, subtree: true });
+    // Never wait forever (e.g. a dialog kept in the DOM after closing).
+    const fallback = setTimeout(done, 1500);
   }
+}
+
+/** Focuses `target` again, unless something else has taken focus in the meantime. */
+function restoreFocus(target: HTMLElement): void {
+  const active = document.activeElement;
+  // Focus left on <body>, or on an element inside the removed dialog, counts as lost.
+  if (active && active !== document.body && active.isConnected && !active.closest('dialog:not([open])')) return;
+  if (target.isConnected) target.focus({ preventScroll: true });
 }
