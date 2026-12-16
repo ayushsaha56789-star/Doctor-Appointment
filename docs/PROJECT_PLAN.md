@@ -57,11 +57,11 @@ The order follows the development instructions in spec §21.
 
 **Done when:** `npm start` runs and every route opens.
 
-### Phase 1: Design system and shared components (§2)
-- Colour tokens: white, teal (primary), soft green (accent and success), deep navy (text and headings), plus semantic colours. Dark theme, high-contrast theme and a larger-text scale.
-- Typography, spacing, radius, shadows and motion. Respects the reduced-motion setting.
-- Shared components: Button, Icon, Card, Status badge, Avatar, Star rating (display and input), Form field with validation messages, Select, Search box, Tabs, Accordion, Modal, Confirm dialog, Toast, Tooltip, Empty state, Skeleton loader, Stepper, Calendar date picker, Time-slot picker, Page header, Stat card, Pagination.
-- Animations (used in every later phase):
+### Phase 1: Design system and shared components (§2) ✅
+- [x] Colour tokens: white, teal (primary), soft green (accent and success), deep navy (text and headings), plus semantic colours. Dark theme, high-contrast theme and a larger-text scale.
+- [x] Typography, spacing, radius, shadows and motion. Respects the reduced-motion setting.
+- [x] Shared components: Button, Icon, Card, Status badge, Avatar, Star rating (display and input), Form field with validation messages, Select, Search box, Tabs, Accordion, Modal, Confirm dialog, Toast, Tooltip, Empty state, Skeleton loader, Stepper, Calendar date picker, Time-slot picker, Page header, Stat card, Pagination. Also built: Menu, Segmented control, Chart (with a table view), Sparkline, Doctor portrait, Success tick, Logo.
+- [x] Animations (used in every later phase):
   - page transitions between routes (View Transitions API);
   - entrance animations for dialogs, drawers, toasts and menus (Angular `animate.enter` / `animate.leave`);
   - scroll-reveal for homepage sections, with staggered lists and cards;
@@ -69,7 +69,8 @@ The order follows the development instructions in spec §21.
   - loading skeleton shimmer, count-up numbers on statistics, animated chart entry;
   - special moments: heartbeat line in the hero, success tick and confetti on booking confirmation, typing dots in MediAssist, pulsing chat button, a "connecting" pulse on the video-call screen.
   - All motion is turned off automatically when the device asks for reduced motion, or when the user picks "Reduce motion" in settings.
-- A UI kit page (`/kit`) that previews every component.
+- [x] A UI kit page (`/kit`) that previews every component.
+- [x] Moved up from Phase 2: translation service and `t` pipe (English and Hindi), SettingsService (theme, text size, contrast, motion, simple mode, language), and the data models.
 
 **Done when:** the kit page shows all components correctly in light and dark mode.
 
@@ -79,7 +80,7 @@ The order follows the development instructions in spec §21.
 - StorageService: versioned localStorage, plus "Reset demo data".
 - Data services built on signals and RxJS, behind an API-style interface. Switching to a real backend later is a one-line change.
 - Simulated network delay, so that loading, error and empty states are real.
-- Translation service and `t` pipe (English and Hindi). SettingsService for theme, text size, contrast and language.
+- ~~Translation service, SettingsService and the models~~: done early, in Phase 1.
 
 **Done when:** services return data, and settings survive a page reload.
 

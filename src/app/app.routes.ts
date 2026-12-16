@@ -13,7 +13,7 @@ export const routes: Routes = [
       { path: 'specializations', title: 'Specializations', ...soon(6) },
       { path: 'hospitals', title: 'Nearby Hospitals & Clinics', ...soon(12) },
       { path: 'help', title: 'Help & Support', ...soon(13) },
-      { path: 'kit', title: 'UI Kit', ...soon(1) },
+      { path: 'kit', title: 'UI Kit', loadComponent: () => import('@features/kit/kit-page').then((m) => m.KitPage) },
     ],
   },
   // Authentication

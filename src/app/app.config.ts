@@ -1,10 +1,14 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import {
   provideRouter,
+  TitleStrategy,
   withComponentInputBinding,
   withInMemoryScrolling,
   withViewTransitions,
 } from '@angular/router';
+import { RippleService } from '@core/ripple.service';
+import { SettingsService } from '@core/settings.service';
+import { MeTitleStrategy } from '@core/title-strategy';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -16,5 +20,11 @@ export const appConfig: ApplicationConfig = {
       withViewTransitions({ skipInitialTransition: true }),
       withInMemoryScrolling({ scrollPositionRestoration: 'top', anchorScrolling: 'enabled' }),
     ),
+    { provide: TitleStrategy, useClass: MeTitleStrategy },
+    // Apply saved theme, language, text size and motion settings before first paint.
+    provideAppInitializer(() => {
+      inject(SettingsService);
+      inject(RippleService).init();
+    }),
   ],
 };

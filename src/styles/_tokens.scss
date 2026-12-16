@@ -1,0 +1,291 @@
+// ─────────────────────────────────────────────────────────────
+// MediEase design tokens
+// Palette: white · teal (primary) · soft green (accent) · deep navy (text)
+// Themes are switched with attributes on <html>:
+//   data-theme="light|dark"  data-contrast="high"  data-text="large|xlarge"
+//   data-motion="reduced"    data-simple="true"
+// ─────────────────────────────────────────────────────────────
+
+:root {
+  color-scheme: light;
+
+  // Typography
+  --font-sans: 'Inter Variable', 'Noto Sans Devanagari Variable', system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
+  --font-display: 'Plus Jakarta Sans Variable', 'Noto Sans Devanagari Variable', 'Inter Variable', system-ui,
+    sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
+
+  // Raw palette
+  --teal-50: #effcfa;
+  --teal-100: #d3f5f0;
+  --teal-200: #a7eae1;
+  --teal-300: #6fd8cc;
+  --teal-400: #34bfb2;
+  --teal-500: #14a398;
+  --teal-600: #0b7d76;
+  --teal-700: #09665f;
+  --teal-800: #0c514d;
+  --teal-900: #0e4340;
+
+  --green-50: #effbf4;
+  --green-100: #d8f5e4;
+  --green-200: #b3eacb;
+  --green-300: #7fd8a9;
+  --green-400: #4cc086;
+  --green-500: #2ba56c;
+  --green-600: #1e8656;
+  --green-700: #1a6b47;
+
+  --navy-950: #061427;
+  --navy-900: #0b1f3a;
+  --navy-800: #13294a;
+  --navy-700: #1e3a5f;
+  --navy-600: #33507a;
+  --navy-500: #4a6385;
+  --navy-400: #7084a2;
+  --navy-300: #a3b2c7;
+  --navy-200: #cfd8e5;
+  --navy-100: #e7ecf3;
+  --navy-50: #f4f7fb;
+
+  // Semantic colours
+  --bg: #f5f8fb;
+  --bg-accent: radial-gradient(1200px 600px at 100% -10%, rgba(20, 163, 152, 0.08), transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, rgba(43, 165, 108, 0.06), transparent 60%);
+  --surface: #ffffff;
+  --surface-2: #f3f7fa;
+  --surface-3: #e8eff4;
+  --surface-raised: #ffffff;
+  --surface-inverse: var(--navy-900);
+  --overlay: rgba(6, 20, 39, 0.48);
+  --border: #e2e9f0;
+  --border-strong: #cbd6e2;
+
+  --text: var(--navy-900);
+  --text-2: var(--navy-700);
+  --text-muted: #5b6f8c;
+  --text-faint: #8597b0;
+  --text-inverse: #ffffff;
+
+  --primary: var(--teal-600);
+  --primary-hover: var(--teal-700);
+  --primary-active: var(--teal-800);
+  --primary-soft: #e3f6f3;
+  --primary-soft-2: #c7eee8;
+  --primary-strong: var(--teal-700);
+  --on-primary: #ffffff;
+  --primary-gradient: linear-gradient(135deg, #14a398 0%, #0b7d76 55%, #0a6b66 100%);
+
+  --accent: var(--green-500);
+  --accent-soft: #e4f7ec;
+  --accent-strong: var(--green-700);
+
+  --success: var(--green-600);
+  --success-soft: #e4f7ec;
+  --warning: #b45309;
+  --warning-solid: #f59e0b;
+  --warning-soft: #fef4e2;
+  --danger: #c62828;
+  --danger-hover: #a61f1f;
+  --danger-soft: #fdeeee;
+  --info: #2563eb;
+  --info-soft: #e9f0fe;
+  --purple: #7c3aed;
+  --purple-soft: #f2ecfe;
+  --pink: #db2777;
+  --pink-soft: #fdecf4;
+
+  --focus-color: rgba(20, 163, 152, 0.45);
+  --focus-ring: 0 0 0 3px var(--focus-color);
+
+  // Elevation
+  --shadow-xs: 0 1px 2px rgba(11, 31, 58, 0.06);
+  --shadow-sm: 0 1px 3px rgba(11, 31, 58, 0.08), 0 1px 2px rgba(11, 31, 58, 0.04);
+  --shadow-md: 0 8px 18px -6px rgba(11, 31, 58, 0.12), 0 2px 6px -2px rgba(11, 31, 58, 0.06);
+  --shadow-lg: 0 20px 40px -14px rgba(11, 31, 58, 0.2), 0 6px 14px -6px rgba(11, 31, 58, 0.08);
+  --shadow-xl: 0 32px 64px -20px rgba(11, 31, 58, 0.28);
+  --shadow-primary: 0 12px 26px -10px rgba(11, 125, 118, 0.55);
+
+  // Shape
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-full: 999px;
+
+  // Sizing
+  --control-h: 2.75rem; // 44px touch target
+  --control-h-sm: 2.25rem;
+  --control-h-lg: 3.25rem;
+  --container: 1240px;
+  --header-h: 4.5rem;
+  --sidebar-w: 16.5rem;
+
+  // Motion
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 520ms;
+  --dur-5: 800ms;
+
+  // Layers
+  --z-sticky: 30;
+  --z-header: 40;
+  --z-dropdown: 50;
+  --z-drawer: 60;
+  --z-chat: 70;
+  --z-modal: 80;
+  --z-toast: 90;
+  --z-tour: 100;
+}
+
+// ── Dark theme ───────────────────────────────────────────────
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #07121f;
+  --bg-accent: radial-gradient(1200px 600px at 100% -10%, rgba(44, 195, 180, 0.08), transparent 60%),
+    radial-gradient(900px 500px at -10% 10%, rgba(76, 192, 134, 0.05), transparent 60%);
+  --surface: #0d1b2c;
+  --surface-2: #12243a;
+  --surface-3: #183049;
+  --surface-raised: #112238;
+  --surface-inverse: #e8f0f7;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --border: #1f344c;
+  --border-strong: #2d4864;
+
+  --text: #e8f0f7;
+  --text-2: #c3d1df;
+  --text-muted: #96aac0;
+  --text-faint: #6e839b;
+  --text-inverse: #061427;
+
+  --primary: #2cc3b4;
+  --primary-hover: #4fd3c5;
+  --primary-active: #6fdccf;
+  --primary-soft: rgba(44, 195, 180, 0.14);
+  --primary-soft-2: rgba(44, 195, 180, 0.24);
+  --primary-strong: #63d9cc;
+  --on-primary: #04211f;
+  --primary-gradient: linear-gradient(135deg, #2cc3b4 0%, #16a597 60%, #0f8c81 100%);
+
+  --accent: #4cc086;
+  --accent-soft: rgba(76, 192, 134, 0.14);
+  --accent-strong: #86dcb0;
+
+  --success: #5fce95;
+  --success-soft: rgba(76, 192, 134, 0.14);
+  --warning: #f5b544;
+  --warning-solid: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --danger: #f27b7b;
+  --danger-hover: #f59b9b;
+  --danger-soft: rgba(242, 123, 123, 0.14);
+  --info: #7cb0ff;
+  --info-soft: rgba(124, 176, 255, 0.14);
+  --purple: #b79cff;
+  --purple-soft: rgba(183, 156, 255, 0.14);
+  --pink: #f48fbf;
+  --pink-soft: rgba(244, 143, 191, 0.14);
+
+  --focus-color: rgba(44, 195, 180, 0.55);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 18px -6px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 20px 40px -14px rgba(0, 0, 0, 0.6);
+  --shadow-xl: 0 32px 64px -20px rgba(0, 0, 0, 0.7);
+  --shadow-primary: 0 12px 26px -10px rgba(44, 195, 180, 0.45);
+}
+
+// ── High contrast ────────────────────────────────────────────
+[data-contrast='high'] {
+  --bg: #ffffff;
+  --bg-accent: none;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #f0f0f0;
+  --surface-raised: #ffffff;
+  --border: #1a1a1a;
+  --border-strong: #000000;
+  --text: #000000;
+  --text-2: #000000;
+  --text-muted: #1f1f1f;
+  --text-faint: #333333;
+  --primary: #005a55;
+  --primary-hover: #00433f;
+  --primary-active: #00302d;
+  --primary-soft: #d6f1ee;
+  --primary-soft-2: #b5e6e0;
+  --primary-strong: #00433f;
+  --primary-gradient: #005a55;
+  --accent: #0d5c36;
+  --accent-strong: #0d5c36;
+  --success: #0d5c36;
+  --warning: #7a3b00;
+  --danger: #9b0000;
+  --info: #0039a6;
+  --focus-color: #ffb300;
+  --focus-ring: 0 0 0 3px #000000, 0 0 0 6px #ffb300;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: 0 0 0 2px #000000;
+  --shadow-xl: 0 0 0 2px #000000;
+  --shadow-primary: none;
+}
+
+[data-theme='dark'][data-contrast='high'] {
+  --bg: #000000;
+  --surface: #000000;
+  --surface-2: #000000;
+  --surface-3: #141414;
+  --surface-raised: #000000;
+  --border: #f0f0f0;
+  --border-strong: #ffffff;
+  --text: #ffffff;
+  --text-2: #ffffff;
+  --text-muted: #eaeaea;
+  --text-faint: #cccccc;
+  --primary: #5ff0e2;
+  --primary-hover: #8ff5eb;
+  --primary-active: #b5f8f1;
+  --primary-soft: #002b28;
+  --primary-soft-2: #00403b;
+  --primary-strong: #8ff5eb;
+  --primary-gradient: #5ff0e2;
+  --on-primary: #000000;
+  --accent: #7ff0b5;
+  --accent-strong: #7ff0b5;
+  --success: #7ff0b5;
+  --warning: #ffd166;
+  --danger: #ff8a8a;
+  --info: #9cc3ff;
+  --focus-ring: 0 0 0 3px #ffffff, 0 0 0 6px #ffb300;
+  --shadow-lg: 0 0 0 2px #ffffff;
+  --shadow-xl: 0 0 0 2px #ffffff;
+}
+
+// ── Text size (everything is in rem, so it all scales) ─────
+html {
+  font-size: 100%;
+}
+html[data-text='large'] {
+  font-size: 112.5%;
+}
+html[data-text='xlarge'] {
+  font-size: 125%;
+}
+
+// ── Simple mode for senior citizens: bigger targets ─────────
+[data-simple='true'] {
+  --control-h: 3.25rem;
+  --control-h-sm: 2.75rem;
+  --control-h-lg: 3.75rem;
+}

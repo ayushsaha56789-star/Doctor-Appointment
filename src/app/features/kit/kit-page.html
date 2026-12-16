@@ -1,0 +1,554 @@
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a href="/" class="brand" aria-label="MediEase home"><me-logo [size]="32" /></a>
+    <span class="kit-tag">UI kit</span>
+    <div class="switches">
+      <me-segmented
+        size="sm"
+        label="Theme"
+        [options]="themeOptions"
+        [value]="themePref()"
+        (valueChange)="setTheme($event)"
+        iconOnly
+      />
+      <me-segmented size="sm" label="Language" [options]="langOptions" [value]="i18n.lang()" (valueChange)="setLang($event)" />
+      <button
+        type="button"
+        class="icon-btn"
+        (click)="flipTheme($event)"
+        [meTooltip]="settings.theme() === 'dark' ? 'Switch to light' : 'Switch to dark'"
+        [attr.aria-label]="settings.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+      >
+        <me-icon [name]="settings.theme() === 'dark' ? 'sun' : 'moon'" />
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="container layout">
+  <nav class="toc" aria-label="Kit sections">
+    <p class="toc-title">On this page</p>
+    @for (s of sections; track s.id) {
+      <a class="toc-link" routerLink="/kit" [fragment]="s.id"><me-icon [name]="s.icon" [size]="16" />{{ s.label }}</a>
+    }
+  </nav>
+
+  <main class="content" id="main">
+    <section class="hero anim-fade-up">
+      <p class="eyebrow">Design system · Phase 1</p>
+      <h1>MediEase components</h1>
+      <p class="lead">
+        Every shared building block, working with real interactions. Switch theme and language at the top; text inside
+        components follows the language. Settings live in this browser only.
+      </p>
+    </section>
+
+    <!-- ═══ Foundations ═══ -->
+    <section id="foundations" class="kit-section">
+      <h2 class="kit-h2"><me-icon name="sparkles" />Foundations</h2>
+
+      <h3 class="kit-h3">Colour tokens</h3>
+      <div class="swatches">
+        @for (s of swatches; track s.token; let i = $index) {
+          <div class="swatch" meReveal="zoom" [revealIndex]="i">
+            <span class="chip-colour" [style.background]="'var(' + s.token + ')'"></span>
+            <span class="swatch-name">{{ s.name }}</span>
+            <code>{{ s.token }}</code>
+          </div>
+        }
+      </div>
+
+      <h3 class="kit-h3">Type</h3>
+      <div class="card pad type-scale">
+        <p class="display">Your health, our priority</p>
+        <p class="h2-sample">Find the right doctor near you</p>
+        <p class="h3-sample">Upcoming appointments</p>
+        <p>Body text is 16 px at normal size and scales with the text-size setting. Line length stays under ~70 characters.</p>
+        <p class="muted small">Muted text for hints, timestamps and secondary details.</p>
+      </div>
+
+      <h3 class="kit-h3">Buttons</h3>
+      <div class="card pad cluster">
+        <button type="button" class="btn btn-primary"><me-icon name="calendar-plus" />Book appointment</button>
+        <button type="button" class="btn btn-gradient">Get started</button>
+        <button type="button" class="btn btn-secondary">Secondary</button>
+        <button type="button" class="btn btn-soft">Soft</button>
+        <button type="button" class="btn btn-ghost">Ghost</button>
+        <button type="button" class="btn btn-success"><me-icon name="check" />Confirm</button>
+        <button type="button" class="btn btn-danger-soft">Cancel visit</button>
+        <button type="button" class="btn btn-danger"><me-icon name="trash" />Delete</button>
+        <button type="button" class="btn btn-primary" disabled>Disabled</button>
+      </div>
+      <div class="card pad cluster">
+        <button type="button" class="btn btn-primary btn-sm">Small</button>
+        <button type="button" class="btn btn-primary">Medium</button>
+        <button type="button" class="btn btn-primary btn-lg">Large</button>
+        <button type="button" class="btn btn-secondary btn-pill"><me-icon name="map-pin" />Pill</button>
+        <button type="button" class="icon-btn" meTooltip="Share" aria-label="Share"><me-icon name="share" /></button>
+        <button type="button" class="icon-btn" meTooltip="Print" aria-label="Print"><me-icon name="printer" /></button>
+        <button type="button" class="icon-btn" meTooltip="Download" aria-label="Download"><me-icon name="download" /></button>
+      </div>
+
+      <h3 class="kit-h3">Icon tiles, badges and chips</h3>
+      <div class="card pad stack-md">
+        <div class="cluster">
+          @for (t of tones; track t) {
+            <span class="icon-tile" [class]="t" [meTooltip]="t"><me-icon [name]="toneIcons[t]" /></span>
+          }
+        </div>
+        <div class="cluster">
+          <span class="badge">Neutral</span>
+          <span class="badge primary">Primary</span>
+          <span class="badge success dot">Available today</span>
+          <span class="badge warning">Few slots</span>
+          <span class="badge danger">Emergency</span>
+          <span class="badge info">Video</span>
+          <span class="badge purple">Top rated</span>
+          <span class="badge solid">Solid</span>
+          <span class="badge outline">Outline</span>
+        </div>
+        <div class="cluster" role="group" aria-label="Specialty filter">
+          @for (c of chips; track c) {
+            <button type="button" class="chip" [attr.aria-pressed]="chipChoice() === c" (click)="chipChoice.set(c)">{{ c }}</button>
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Forms ═══ -->
+    <section id="forms" class="kit-section">
+      <h2 class="kit-h2"><me-icon name="pencil" />Forms</h2>
+      <div class="split">
+        <form class="card pad form-grid" [formGroup]="form" (ngSubmit)="submitForm()" novalidate>
+          <div class="field">
+            <label class="field-label" for="kit-name">Full name <span class="req" aria-hidden="true">*</span></label>
+            <input id="kit-name" class="input" formControlName="name" autocomplete="name" aria-required="true" />
+            <me-field-error [control]="form.controls.name" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="kit-email">Email <span class="req" aria-hidden="true">*</span></label>
+            <input id="kit-email" class="input" type="email" formControlName="email" autocomplete="email" aria-required="true" />
+            <me-field-error [control]="form.controls.email" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="kit-phone">Mobile number <span class="opt">(optional)</span></label>
+            <input id="kit-phone" class="input" type="tel" inputmode="numeric" formControlName="phone" autocomplete="tel-national" />
+            <span class="field-hint">10 digits, starting 6–9.</span>
+            <me-field-error [control]="form.controls.phone" [messages]="{ pattern: 'Enter a 10-digit Indian mobile number.' }" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="kit-city">City <span class="req" aria-hidden="true">*</span></label>
+            <select id="kit-city" class="select" formControlName="city" aria-required="true">
+              <option value="">Choose a city</option>
+              <option>Bengaluru</option>
+              <option>Delhi</option>
+              <option>Kolkata</option>
+              <option>Mumbai</option>
+              <option>Pune</option>
+            </select>
+            <me-field-error [control]="form.controls.city" />
+          </div>
+          <div class="field span-2">
+            <span class="field-label" id="kit-mode-label">Consultation type</span>
+            <me-segmented [options]="modeOptions" formControlName="mode" labelledBy="kit-mode-label" block />
+          </div>
+          <div class="field span-2">
+            <label class="field-label" for="kit-notes">Notes for the doctor <span class="opt">(optional)</span></label>
+            <textarea id="kit-notes" class="textarea" rows="3" formControlName="notes"></textarea>
+            <me-field-error [control]="form.controls.notes" />
+          </div>
+          <div class="span-2 cluster end">
+            <button type="button" class="btn btn-ghost" (click)="form.reset({ mode: 'clinic' })">Reset</button>
+            <button type="submit" class="btn btn-primary">Save details</button>
+          </div>
+        </form>
+
+        <div class="stack-md">
+          <div class="card pad stack-sm">
+            <h3 class="kit-h4">Search</h3>
+            <me-search-input
+              [(value)]="query"
+              label="Search doctors"
+              placeholder="Doctor, specialty or symptom"
+              (submitted)="lastSearch.set($event)"
+            />
+            <p class="muted small" aria-live="polite">
+              @if (query()) {
+                Debounced value: “{{ query() }}”
+              } @else {
+                Type to see the debounced value; Esc clears.
+              }
+              @if (lastSearch()) {
+                · Submitted: “{{ lastSearch() }}”
+              }
+            </p>
+          </div>
+          <div class="card pad stack-sm">
+            <h3 class="kit-h4" id="kit-rate-label">Rate your visit</h3>
+            <me-rating-input [(value)]="stars" ariaLabel="Rate your visit" />
+            <p class="muted small">You chose {{ stars() }} of 5.</p>
+            <div class="cluster">
+              <me-rating [value]="4.6" [count]="218" showValue />
+              <me-rating [value]="3.5" [size]="20" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Navigation ═══ -->
+    <section id="navigation" class="kit-section">
+      <h2 class="kit-h2"><me-icon name="route" />Navigation</h2>
+
+      <div class="card pad">
+        <me-page-header
+          title="My appointments"
+          description="Upcoming visits, history and cancellations."
+          eyebrow="Patient"
+          icon="calendar-days"
+          tone="teal"
+          [crumbs]="crumbs"
+        >
+          <button type="button" class="btn btn-primary"><me-icon name="plus" />New booking</button>
+          <me-menu icon="more-vertical" label="More actions" align="end">
+            <button type="button" class="me-menu-item" (click)="menuAction('Export')"><me-icon name="download" />Export list</button>
+            <button type="button" class="me-menu-item" (click)="menuAction('Print')"><me-icon name="printer" />Print</button>
+            <button type="button" class="me-menu-item" (click)="menuAction('Settings')"><me-icon name="settings" />Settings</button>
+          </me-menu>
+        </me-page-header>
+      </div>
+
+      <div class="card pad stack-md">
+        <me-tabs #tabs [tabs]="tabItems" [(value)]="tab" label="Appointments" />
+        <div [meTabPanel]="tabs" class="tab-body">
+          @switch (tab()) {
+            @case ('upcoming') {
+              <p>3 upcoming visits. The next one is tomorrow at 10:30 AM.</p>
+            }
+            @case ('past') {
+              <p>12 completed visits since January.</p>
+            }
+            @case ('cancelled') {
+              <p>1 cancelled visit, refund marked as simulated.</p>
+            }
+          }
+        </div>
+        <me-tabs [tabs]="tabItems" [(value)]="tab" label="Appointments (pills)" variant="pills" />
+      </div>
+
+      <div class="card pad stack-md">
+        <h3 class="kit-h4">Booking stepper</h3>
+        <me-stepper [steps]="steps" [current]="step()" clickable (stepClick)="step.set($event)" />
+        <div class="cluster">
+          <button type="button" class="btn btn-secondary btn-sm" [disabled]="step() === 0" (click)="step.set(step() - 1)">
+            <me-icon name="arrow-left" />Back
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            [disabled]="step() === steps.length - 1"
+            (click)="step.set(step() + 1)"
+          >
+            Next<me-icon name="arrow-right" />
+          </button>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card pad stack-md">
+          <h3 class="kit-h4">Pagination</h3>
+          <ul class="people">
+            @for (p of pageRows(); track p) {
+              <li class="anim-fade-in"><me-avatar [name]="p" [size]="32" />{{ p }}</li>
+            }
+          </ul>
+          <me-pagination [total]="people.length" [pageSize]="pageSize" [(page)]="page" />
+        </div>
+        <div class="card pad stack-md">
+          <h3 class="kit-h4">Accordion</h3>
+          <me-accordion>
+            <me-accordion-item title="Can I reschedule?" icon="calendar-range" tone="teal" [open]="true">
+              Yes, up to 2 hours before the visit, from My appointments.
+            </me-accordion-item>
+            <me-accordion-item title="Is payment real?" icon="credit-card" tone="amber">
+              No. Payments in this prototype are simulated and clearly labelled.
+            </me-accordion-item>
+            <me-accordion-item title="Are reminders sent by SMS?" icon="bell" tone="blue">
+              Not in this version. Reminders show inside MediEase only.
+            </me-accordion-item>
+          </me-accordion>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Scheduling ═══ -->
+    <section id="scheduling" class="kit-section">
+      <h2 class="kit-h2"><me-icon name="calendar-days" />Scheduling</h2>
+      <div class="split schedule">
+        <div class="card pad">
+          <me-calendar
+            [(value)]="date"
+            (valueChange)="onDate()"
+            [min]="today"
+            [max]="maxDate"
+            [availability]="availability"
+          />
+        </div>
+        <div class="card pad">
+          <me-slot-picker [slots]="slots()" [(value)]="time" (picked)="pickedSlot($event)">
+            <button slot-empty type="button" class="btn btn-soft" (click)="nextOpenDay()">
+              Next available day<me-icon name="arrow-right" />
+            </button>
+          </me-slot-picker>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Data display ═══ -->
+    <section id="data" class="kit-section">
+      <h2 class="kit-h2"><me-icon name="chart-line" />Data display</h2>
+
+      <div class="stats">
+        <me-stat-card
+          label="Appointments this month"
+          [value]="1284"
+          icon="calendar-check"
+          tone="teal"
+          [delta]="12.4"
+          deltaLabel="vs last month"
+          [trend]="[880, 910, 960, 940, 1010, 1080, 1120, 1150, 1190, 1240, 1210, 1284]"
+        />
+        <me-stat-card
+          label="Fees collected (simulated)"
+          [value]="482300"
+          format="inr"
+          icon="indian-rupee"
+          tone="green"
+          [delta]="8.1"
+          deltaLabel="vs last month"
+          [trend]="[310, 330, 352, 348, 371, 390, 402, 420, 431, 445, 461, 482]"
+        />
+        <me-stat-card
+          label="Cancellation rate"
+          [value]="4.2"
+          format="percent"
+          icon="calendar-x"
+          tone="red"
+          [delta]="-1.3"
+          deltaLabel="vs last month"
+          [upIsGood]="false"
+          [trend]="[6.1, 5.8, 5.9, 5.4, 5.6, 5.2, 5.0, 4.9, 4.7, 4.6, 4.5, 4.2]"
+        />
+        <me-stat-card label="New patients" [value]="342" icon="user-plus" tone="purple" [delta]="0" deltaLabel="vs last month" />
+      </div>
+
+      <div class="charts">
+        <div class="card pad wide stack-sm">
+          <h3 class="kit-h4">Consultations per month</h3>
+          <me-chart
+            title="Consultations per month"
+            [labels]="months"
+            [series]="visitSeries"
+            categoryLabel="Month"
+            [height]="280"
+          />
+        </div>
+        <div class="card pad stack-sm">
+          <h3 class="kit-h4">Fees by specialty, this quarter <span class="muted small">(simulated)</span></h3>
+          <me-chart
+            type="hbar"
+            title="Fees by specialty, this quarter (simulated)"
+            [labels]="specialtyLabels"
+            [series]="revenueSeries"
+            format="inr"
+            categoryLabel="Specialty"
+          />
+        </div>
+        <div class="card pad stack-sm">
+          <h3 class="kit-h4">Bookings by weekday</h3>
+          <me-chart type="bar" title="Bookings by weekday" [labels]="weekLabels" [series]="weekSeries" categoryLabel="Day" />
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card pad stack-md">
+          <h3 class="kit-h4">Status badges</h3>
+          <div class="cluster">
+            @for (s of statuses; track s) {
+              <me-status-badge [status]="s" [live]="s === 'in-progress'" />
+            }
+          </div>
+          <h3 class="kit-h4">Avatars</h3>
+          <div class="cluster">
+            <me-avatar name="Aarav Sharma" [size]="48" status="online" />
+            <me-avatar name="Priya Nair" [size]="48" status="busy" />
+            <me-avatar name="Rohan Mehta" [size]="48" status="offline" />
+            <me-avatar name="Ananya Iyer" [size]="40" shape="square" />
+            <me-avatar name="Kabir Singh" [size]="32" />
+          </div>
+          <h3 class="kit-h4">Sparkline</h3>
+          <div class="spark-demo"><me-sparkline [data]="[12, 18, 15, 22, 19, 27, 31, 29, 36]" /></div>
+        </div>
+        <div class="card pad stack-md">
+          <h3 class="kit-h4">Doctor portraits</h3>
+          <p class="muted small">Illustrated, generated from a seed. No stock photos and no real people.</p>
+          <div class="portraits">
+            @for (d of portraits; track d.name; let i = $index) {
+              <figure meReveal="up" [revealIndex]="i">
+                <me-doctor-portrait [seed]="d.seed" [gender]="d.gender" [size]="88" />
+                <figcaption>{{ d.name }}</figcaption>
+              </figure>
+            }
+          </div>
+          <div class="cluster">
+            <me-doctor-portrait [seed]="portraits[0].seed" gender="female" [size]="120" shape="rounded" />
+            <me-doctor-portrait [seed]="portraits[1].seed" gender="male" [size]="120" shape="rounded" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Feedback ═══ -->
+    <section id="feedback" class="kit-section">
+      <h2 class="kit-h2"><me-icon name="bell" />Feedback</h2>
+      <div class="split">
+        <div class="card pad stack-md">
+          <h3 class="kit-h4">Toasts</h3>
+          <div class="cluster">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="showToast('success')">Success</button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="showToast('error')">Error</button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="showToast('info')">Info</button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="showToast('warning')">Warning</button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="undoToast()">With undo</button>
+          </div>
+          <h3 class="kit-h4">Dialogs</h3>
+          <div class="cluster">
+            <button type="button" class="btn btn-danger-soft btn-sm" (click)="confirmDemo()">Confirm (danger)</button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="promptDemo()">Prompt with choices</button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="modalOpen.set(true)">Modal</button>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="drawerOpen.set(true)">Drawer</button>
+          </div>
+        </div>
+        <div class="card pad success-demo">
+          @for (run of [successRun()]; track run) {
+            <me-success-check [size]="84" label="Appointment confirmed" />
+          }
+          <p class="success-title">Appointment confirmed</p>
+          <button type="button" class="btn btn-gradient btn-sm" (click)="celebrate($event)">
+            <me-icon name="party-popper" />Replay with confetti
+          </button>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="card pad stack-md">
+          <div class="row-between">
+            <h3 class="kit-h4">Loading skeletons</h3>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="loadingDemo.set(!loadingDemo())">
+              {{ loadingDemo() ? 'Show content' : 'Show loading' }}
+            </button>
+          </div>
+          @if (loadingDemo()) {
+            <me-skeleton variant="list" [count]="3" />
+          } @else {
+            <ul class="people anim-fade-in">
+              @for (p of people.slice(0, 3); track p) {
+                <li><me-avatar [name]="p" [size]="40" />{{ p }}</li>
+              }
+            </ul>
+          }
+          <div class="grid-2">
+            <me-skeleton variant="stat" [count]="1" />
+            <me-skeleton variant="text" [count]="3" />
+          </div>
+        </div>
+        <div class="card pad">
+          <me-empty-state
+            icon="calendar-search"
+            title="No appointments yet"
+            message="When you book a visit, it shows up here with reminders and directions."
+          >
+            <button type="button" class="btn btn-primary btn-sm"><me-icon name="search" />Find a doctor</button>
+          </me-empty-state>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ Motion ═══ -->
+    <section id="motion" class="kit-section">
+      <h2 class="kit-h2"><me-icon name="zap" />Motion</h2>
+      <p class="muted">
+        Every animation respects the “Reduce motion” setting and the system preference. Cards below reveal as they scroll
+        into view.
+      </p>
+      <div class="reveal-grid">
+        @for (c of revealCards; track c.title; let i = $index) {
+          <article class="card pad feature" meReveal="up" [revealIndex]="i">
+            <span class="icon-tile" [class]="c.tone"><me-icon [name]="c.icon" /></span>
+            <h3 class="kit-h4">{{ c.title }}</h3>
+            <p class="muted small">{{ c.text }}</p>
+          </article>
+        }
+      </div>
+      <div class="split">
+        <div class="card pad stack-md">
+          <h3 class="kit-h4">Animation classes</h3>
+          <div class="stage-box">
+            <span #stage class="stage-target"><me-icon name="heart-pulse" [size]="34" /></span>
+          </div>
+          <div class="cluster">
+            @for (a of animations; track a) {
+              <button type="button" class="chip" (click)="play(a)">{{ a.replace('anim-', '') }}</button>
+            }
+          </div>
+        </div>
+        <div class="card pad stack-md">
+          <h3 class="kit-h4">Count-up numbers</h3>
+          <p class="count-demo"><span [meCountUp]="countValue()" aria-hidden="true"></span></p>
+          <p class="sr-only">{{ countValue() }}</p>
+          <p class="muted small">Also formatted: {{ countValue() * 450 | inr }}</p>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="shuffleCount()"><me-icon name="refresh-cw" />New value</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="kit-foot muted small">
+      MediEase is a frontend prototype. Data is mock and saved in this browser; payments, video calls and messages are
+      simulated.
+    </footer>
+  </main>
+</div>
+
+<me-modal [(open)]="modalOpen" title="Visit summary" subtitle="Dr. Ananya Rao · General physician" icon="clipboard-list">
+  <p>Modals trap focus, close with Esc or a click outside, restore focus to the button that opened them and become a bottom sheet on phones.</p>
+  <ul class="plain-list">
+    <li><me-icon name="pill" [size]="16" />Paracetamol 500 mg, after food, 3 days</li>
+    <li><me-icon name="droplets" [size]="16" />Drink plenty of water</li>
+    <li><me-icon name="calendar-clock" [size]="16" />Follow-up in 1 week</li>
+  </ul>
+  <div modal-footer class="cluster end">
+    <button type="button" class="btn btn-ghost" (click)="modalOpen.set(false)">Close</button>
+    <button type="button" class="btn btn-primary" data-autofocus (click)="modalOpen.set(false)">Got it</button>
+  </div>
+</me-modal>
+
+<me-modal [(open)]="drawerOpen" title="Filters" variant="drawer" icon="sliders-horizontal" [sheet]="false">
+  <div class="stack-md">
+    <div class="field">
+      <span class="field-label">Specialty</span>
+      <div class="cluster">
+        @for (c of chips; track c) {
+          <button type="button" class="chip" [attr.aria-pressed]="chipChoice() === c" (click)="chipChoice.set(c)">{{ c }}</button>
+        }
+      </div>
+    </div>
+    <div class="field">
+      <span class="field-label" id="kit-drawer-mode">Consultation type</span>
+      <me-segmented [options]="modeOptions" value="clinic" labelledBy="kit-drawer-mode" block />
+    </div>
+  </div>
+  <div modal-footer class="cluster end">
+    <button type="button" class="btn btn-ghost" (click)="chipChoice.set('All')">Clear</button>
+    <button type="button" class="btn btn-primary" (click)="drawerOpen.set(false)">Show results</button>
+  </div>
+</me-modal>

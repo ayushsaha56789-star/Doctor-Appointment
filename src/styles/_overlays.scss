@@ -1,0 +1,178 @@
+// Popover-based overlays rendered in the top layer: menus and tooltips.
+// Their content is projected or created at runtime, so the styles are global.
+@use 'mixins' as *;
+
+// ── Menu (see shared/ui/menu.ts) ─────────────────────────────
+.me-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 12.5rem;
+  max-width: min(20rem, calc(100vw - 1rem));
+  max-height: min(26rem, calc(100dvh - 1rem));
+  overflow: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  transform-origin: var(--menu-origin, top left);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+  transition:
+    opacity var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out),
+    display var(--dur-2) allow-discrete,
+    overlay var(--dur-2) allow-discrete;
+  @include thin-scrollbar;
+
+  &:popover-open {
+    opacity: 1;
+    transform: none;
+  }
+  &[data-placement^='top'] {
+    transform: translateY(6px) scale(0.96);
+    &:popover-open {
+      transform: none;
+    }
+  }
+}
+@starting-style {
+  .me-menu:popover-open {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  .me-menu[data-placement^='top']:popover-open {
+    transform: translateY(6px) scale(0.96);
+  }
+}
+
+.me-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-xs);
+  color: var(--text-2);
+  font-size: 0.92rem;
+  font-weight: 550;
+  text-align: start;
+  text-decoration: none !important;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+
+  > me-icon {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    transition: transform var(--dur-2) var(--ease-spring);
+  }
+  .me-menu-trail {
+    margin-inline-start: auto;
+    color: var(--text-faint);
+    font-size: 0.8rem;
+  }
+  &:hover,
+  &:focus-visible {
+    background: var(--surface-2);
+    color: var(--text);
+    > me-icon {
+      color: var(--primary);
+      transform: scale(1.08);
+    }
+  }
+  &:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--primary);
+  }
+  &[aria-checked='true'],
+  &.is-active {
+    color: var(--primary-strong);
+    font-weight: 650;
+    > me-icon {
+      color: var(--primary);
+    }
+  }
+  &.danger {
+    color: var(--danger);
+    > me-icon {
+      color: currentColor;
+    }
+    &:hover,
+    &:focus-visible {
+      background: var(--danger-soft);
+    }
+  }
+  &:disabled,
+  &[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: none;
+  }
+}
+.me-menu-sep {
+  height: 1px;
+  margin: 0.3rem 0.4rem;
+  border: 0;
+  background: var(--border);
+}
+.me-menu-label {
+  padding: 0.5rem 0.75rem 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+// ── Tooltip (see shared/ui/tooltip.ts) ───────────────────────
+.me-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(18rem, calc(100vw - 1rem));
+  padding: 0.4rem 0.65rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: var(--surface-inverse);
+  color: var(--bg);
+  font-size: 0.8rem;
+  font-weight: 550;
+  line-height: 1.4;
+  text-align: center;
+  white-space: normal;
+  overflow: visible;
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  transform: translateY(var(--tt-shift, 4px)) scale(0.97);
+  transition:
+    opacity 140ms var(--ease-out),
+    transform 140ms var(--ease-out),
+    display 140ms allow-discrete,
+    overlay 140ms allow-discrete;
+
+  &:popover-open {
+    opacity: 1;
+    transform: none;
+  }
+  &[data-placement='bottom'] {
+    --tt-shift: -4px;
+  }
+  &:not(:popover-open) {
+    pointer-events: none;
+  }
+}
+@starting-style {
+  .me-tooltip:popover-open {
+    opacity: 0;
+    transform: translateY(var(--tt-shift, 4px)) scale(0.97);
+  }
+}
+[data-contrast='high'] .me-tooltip {
+  outline: 2px solid var(--border-strong);
+}
