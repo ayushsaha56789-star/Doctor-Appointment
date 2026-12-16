@@ -1,0 +1,13 @@
+// Global styles. The full design system (tokens, components, animations) arrives in Phase 1.
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter Variable', 'Noto Sans Devanagari Variable', system-ui, sans-serif;
+  color: #0b1f3a;
+  background: #f6f9fb;
+}

@@ -1,0 +1,291 @@
+# MediEase — Project Plan (Frontend Phase)
+
+Version 1.0 · 16 Dec 2026
+
+**Goal:** A complete, premium, fully responsive doctor-appointment and healthcare frontend in Angular, with three role experiences (Patient, Doctor, Admin).
+**Scope now:** frontend only. All data is mock data plus localStorage. No paid services, no API keys, no sign-ups.
+**Later:** the backend and real integrations are a separate phase, started only when asked.
+
+---
+
+## Tech stack (all free and open source)
+
+| Area | Choice | Licence |
+|---|---|---|
+| Framework | Angular 22 (standalone components, signals, zoneless) and TypeScript | MIT |
+| Styling | SCSS design tokens and CSS variables (light, dark, high contrast) | — |
+| Icons | Lucide | ISC |
+| Charts | Chart.js | MIT |
+| Maps | Leaflet with OpenStreetMap tiles (no API key) | BSD-2 / ODbL |
+| Fonts | Self-hosted with @fontsource: Inter, Plus Jakarta Sans, Noto Sans Devanagari (Hindi) | OFL |
+| State | Angular services, signals and RxJS | — |
+| Forms | Reactive Forms with validation | — |
+| Data | Central mock data and localStorage | — |
+| Assistant | Local rule-based engine, with a plug-in point for a real AI later | — |
+
+Only the map tiles need an internet connection. Everything else runs offline.
+
+## Folder structure (spec §19)
+
+```
+src/app/
+  core/          storage, i18n, settings, toast, API layer (mock now, HTTP later)
+  models/        TypeScript interfaces
+  mock-data/     all sample data in one place
+  services/      doctor, appointment, patient, family, records, reminders,
+                 notifications, payments, reviews, hospitals, admin
+  guards/        auth and role guards
+  shared/        reusable UI components, pipes, directives
+  layouts/       public, patient, doctor, admin
+  features/      home, authentication, patient-dashboard, doctor-dashboard,
+                 admin-dashboard, doctors, appointments, medical-records,
+                 family-members, notifications, online-consultation, payments,
+                 reviews, ai-assistant, onboarding, help-support, hospitals, settings
+```
+
+---
+
+## Phases
+
+The order follows the development instructions in spec §21.
+
+### Phase 0: Project setup and architecture ✅
+- [x] Angular 22 project created (SCSS, routing, no SSR, zoneless).
+- [x] Install the free libraries: lucide, chart.js, leaflet, @fontsource fonts.
+- [x] Create the folder structure above, with path aliases and Prettier config.
+- [x] Add the full route map with lazy-loaded feature routes. Pages not built yet show a short "coming in Phase X" placeholder, which later phases replace.
+
+**Done when:** `npm start` runs and every route opens.
+
+### Phase 1: Design system and shared components (§2)
+- Colour tokens: white, teal (primary), soft green (accent and success), deep navy (text and headings), plus semantic colours. Dark theme, high-contrast theme and a larger-text scale.
+- Typography, spacing, radius, shadows and motion. Respects the reduced-motion setting.
+- Shared components: Button, Icon, Card, Status badge, Avatar, Star rating (display and input), Form field with validation messages, Select, Search box, Tabs, Accordion, Modal, Confirm dialog, Toast, Tooltip, Empty state, Skeleton loader, Stepper, Calendar date picker, Time-slot picker, Page header, Stat card, Pagination.
+- Animations (used in every later phase):
+  - page transitions between routes (View Transitions API);
+  - entrance animations for dialogs, drawers, toasts and menus (Angular `animate.enter` / `animate.leave`);
+  - scroll-reveal for homepage sections, with staggered lists and cards;
+  - micro-interactions: button press, card lift on hover, toggles, star rating, bell wiggle on new notifications;
+  - loading skeleton shimmer, count-up numbers on statistics, animated chart entry;
+  - special moments: heartbeat line in the hero, success tick and confetti on booking confirmation, typing dots in MediAssist, pulsing chat button, a "connecting" pulse on the video-call screen.
+  - All motion is turned off automatically when the device asks for reduced motion, or when the user picks "Reduce motion" in settings.
+- A UI kit page (`/kit`) that previews every component.
+
+**Done when:** the kit page shows all components correctly in light and dark mode.
+
+### Phase 2: Data models, mock data and core services (§19, §22)
+- Models: User, Patient, FamilyMember, Doctor, Specialization, Hospital, Slot, Appointment and its statuses, Prescription, MedicalRecord, Review, Notification, Reminder, MedicineSchedule, Payment, ConsultationNote, ActivityLog.
+- Mock data: about 24 doctors across 12 specializations, 10 hospitals and clinics in Indian cities, sample patients, appointments, reviews, records and transactions.
+- StorageService: versioned localStorage, plus "Reset demo data".
+- Data services built on signals and RxJS, behind an API-style interface. Switching to a real backend later is a one-line change.
+- Simulated network delay, so that loading, error and empty states are real.
+- Translation service and `t` pipe (English and Hindi). SettingsService for theme, text size, contrast and language.
+
+**Done when:** services return data, and settings survive a page reload.
+
+### Phase 3: Homepage and public navigation (§4)
+- Public layout: navbar (logo, links, language, theme, Login and Register), mobile menu, footer with contact and support details.
+- Hero section "Your Health, Our Priority." with a doctor search by name, specialization and location.
+- Sections: Popular specializations, Top-rated doctors, How it works, Why choose us, Healthcare services, Testimonials, FAQ.
+- Searching from the homepage opens the doctor search with those filters applied.
+
+**Done when:** the homepage is complete and responsive, and its search works.
+
+### Phase 4: Authentication and role-based layouts (§3)
+- Login, patient registration and a demo "forgot password", all built with Reactive Forms and validation.
+- Demo accounts for Patient, Doctor and Admin, with one-click demo login.
+- Auth service (session in localStorage), role guards and a redirect to the right area for each role.
+- Three separate layouts (Patient, Doctor, Admin). Each has its own sidebar, top bar, mobile bottom navigation, notification bell with unread count, profile menu and logout.
+- 404 and access-denied pages.
+
+**Done when:** each role logs in to its own layout, and guards block the other roles' pages.
+
+### Phase 5: Patient dashboard, profile and family members (§3A, §11)
+- Personal dashboard: greeting, next-appointment card, quick actions, upcoming reminders, recent prescriptions, health summary and recommended doctors.
+- My Profile: edit personal details with validation, emergency contact, health information (blood group, allergies).
+- Family members: add, edit and remove (Self, Parent, Child, Spouse, Other). Each member has a separate appointment history.
+
+**Done when:** the dashboard shows live data, and family changes persist.
+
+### Phase 6: Doctor discovery and doctor profiles (§5, §6)
+- Find Doctors page:
+  - search by doctor name;
+  - filters for specialization, location, experience, fee, rating and availability (today or this week);
+  - sort by rating, experience or fee;
+  - result count, "clear filters", a filter drawer on mobile and an empty state.
+- Doctor card: photo, name, specialization, qualification, experience, fee, rating and reviews, clinic, next available slots, View Profile and Book Appointment.
+- Specializations page.
+- Doctor profile: photo, qualifications, specialization, experience, about, clinic or hospital, fees (in-person and online), working hours, available dates, languages, patient reviews and Book button.
+- Filters are kept in the URL, so links can be shared and the back button works.
+
+**Done when:** all filters and sorting work together, and every profile opens.
+
+### Phase 7: Appointment booking, payment and appointment management (§7, §14)
+- Booking wizard:
+  1. Choose the doctor.
+  2. Choose the appointment type (in-person or online).
+  3. Pick a date on the calendar.
+  4. Pick a time slot (morning, afternoon or evening; booked slots are disabled).
+  5. Choose the patient: yourself or a family member.
+  6. Enter the reason and notes.
+  7. Review the summary.
+  8. Pay (simulated).
+  9. Confirm.
+  10. See the confirmation screen with a booking reference, an "add to calendar" (.ics) download and print.
+- Payment screens: fee breakdown and a choice of UPI, card, net banking, wallet or pay at clinic, with illustrations. Every payment screen is labelled **"Simulated, no real payment"**.
+- My Appointments:
+  - Upcoming, Past and Cancelled tabs;
+  - status badges (Pending, Confirmed, Completed, Cancelled, Rescheduled, No-show);
+  - a details panel and empty states;
+  - Reschedule (choose a new slot) and Cancel (with a reason and a confirmation dialog).
+- Transaction history (simulated) with receipts.
+- Booking creates simulated reminders (one day and one hour before).
+
+**Done when:** a booking made in the wizard appears in My Appointments and can be rescheduled or cancelled, and it is still there after a reload.
+
+### Phase 8: Doctor dashboard (§3B)
+- Dashboard: today's schedule, pending requests, and statistics with Chart.js charts.
+- Appointments:
+  - day, week and month views;
+  - accept or reject requests (with a reason);
+  - mark an appointment complete or no-show.
+- Availability: working days, slot length, breaks, blocked dates and leave.
+- Patients: list view and a patient detail page (history, past visits, records).
+- Clinical work:
+  - consultation notes;
+  - prescription builder (medicine, dosage, frequency, duration, advice) with print preview. Saved prescriptions appear in the patient's records.
+  - follow-up scheduling, which creates a reminder for the patient.
+- Ratings and reviews view. Profile management (about, fees, languages, hours).
+
+**Done when:** the doctor's actions show up on the patient side (status changes, prescriptions, follow-ups).
+
+### Phase 9: Admin dashboard (§3C)
+- Platform overview: key numbers and charts (appointment trend, appointments by specialization, simulated revenue, new users).
+- Management:
+  - doctors: add, edit, verify and deactivate;
+  - patients;
+  - appointments: filter, change status and cancel;
+  - specializations: add and edit.
+- Reports: appointment reports by date range, doctor or specialization, with CSV export.
+- Activity monitor: a log of actions taken in the app.
+- User accounts: activate or suspend, see roles, reset demo passwords.
+
+**Done when:** the admin's changes show up in the patient and doctor views.
+
+### Phase 10: MediAssist assistant and onboarding tour (§8, §9)
+- Chat window:
+  - opened from a floating button on every page;
+  - shows a welcome message, FAQ chips and a typing indicator;
+  - quick actions: Find a Doctor, Book Appointment, My Appointments, View Medical Records, Contact Support;
+  - chat history is saved locally and can be cleared.
+- Rule-based answers:
+  - helping users find their way around the app;
+  - finding a doctor by specialization;
+  - booking, cancelling and rescheduling;
+  - records and payments;
+  - general health information from safe, predefined content;
+  - a fallback reply for questions it doesn't understand.
+- Safety:
+  - emergency words trigger urgent advice with India's emergency numbers (112 and 108);
+  - it never diagnoses, prescribes, or suggests changing treatment;
+  - it is clearly labelled "informational helper, not a doctor".
+- The engine sits behind an `AssistantProvider` interface, so a real AI API can be connected later without changing the UI.
+- Onboarding:
+  - a welcome screen for first-time patients;
+  - a spotlight tour of search, doctor profiles, booking, appointments, records and MediAssist;
+  - Previous, Next, Skip and progress;
+  - completion is saved locally, and the tour can be restarted from Help.
+- Helpful tooltips and short hints on the pages.
+
+**Done when:** the assistant answers its predefined questions and the quick actions navigate, and the tour runs once and can be restarted.
+
+### Phase 11: Health records, reminders, notifications and reviews (§10, §12, §15)
+- Medical records:
+  - medical history timeline, prescriptions and consultation records;
+  - categories: lab reports, imaging, vaccination and others;
+  - filters by family member, category and date;
+  - a record viewer, and sample records that can be downloaded;
+  - an upload screen that keeps the file details locally.
+  - The screens carry a clear notice: **"Demo prototype, not secure storage"**.
+- Reminder center: appointment and follow-up reminders, and a medicine schedule (dose times and days, mark as taken). Reminders can be added, edited and marked complete.
+- Notification panel: unread count, mark as read, mark all as read, delete and filter. In-app only and labelled **"No SMS or email is sent"**.
+- Reviews: rate a doctor and write feedback after a completed consultation, and edit your own reviews. The doctor's rating updates.
+
+**Done when:** all four modules work and their data persists.
+
+### Phase 12: Online consultation and nearby hospitals (§13, §16)
+- Online consultations:
+  - upcoming and past list;
+  - join screen with a device check and waiting room;
+  - a video-call style screen with the doctor's tile, your own view, timer, and microphone, camera and chat controls;
+  - End Consultation, then a summary (notes, prescription, follow-up, rate the doctor).
+  - It is a simulation: no real video. An optional camera preview uses the browser's own camera, and nothing is sent anywhere.
+- Nearby hospitals and clinics:
+  - search by city or area, and filter by type;
+  - cards with address, phone, hours, departments and emergency availability;
+  - a Leaflet and OpenStreetMap map with markers;
+  - "use my location" (browser geolocation) and a directions link that opens OpenStreetMap.
+
+**Done when:** the full consultation flow and the map search work.
+
+### Phase 13: Help center, Hindi and accessibility (§17, §18)
+- Help center:
+  - searchable FAQs;
+  - booking, cancellation and account guides, and an app usage guide;
+  - a contact-support form (creates a simulated ticket);
+  - access to MediAssist and a "restart tour" button.
+- Full English and Hindi for interface text: navigation, buttons, forms, messages and the assistant's quick replies.
+- Accessibility settings: dark mode, larger text (3 sizes), high contrast, reduced motion, and a simple mode for senior citizens with bigger buttons and less clutter.
+- Accessibility basics:
+  - full keyboard navigation (visible focus, a skip link, focus kept inside dialogs);
+  - ARIA labels and screen-reader announcements;
+  - colour contrast checked against WCAG AA.
+
+**Done when:** every page works in Hindi and with the keyboard alone.
+
+### Phase 14: Responsive QA, testing and final delivery (§20, §21 steps 12–15)
+- Test every page at mobile (360 px), tablet (768 px) and desktop (1280 px and wider).
+- Check every functional requirement in §20 against a checklist.
+- Fix bugs, remove unused code and styles, check bundle sizes, and get a production build with no errors.
+- README: how to run, demo accounts, feature list and how to reset demo data.
+- Notes for the backend team: which services become which API endpoints, the data models, and what to replace (auth, payments, video, AI, notifications).
+
+**Done when:** `npm run build` is clean and the whole checklist passes.
+
+### Later: Backend phase (not started until asked)
+Real authentication and authorization, a database, doctor and patient APIs, real-time availability, secure medical records, real AI, video consultation (WebRTC), payment gateway, email and SMS notifications.
+
+---
+
+## Requirement coverage (spec section → phase)
+
+| Spec section | Phase |
+|---|---|
+| §1 Free technology | 0 |
+| §2 UI/UX design | 1, applied in every phase |
+| §3 User roles | 4, 5, 8, 9 |
+| §4 Homepage | 3 |
+| §5 Doctor discovery | 6 |
+| §6 Doctor profile | 6 |
+| §7 Booking workflow | 7 |
+| §8 MediAssist | 10 |
+| §9 Onboarding tour | 10 |
+| §10 Health records | 11 |
+| §11 Family members | 5 (selected while booking in 7) |
+| §12 Reminders | 11 (booking reminders created in 7) |
+| §13 Online consultation | 12 |
+| §14 Payment interface | 7 |
+| §15 Reviews and ratings | 6 (view), 11 (submit) |
+| §16 Nearby hospitals | 12 |
+| §17 Language and accessibility | 2 (foundation), 13 |
+| §18 Help and support | 13 |
+| §19 Architecture | 0, 2 |
+| §20 Functionality | every phase, verified in 14 |
+| §22 Backend readiness | 2, 14 |
+
+## Working rules
+- Every phase ends with a working build and no broken routes. Each completed phase is committed and pushed to GitHub (`main` of github.com/ayushsaha56789-star/Doctor-Appointment).
+- Data persists in localStorage. A "Reset demo data" option restores the samples.
+- Everything simulated (payments, video, SMS and email, AI) says so on screen.
+- No paid services, API keys or account sign-ups.
+- Doctor photos: illustrated portraits generated locally (no stock-photo licences, work offline). Real photos can replace them later by adding files to `public/images/doctors/`.
