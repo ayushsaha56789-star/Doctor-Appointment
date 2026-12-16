@@ -1,0 +1,291 @@
+<div class="container">
+  <me-page-header [title]="'records.title' | t" [description]="'records.subtitle' | t" icon="folder" tone="purple">
+    <button type="button" class="btn btn-primary" (click)="upload()">
+      <me-icon name="upload" [size]="18" /> {{ 'records.upload' | t }}
+    </button>
+  </me-page-header>
+
+  <div class="alert warning demo" role="note" animate.enter="anim-fade-up">
+    <me-icon name="triangle-alert" />
+    <div>
+      <strong>{{ 'records.demoTitle' | t }}</strong>
+      <p class="small">
+        {{ 'records.demoBody' | t }}
+        @if (storageUsed(); as used) {
+          {{ 'records.storageUsed' | t: { size: used } }}
+        }
+      </p>
+    </div>
+  </div>
+
+  @if (!ready()) {
+    <me-skeleton variant="stat" [count]="4" />
+    <me-skeleton variant="card" [count]="4" />
+  } @else {
+    <ul class="stats list-plain" role="list">
+      <li meReveal [revealIndex]="0">
+        <span class="icon-tile sm purple"><me-icon name="files" [size]="18" /></span>
+        <span><strong class="tabular">{{ stats().records }}</strong><span class="small muted">{{ 'records.stat.records' | t }}</span></span>
+      </li>
+      <li meReveal [revealIndex]="1">
+        <span class="icon-tile sm"><me-icon name="stethoscope" [size]="18" /></span>
+        <span><strong class="tabular">{{ stats().visits }}</strong><span class="small muted">{{ 'records.stat.visits' | t }}</span></span>
+      </li>
+      <li meReveal [revealIndex]="2">
+        <span class="icon-tile sm blue"><me-icon name="share" [size]="18" /></span>
+        <span><strong class="tabular">{{ stats().shared }}</strong><span class="small muted">{{ 'records.stat.shared' | t }}</span></span>
+      </li>
+      <li meReveal [revealIndex]="3">
+        <span class="icon-tile sm pink"><me-icon name="users" [size]="18" /></span>
+        <span><strong class="tabular">{{ stats().people }}</strong><span class="small muted">{{ 'records.stat.people' | t }}</span></span>
+      </li>
+    </ul>
+
+    <me-tabs #tabsRef [tabs]="tabs()" [value]="view()" (valueChange)="setView($event)" [label]="'records.tabsLabel' | t" />
+
+    <div class="filters card" role="search">
+      <div class="field search">
+        <span class="field-label" aria-hidden="true">{{ 'records.filter.search' | t }}</span>
+        <me-search-input
+          [value]="search()"
+          (valueChange)="search.set($event)"
+          [label]="'records.filter.search' | t"
+          [placeholder]="'records.filter.searchPh' | t"
+        />
+      </div>
+      <div class="field">
+        <label class="field-label" for="rec-member">{{ 'records.filter.member' | t }}</label>
+        <select id="rec-member" class="select" [value]="member()" (change)="member.set(inputValue($event))">
+          <option value="all">{{ 'records.filter.everyone' | t }}</option>
+          @for (p of people(); track p.memberId ?? 'self') {
+            <option [value]="p.memberId ?? 'self'">{{ p.memberId ? p.name : ('records.selfName' | t: { name: p.name }) }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="rec-from">{{ 'records.filter.from' | t }}</label>
+        <input id="rec-from" class="input" type="date" [value]="from()" (change)="from.set(inputValue($event))" [attr.aria-invalid]="dateOrderError()" />
+      </div>
+      <div class="field">
+        <label class="field-label" for="rec-to">{{ 'records.filter.to' | t }}</label>
+        <input id="rec-to" class="input" type="date" [value]="to()" (change)="to.set(inputValue($event))" [attr.aria-invalid]="dateOrderError()" />
+      </div>
+      @if (filtersActive()) {
+        <button type="button" class="btn btn-ghost btn-sm clear" (click)="clearFilters()" animate.enter="anim-fade-in">
+          <me-icon name="x" [size]="16" /> {{ 'records.filter.clear' | t }}
+        </button>
+      }
+      @if (dateOrderError()) {
+        <p class="field-error order" role="alert"><me-icon name="circle-alert" [size]="15" /> {{ 'records.filter.dateOrder' | t }}</p>
+      }
+    </div>
+
+    <div [meTabPanel]="tabsRef">
+      @if (view() === 'records') {
+        <div class="chips scroll-x" role="group" [attr.aria-label]="'records.cat.label' | t">
+          @for (c of categories(); track c.id) {
+            <button type="button" class="chip" [attr.aria-pressed]="category() === c.id" (click)="category.set(c.id)">
+              <me-icon [name]="c.icon" [size]="15" />
+              {{ c.id === 'all' ? ('common.all' | t) : ('records.cat.' + c.id | t) }}
+              @if (c.count) {<span class="count-pill">{{ c.count }}</span>}
+            </button>
+          }
+        </div>
+
+        <p class="small muted result-count" aria-live="polite">{{ countLabel(visible().length) }}</p>
+
+        @if (visible().length) {
+          <ul class="records list-plain" role="list">
+            @for (v of visible(); track v.r.id; let i = $index) {
+              <li class="record card hoverable" meReveal [revealIndex]="i % 8" animate.leave="anim-fade-out">
+                <div class="rec-top">
+                  <span class="icon-tile" [class]="v.tone"><me-icon [name]="v.icon" [size]="22" /></span>
+                  <div class="rec-title">
+                    <h3>
+                      <button type="button" class="link-btn" (click)="open(v.r)" [attr.aria-label]="'records.viewAria' | t: { title: v.r.title }">
+                        {{ v.r.title }}
+                      </button>
+                    </h3>
+                    <p class="small muted">{{ 'records.type.' + v.r.type | t }} · {{ v.r.date | dateLabel }}</p>
+                  </div>
+                  <me-menu [label]="'records.moreActions' | t: { title: v.r.title }" icon="more-vertical" align="end">
+                    <button type="button" class="me-menu-item" (click)="open(v.r)"><me-icon name="eye" [size]="18" /> {{ 'records.view' | t }}</button>
+                    <button type="button" class="me-menu-item" (click)="download(v.r)"><me-icon name="download" [size]="18" /> {{ 'common.download' | t }}</button>
+                    <button type="button" class="me-menu-item" (click)="print(v.r)"><me-icon name="printer" [size]="18" /> {{ 'common.print' | t }}</button>
+                    <button type="button" class="me-menu-item" (click)="share(v.r)"><me-icon name="share" [size]="18" /> {{ 'common.share' | t }}</button>
+                    @if (v.r.source === 'uploaded') {
+                      <button type="button" class="me-menu-item" (click)="edit(v.r)"><me-icon name="pencil" [size]="18" /> {{ 'common.edit' | t }}</button>
+                    }
+                    <button type="button" class="me-menu-item danger" (click)="remove(v.r)"><me-icon name="trash" [size]="18" /> {{ 'common.delete' | t }}</button>
+                  </me-menu>
+                </div>
+
+                @if (v.r.doctorName || v.r.facility) {
+                  <p class="small where">
+                    @if (v.r.doctorName) {
+                      <span><me-icon name="stethoscope" [size]="14" /> {{ v.r.doctorName }}</span>
+                    }
+                    @if (v.r.facility) {
+                      <span class="fac"><me-icon name="building-2" [size]="14" /><span class="truncate">{{ v.r.facility }}</span></span>
+                    }
+                  </p>
+                }
+
+                @if (v.r.values?.length) {
+                  <p class="tiny values">
+                    @for (val of v.r.values!.slice(0, 3); track val.label) {
+                      <span class="val" [class]="val.flag ?? ''">
+                        {{ val.label }} <strong>{{ val.value }}</strong>{{ val.unit ? ' ' + val.unit : '' }}
+                      </span>
+                    }
+                  </p>
+                }
+
+                <div class="badges">
+                  <span class="badge" [class.primary]="!v.isSelf"><me-icon name="user" [size]="13" /> {{ v.person }}</span>
+                  @if (v.r.source === 'generated') {
+                    <span class="badge info"><me-icon name="sparkles" [size]="13" /> {{ 'records.generated' | t }}</span>
+                  }
+                  @if (v.r.file; as f) {
+                    <span class="badge" [class.success]="!!f.dataUrl">
+                      <me-icon [name]="f.dataUrl ? 'eye' : 'paperclip'" [size]="13" />
+                      {{ f.dataUrl ? ('records.preview' | t) : ('records.detailsOnly' | t) }}
+                    </span>
+                  }
+                  <span class="badge" [class.purple]="v.r.sharedWithDoctorIds.length > 0">
+                    <me-icon [name]="v.r.sharedWithDoctorIds.length ? 'share' : 'lock'" [size]="13" /> {{ sharedLabel(v.r) }}
+                  </span>
+                </div>
+
+                @if (v.r.tags.length) {
+                  <p class="tags tiny muted">
+                    @for (tag of v.r.tags; track tag) {
+                      <span>#{{ tag }}</span>
+                    }
+                  </p>
+                }
+
+                <div class="rec-actions">
+                  <button type="button" class="btn btn-soft btn-sm" (click)="open(v.r)">
+                    <me-icon name="eye" [size]="16" /> {{ 'records.view' | t }}
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" (click)="download(v.r)" [attr.aria-label]="'records.downloadAria' | t: { title: v.r.title }">
+                    <me-icon name="download" [size]="16" /> {{ 'common.download' | t }}
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+        } @else if (filtersActive()) {
+          <me-empty-state icon="search-x" [title]="'records.noMatch.title' | t" [message]="'records.noMatch.body' | t">
+            <button type="button" class="btn btn-secondary" (click)="clearFilters()">{{ 'records.filter.clear' | t }}</button>
+          </me-empty-state>
+        } @else {
+          <me-empty-state icon="folder" tone="purple" [title]="'records.empty.title' | t" [message]="'records.empty.body' | t">
+            <button type="button" class="btn btn-primary" (click)="upload()"><me-icon name="upload" [size]="18" /> {{ 'records.upload' | t }}</button>
+          </me-empty-state>
+        }
+      } @else {
+        @if (timeline().length) {
+          <ol class="timeline list-plain" [attr.aria-label]="'records.tl.label' | t">
+            @for (g of timeline(); track g.key) {
+              <li class="tl-month">
+                <h3 class="eyebrow month">{{ g.label }}</h3>
+                <ol class="list-plain tl-items">
+                  @for (e of g.items; track e.key; let i = $index) {
+                    <li class="tl-item" [class.visit]="e.kind === 'visit'" meReveal [revealIndex]="i % 6">
+                      @if (e.kind === 'visit') {
+                          <span class="dot icon-tile sm solid" aria-hidden="true"><me-icon name="stethoscope" [size]="16" /></span>
+                          <div class="tl-card card">
+                            <div class="tl-head">
+                              <div>
+                                <p class="tiny muted">{{ 'records.tl.visit' | t }} · {{ e.date | dateLabel: 'long' }}</p>
+                                <h4>{{ 'records.tl.visitWith' | t: { name: e.doctorName } }}</h4>
+                                <p class="small muted">
+                                  {{ e.specialty }} · {{ e.place }}
+                                  @if (!e.isSelf) {
+                                    · <span class="badge primary">{{ e.person }}</span>
+                                  }
+                                </p>
+                              </div>
+                              <span class="badge success"><me-icon name="circle-check" [size]="13" /> {{ 'status.completed' | t }}</span>
+                            </div>
+                            <dl class="tl-facts">
+                              <div>
+                                <dt>{{ 'records.tl.reason' | t }}</dt>
+                                <dd>{{ e.a.reason }}</dd>
+                              </div>
+                              @if (e.rx) {
+                                <div>
+                                  <dt>{{ 'records.tl.diagnosis' | t }}</dt>
+                                  <dd>{{ e.rx.diagnosis }}</dd>
+                                </div>
+                              }
+                              @if (e.plan) {
+                                <div>
+                                  <dt>{{ 'records.tl.plan' | t }}</dt>
+                                  <dd>{{ e.plan }}</dd>
+                                </div>
+                              }
+                            </dl>
+                            @if (e.a.followUpDate ?? e.rx?.followUpDate; as fu) {
+                              <p class="small follow"><me-icon name="calendar-clock" [size]="15" /> {{ 'records.tl.followUp' | t: { date: (fu | dateLabel) } }}</p>
+                            }
+                            <div class="rec-actions">
+                              @if (e.rx) {
+                                <button type="button" class="btn btn-soft btn-sm" (click)="openPrescription(e)">
+                                  <me-icon name="pill" [size]="16" /> {{ 'records.tl.viewRx' | t }}
+                                </button>
+                              }
+                              <a class="btn btn-ghost btn-sm" [routerLink]="['/patient/appointments', e.a.id]">
+                                <me-icon name="arrow-right" [size]="16" /> {{ 'records.tl.viewVisit' | t }}
+                              </a>
+                            </div>
+                          </div>
+                      } @else {
+                          <span class="dot icon-tile sm" [class]="e.v.tone" aria-hidden="true"><me-icon [name]="e.v.icon" [size]="16" /></span>
+                          <div class="tl-card card flat">
+                            <div class="tl-head">
+                              <div>
+                                <p class="tiny muted">{{ 'records.type.' + e.v.r.type | t }} · {{ e.date | dateLabel: 'long' }}</p>
+                                <h4>{{ e.v.r.title }}</h4>
+                                <p class="small muted">
+                                  {{ e.v.r.doctorName ?? e.v.r.facility ?? '' }}
+                                  @if (!e.v.isSelf) {
+                                    <span class="badge primary">{{ e.v.person }}</span>
+                                  }
+                                </p>
+                              </div>
+                              <button type="button" class="btn btn-ghost btn-sm" (click)="open(e.v.r)" [attr.aria-label]="'records.viewAria' | t: { title: e.v.r.title }">
+                                <me-icon name="eye" [size]="16" /> {{ 'records.view' | t }}
+                              </button>
+                            </div>
+                          </div>
+                      }
+                    </li>
+                  }
+                </ol>
+              </li>
+            }
+          </ol>
+        } @else {
+          <me-empty-state icon="history" [title]="filtersActive() ? ('records.noMatch.title' | t) : ('records.tab.timeline' | t)" [message]="'records.tl.empty' | t">
+            @if (filtersActive()) {
+              <button type="button" class="btn btn-secondary" (click)="clearFilters()">{{ 'records.filter.clear' | t }}</button>
+            }
+          </me-empty-state>
+        }
+      }
+    </div>
+  }
+</div>
+
+<me-records-viewer
+  [(open)]="viewerOpen"
+  [record]="viewRecord()"
+  (edit)="edit($event)"
+  (share)="share($event)"
+  (remove)="remove($event)"
+/>
+<me-records-upload [(open)]="uploadOpen" [record]="editing()" (saved)="onSaved($event)" />
+<me-records-share [(open)]="shareOpen" [record]="shareRecord()" />

@@ -1,0 +1,347 @@
+<div class="container">
+  <me-page-header [title]="'rem.title' | t" [description]="'rem.subtitle' | t" icon="alarm-clock" tone="amber">
+    @if (tab() === 'reminders') {
+      <button type="button" class="btn btn-primary" (click)="addReminder()">
+        <me-icon name="plus" [size]="18" /> {{ 'rem.add' | t }}
+      </button>
+    } @else {
+      <button type="button" class="btn btn-secondary" (click)="rxOpen.set(true)">
+        <me-icon name="clipboard-list" [size]="18" /> {{ 'rem.fromRx' | t }}
+      </button>
+      <button type="button" class="btn btn-primary" (click)="addMedicine()">
+        <me-icon name="plus" [size]="18" /> {{ 'rem.addMedicine' | t }}
+      </button>
+    }
+  </me-page-header>
+
+  <p class="alert neutral in-app" role="note">
+    <me-icon name="bell-off" />
+    <span>{{ 'rem.inApp' | t }}</span>
+  </p>
+
+  @if (!ready()) {
+    <me-skeleton variant="stat" [count]="4" />
+    <me-skeleton variant="list" [count]="4" />
+  } @else {
+    <ul class="stats list-plain" role="list">
+      <li meReveal [revealIndex]="0" [class.alarm]="stats().overdue > 0">
+        <span class="icon-tile sm red"><me-icon name="triangle-alert" [size]="18" /></span>
+        <span><strong class="tabular">{{ stats().overdue }}</strong><span class="small muted">{{ 'rem.stat.overdue' | t }}</span></span>
+      </li>
+      <li meReveal [revealIndex]="1">
+        <span class="icon-tile sm amber"><me-icon name="alarm-clock" [size]="18" /></span>
+        <span><strong class="tabular">{{ stats().today }}</strong><span class="small muted">{{ 'rem.stat.today' | t }}</span></span>
+      </li>
+      <li meReveal [revealIndex]="2">
+        <span class="icon-tile sm purple"><me-icon name="pill" [size]="18" /></span>
+        <span>
+          <strong class="tabular">{{ dosesTaken() }}<span class="of">/{{ doses().length }}</span></strong>
+          <span class="small muted">{{ 'rem.stat.doses' | t }}</span>
+        </span>
+      </li>
+      <li meReveal [revealIndex]="3">
+        <span class="icon-tile sm green"><me-icon name="trending-up" [size]="18" /></span>
+        <span>
+          <strong class="tabular">{{ adherence() === null ? '–' : adherence() + '%' }}</strong>
+          <span class="small muted">{{ 'rem.stat.adherence' | t }}</span>
+        </span>
+      </li>
+    </ul>
+
+    <me-tabs #tabsRef [tabs]="tabs()" [value]="tab()" (valueChange)="setTab($event)" [label]="'rem.tabsLabel' | t" />
+
+    <div [meTabPanel]="tabsRef">
+      @if (tab() === 'reminders') {
+        <div class="chips scroll-x" role="group" [attr.aria-label]="'rem.typeFilter' | t">
+          @for (c of typeChips(); track c.id) {
+            <button type="button" class="chip" [attr.aria-pressed]="typeFilter() === c.id" (click)="typeFilter.set(c.id)">
+              <me-icon [name]="c.icon" [size]="15" />
+              {{ c.id === 'all' ? ('common.all' | t) : ('rem.type.' + c.id | t) }}
+              @if (c.count) {<span class="count-pill">{{ c.count }}</span>}
+            </button>
+          }
+        </div>
+
+        @if (groups().length) {
+          @if (nothingOpen()) {
+            <p class="alert success all-set" animate.enter="anim-fade-up">
+              <me-icon name="party-popper" />
+              <span>{{ 'rem.nothingOpen' | t }}</span>
+            </p>
+          }
+          @for (g of groups(); track g.id) {
+            <section class="group" [class]="g.id" [attr.aria-labelledby]="'rem-g-' + g.id">
+              <h2 class="group-title" [id]="'rem-g-' + g.id">
+                <span class="icon-tile sm" [class]="groupTones[g.id]"><me-icon [name]="groupIcons[g.id]" [size]="16" /></span>
+                {{ 'rem.group.' + g.id | t }}
+                <span class="count-pill">{{ g.items.length }}</span>
+              </h2>
+              <ul class="list-plain items" role="list">
+                @for (v of g.items; track v.r.id; let i = $index) {
+                  <li class="item card" [class.done]="v.r.done" meReveal [revealIndex]="i % 8" animate.leave="anim-fade-out">
+                    <button
+                      type="button"
+                      class="tick"
+                      [class.on]="v.r.done"
+                      [disabled]="toggling() === v.r.id"
+                      [attr.aria-pressed]="v.r.done"
+                      [attr.aria-label]="(v.r.done ? 'rem.markUndone' : 'rem.markDone') | t: { title: v.r.title }"
+                      (click)="toggle(v.r)"
+                    >
+                      @if (toggling() === v.r.id) {
+                        <span class="spinner" aria-hidden="true"></span>
+                      } @else {
+                        <me-icon [name]="v.r.done ? 'check' : v.icon" [size]="18" />
+                      }
+                    </button>
+                    <div class="body">
+                      <h3>{{ v.r.title }}</h3>
+                      <p class="small meta">
+                        <span class="badge">{{ 'rem.type.' + v.r.type | t }}</span>
+                        <span><me-icon name="calendar" [size]="14" /> {{ v.r.date | dateLabel: 'weekday' }}</span>
+                        @if (v.r.time) {
+                          <span><me-icon name="clock" [size]="14" /> {{ v.r.time | time12 }}</span>
+                        }
+                        @if (v.when) {
+                          <span class="when" [class.late]="g.id === 'overdue'">{{ v.when }}</span>
+                        }
+                        @if (v.r.repeat !== 'none') {
+                          <span class="badge info"><me-icon name="repeat" [size]="12" /> {{ 'rem.repeat.' + v.r.repeat | t }}</span>
+                        }
+                        @if (v.person) {
+                          <span class="badge primary"><me-icon name="user" [size]="12" /> {{ v.person }}</span>
+                        }
+                      </p>
+                      @if (v.r.notes) {
+                        <p class="small notes">{{ v.r.notes }}</p>
+                      }
+                      @if (v.r.appointmentId) {
+                        <p class="tiny muted linked">
+                          <me-icon name="link" [size]="13" /> {{ 'rem.linked' | t }} · {{ 'rem.linkedHint' | t }}
+                        </p>
+                      }
+                    </div>
+                    <div class="actions">
+                      @if (v.r.appointmentId) {
+                        <a class="btn btn-ghost btn-sm" [routerLink]="['/patient/appointments', v.r.appointmentId]">
+                          <me-icon name="arrow-up-right" [size]="16" /> {{ 'rem.openAppt' | t }}
+                        </a>
+                      } @else {
+                        <button type="button" class="icon-btn" (click)="editReminder(v.r)" [attr.aria-label]="'rem.editAria' | t: { title: v.r.title }">
+                          <me-icon name="pencil" [size]="18" />
+                        </button>
+                      }
+                      <button type="button" class="icon-btn danger" (click)="removeReminder(v.r)" [attr.aria-label]="'rem.deleteAria' | t: { title: v.r.title }">
+                        <me-icon name="trash" [size]="18" />
+                      </button>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        } @else if (typeFilter() !== 'all') {
+          <me-empty-state icon="search-x" [title]="'rem.noMatch' | t" compact>
+            <button type="button" class="btn btn-secondary" (click)="typeFilter.set('all')">{{ 'common.all' | t }}</button>
+          </me-empty-state>
+        } @else {
+          <me-empty-state icon="alarm-clock" tone="amber" [title]="'rem.empty.title' | t" [message]="'rem.empty.body' | t">
+            <button type="button" class="btn btn-primary" (click)="addReminder()"><me-icon name="plus" [size]="18" /> {{ 'rem.add' | t }}</button>
+          </me-empty-state>
+        }
+      } @else {
+        <div class="med-top">
+          <section class="card doses" aria-labelledby="rem-doses-title">
+            <div class="card-head">
+              <h2 id="rem-doses-title"><me-icon name="pill" [size]="20" /> {{ 'rem.med.today' | t }}</h2>
+              @if (doses().length) {
+                <span class="small muted">{{ 'rem.med.progress' | t: { taken: dosesTaken(), total: doses().length } }}</span>
+              }
+            </div>
+            @if (doses().length) {
+              <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="dosePct()" [attr.aria-label]="'rem.med.today' | t">
+                <span [style.width.%]="dosePct()"></span>
+              </div>
+              @if (dosesLeft() === 0 && dosesTaken() === doses().length) {
+                <p class="alert success small done-all" animate.enter="anim-bounce-in">
+                  <me-icon name="party-popper" />
+                  <span>{{ 'rem.med.allDone' | t }}</span>
+                </p>
+              }
+              <ol class="list-plain dose-list">
+                @for (d of doses(); track d.schedule.id + d.time) {
+                  <li class="dose" [class]="d.status">
+                    <span class="time tabular">{{ d.time | time12 }}</span>
+                    <span class="rail" aria-hidden="true"><span class="node"></span></span>
+                    <div class="dose-body">
+                      <strong>{{ d.schedule.medicine }}</strong>
+                      <span class="small muted">
+                        {{ d.schedule.dosage }} · {{ 'rem.timing.' + d.schedule.timing | t }}
+                        @if (personOf(d.schedule.memberId); as who) {
+                          · <span class="badge primary">{{ who }}</span>
+                        }
+                      </span>
+                    </div>
+                    <div class="dose-actions">
+                      @switch (d.status) {
+                        @case ('taken') {
+                          <span class="badge success" animate.enter="anim-pop"><me-icon name="check" [size]="13" /> {{ 'status.taken' | t }}</span>
+                          <button
+                            type="button"
+                            class="icon-btn sm"
+                            (click)="undoDose(d)"
+                            [attr.aria-label]="'rem.med.undoAria' | t: { name: d.schedule.medicine, time: (d.time | time12) }"
+                          >
+                            <me-icon name="undo" [size]="16" />
+                          </button>
+                        }
+                        @case ('skipped') {
+                          <span class="badge warning"><me-icon name="minus" [size]="13" /> {{ 'status.skipped' | t }}</span>
+                          <button
+                            type="button"
+                            class="icon-btn sm"
+                            (click)="undoDose(d)"
+                            [attr.aria-label]="'rem.med.undoAria' | t: { name: d.schedule.medicine, time: (d.time | time12) }"
+                          >
+                            <me-icon name="undo" [size]="16" />
+                          </button>
+                        }
+                        @default {
+                          <span class="state tiny" [class.due]="d.status === 'due'">{{ 'rem.med.status.' + d.status | t }}</span>
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-sm"
+                            (click)="logDose(d, 'skipped')"
+                            [attr.aria-label]="'rem.med.skipAria' | t: { name: d.schedule.medicine, time: (d.time | time12) }"
+                          >
+                            {{ 'rem.med.skip' | t }}
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-sm"
+                            [class.btn-primary]="d.status === 'due'"
+                            [class.btn-soft]="d.status !== 'due'"
+                            (click)="logDose(d, 'taken', $event)"
+                            [attr.aria-label]="'rem.med.takeAria' | t: { name: d.schedule.medicine, time: (d.time | time12) }"
+                          >
+                            <me-icon name="check" [size]="16" /> {{ 'rem.med.take' | t }}
+                          </button>
+                        }
+                      }
+                    </div>
+                  </li>
+                }
+              </ol>
+            } @else {
+              <me-empty-state icon="pill" [title]="'rem.med.todayEmpty' | t" compact />
+            }
+          </section>
+
+          <section class="card adherence" aria-labelledby="rem-adh-title">
+            <div class="card-head">
+              <h2 id="rem-adh-title"><me-icon name="chart-column" [size]="20" /> {{ 'rem.med.adherence' | t }}</h2>
+              <strong class="pct tabular">{{ adherence() === null ? '–' : adherence() + '%' }}</strong>
+            </div>
+            <p class="small muted">{{ 'rem.med.adherenceHint' | t }}</p>
+            @if (adherence() !== null) {
+              <ol class="list-plain bars" role="list">
+                @for (w of week(); track w.date) {
+                  <li [attr.aria-label]="w.label" [class.today]="w.isToday">
+                    <span class="bar" [title]="w.label">
+                      @if (w.total) {
+                        <span class="fill" [style.height.%]="w.pct" [class.low]="w.pct < 50"></span>
+                      } @else {
+                        <span class="none"></span>
+                      }
+                    </span>
+                    <span class="tiny day" aria-hidden="true">{{ w.day }}</span>
+                    <span class="tiny muted tabular" aria-hidden="true">{{ w.total ? w.taken + '/' + w.total : '–' }}</span>
+                  </li>
+                }
+              </ol>
+            } @else {
+              <p class="small muted">{{ 'rem.med.noData' | t }}</p>
+            }
+          </section>
+        </div>
+
+        <section class="med-list" aria-labelledby="rem-medlist-title">
+          <h2 class="group-title" id="rem-medlist-title">
+            <span class="icon-tile sm purple"><me-icon name="clipboard-list" [size]="16" /></span>
+            {{ 'rem.med.list' | t }}
+            @if (medicines().length) {<span class="count-pill">{{ medicines().length }}</span>}
+          </h2>
+          @if (medicines().length) {
+            <ul class="list-plain meds" role="list">
+              @for (x of medicines(); track x.m.id; let i = $index) {
+                <li class="med card" [class.inactive]="!x.m.active || x.ended" meReveal [revealIndex]="i % 8" animate.leave="anim-fade-out">
+                  <div class="med-head">
+                    <span class="icon-tile purple"><me-icon name="pill" [size]="20" /></span>
+                    <div class="med-title">
+                      <h3>{{ x.m.medicine }}</h3>
+                      <p class="small muted">{{ x.m.dosage }} · {{ 'rem.timing.' + x.m.timing | t }}</p>
+                    </div>
+                    <div class="actions">
+                      <button type="button" class="icon-btn" (click)="editMedicine(x.m)" [attr.aria-label]="'rem.editAria' | t: { title: x.m.medicine }">
+                        <me-icon name="pencil" [size]="18" />
+                      </button>
+                      <button type="button" class="icon-btn danger" (click)="removeMedicine(x.m)" [attr.aria-label]="'rem.deleteAria' | t: { title: x.m.medicine }">
+                        <me-icon name="trash" [size]="18" />
+                      </button>
+                    </div>
+                  </div>
+                  <div class="times">
+                    @for (t of x.m.times; track t) {
+                      <span class="time-chip tabular"><me-icon name="clock" [size]="13" /> {{ t | time12 }}</span>
+                    }
+                  </div>
+                  <p class="small facts">
+                    <span><me-icon name="calendar-days" [size]="14" /> {{ dayList(x.m.days) }}</span>
+                    <span>
+                      <me-icon name="calendar-range" [size]="14" />
+                      {{ 'rem.med.from' | t: { date: (x.m.startDate | dateLabel) } }}
+                      {{ x.m.endDate ? ('rem.med.until' | t: { date: (x.m.endDate | dateLabel) }) : '· ' + ('rem.med.ongoing' | t) }}
+                    </span>
+                  </p>
+                  @if (x.m.instructions) {
+                    <p class="small notes">{{ x.m.instructions }}</p>
+                  }
+                  <div class="med-foot">
+                    <div class="badges">
+                      @if (x.m.prescriptionId) {
+                        <span class="badge info"><me-icon name="file-text" [size]="12" /> {{ 'rem.med.fromRx' | t }}</span>
+                      }
+                      @if (x.person) {
+                        <span class="badge primary"><me-icon name="user" [size]="12" /> {{ x.person }}</span>
+                      }
+                      @if (x.ended) {
+                        <span class="badge">{{ 'rem.med.ended' | t }}</span>
+                      }
+                    </div>
+                    @if (!x.ended) {
+                      <label class="switch">
+                        <input type="checkbox" role="switch" [checked]="x.m.active" (change)="toggleActive(x.m)" [attr.aria-label]="'rem.med.toggleAria' | t: { name: x.m.medicine }" />
+                        <span class="track"></span>
+                        <span class="small">{{ (x.m.active ? 'rem.med.remindersOn' : 'rem.med.paused') | t }}</span>
+                      </label>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <me-empty-state icon="pill" tone="purple" [title]="'rem.med.empty.title' | t" [message]="'rem.med.empty.body' | t">
+              <button type="button" class="btn btn-secondary" (click)="rxOpen.set(true)"><me-icon name="clipboard-list" [size]="18" /> {{ 'rem.fromRx' | t }}</button>
+              <button type="button" class="btn btn-primary" (click)="addMedicine()"><me-icon name="plus" [size]="18" /> {{ 'rem.addMedicine' | t }}</button>
+            </me-empty-state>
+          }
+          <p class="tiny muted disclaimer"><me-icon name="info" [size]="14" /> {{ 'rem.med.disclaimer' | t }}</p>
+        </section>
+      }
+    </div>
+  }
+</div>
+
+<me-reminders-form [(open)]="formOpen" [reminder]="editing()" />
+<me-reminders-medicine-form [(open)]="medFormOpen" [medicine]="editingMed()" />
+<me-reminders-rx [(open)]="rxOpen" />

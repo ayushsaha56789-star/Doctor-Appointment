@@ -202,7 +202,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** the assistant answers its predefined questions and the quick actions navigate, and the tour runs once and can be restarted.
 
-### Phase 11: Health records, reminders, notifications and reviews (§10, §12, §15)
+### Phase 11: Health records, reminders, notifications and reviews (§10, §12, §15) ✅
 - Medical records:
   - medical history timeline, prescriptions and consultation records;
   - categories: lab reports, imaging, vaccination and others;
