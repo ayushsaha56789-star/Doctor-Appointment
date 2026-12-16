@@ -1,0 +1,272 @@
+<!-- Hero -->
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-bg decor" aria-hidden="true">
+    <span class="orb o1"></span>
+    <span class="orb o2"></span>
+    <span class="dots"></span>
+  </div>
+
+  <div class="container">
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <span class="hero-eyebrow">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          {{ 'home.hero.eyebrow' | t }}
+        </span>
+        <h1 id="hero-title" class="hero-title">
+          <span class="line l1">{{ 'home.hero.title1' | t }}</span>
+          <span class="line l2"><span class="gradient-text">{{ 'home.hero.title2' | t }}</span></span>
+        </h1>
+        <p class="lead hero-sub">{{ 'home.hero.subtitle' | t }}</p>
+      </div>
+      <me-hero-search class="hero-search" data-tour="search" />
+      <me-hero-visual class="hero-visual" />
+    </div>
+
+    <ul class="stats" [attr.aria-label]="'home.stats.label' | t">
+      @for (s of stats(); track s.key; let i = $index) {
+        <li class="stat" meReveal [revealIndex]="i">
+          <span [class]="'icon-tile ' + s.tone"><me-icon [name]="s.icon" [size]="22" [fill]="s.decimal" /></span>
+          <span class="stat-text">
+            <span class="stat-value tabular" aria-hidden="true">
+              <span [meCountUp]="s.value" [countFormat]="s.decimal ? ratingFormat() : intFormat()"></span>@if (s.plus) {+}
+              @if (s.decimal) {
+                <small>/5</small>
+              }
+            </span>
+            <span class="sr-only">{{ s.decimal ? ratingFormat()(s.value) + ' / 5' : intFormat()(s.value) + (s.plus ? '+' : '') }}</span>
+            <span class="stat-label">{{ s.key | t }}</span>
+          </span>
+        </li>
+      }
+    </ul>
+  </div>
+</section>
+
+<!-- Popular specializations -->
+<section class="section specs" aria-labelledby="specs-title">
+  <div class="container">
+    <header class="section-head" meReveal>
+      <span class="eyebrow"><me-icon name="layout-grid" [size]="16" />{{ 'home.specs.eyebrow' | t }}</span>
+      <h2 id="specs-title">{{ 'home.specs.title' | t }}</h2>
+      <p class="lead">{{ 'home.specs.lead' | t }}</p>
+    </header>
+
+    <ul class="spec-grid">
+      @for (item of specs(); track item.s.id; let i = $index) {
+        <li meReveal="zoom" [revealIndex]="i % 6">
+          <a class="spec-card" [routerLink]="doctorBase()" [queryParams]="{ specialization: item.s.id }">
+            <span [class]="'icon-tile lg spec-icon ' + item.s.tone"><me-icon [name]="item.s.icon" [size]="26" /></span>
+            <span class="spec-name">{{ item.s.name | l10n }}</span>
+            <span class="spec-count">{{ countLabel(item.count) }}</span>
+            <me-icon name="arrow-up-right" [size]="18" class="spec-arrow" />
+          </a>
+        </li>
+      }
+    </ul>
+
+    <div class="section-foot" meReveal>
+      <a class="btn btn-secondary" [routerLink]="specBase()">
+        {{ 'home.specs.all' | t }}<me-icon name="arrow-right" [size]="18" class="arr" />
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- Top-rated doctors -->
+<section class="section band doctors-sec" aria-labelledby="docs-title">
+  <div class="container">
+    <div class="head-row">
+      <header class="section-head start" meReveal>
+        <span class="eyebrow"><me-icon name="award" [size]="16" />{{ 'home.doctors.eyebrow' | t }}</span>
+        <h2 id="docs-title">{{ 'home.doctors.title' | t }}</h2>
+        <p class="lead">{{ 'home.doctors.lead' | t }}</p>
+      </header>
+      <a class="btn btn-secondary head-link" [routerLink]="doctorBase()" meReveal="left">
+        {{ 'home.doctors.all' | t }}<me-icon name="arrow-right" [size]="18" class="arr" />
+      </a>
+    </div>
+
+    <ul class="doc-grid">
+      @for (d of topDoctors(); track d.id; let i = $index) {
+        <li meReveal [revealIndex]="i % 4">
+          <me-doctor-card [doctor]="d" variant="compact" />
+        </li>
+      }
+    </ul>
+  </div>
+</section>
+
+<!-- How it works -->
+<section class="section how" aria-labelledby="how-title">
+  <div class="container">
+    <header class="section-head" meReveal>
+      <span class="eyebrow"><me-icon name="sparkles" [size]="16" />{{ 'home.how.eyebrow' | t }}</span>
+      <h2 id="how-title">{{ 'home.how.title' | t }}</h2>
+    </header>
+
+    <ol class="steps">
+      @for (s of steps; track s.key; let i = $index) {
+        <li class="step" meReveal [revealIndex]="i">
+          <span class="step-badge" aria-hidden="true">
+            <span class="icon-tile lg solid"><me-icon [name]="s.icon" [size]="26" /></span>
+            <span class="step-num">{{ i + 1 }}</span>
+          </span>
+          <span class="step-label">{{ 'home.how.step' | t: { n: i + 1 } }}</span>
+          <h3>{{ s.key + '.title' | t }}</h3>
+          <p>{{ s.key + '.text' | t: s.params }}</p>
+        </li>
+      }
+    </ol>
+
+    <div class="section-foot" meReveal>
+      <button type="button" class="btn btn-gradient" (click)="focusSearch()">
+        <me-icon name="search" [size]="18" />{{ 'home.how.cta' | t }}
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- Why choose us -->
+<section class="section why" aria-labelledby="why-title">
+  <div class="container">
+    <div class="why-inner">
+      <div class="why-copy" meReveal="left">
+        <span class="eyebrow"><me-icon name="shield-check" [size]="16" />{{ 'home.why.eyebrow' | t }}</span>
+        <h2 id="why-title">{{ 'home.why.title' | t }}</h2>
+        <p class="lead">{{ 'home.why.lead' | t }}</p>
+        <ul class="check-list points">
+          @for (p of points; track p.key) {
+            <li><me-icon name="circle-check" [size]="20" /><span>{{ p.key | t: p.params }}</span></li>
+          }
+        </ul>
+        <div class="why-actions">
+          <a class="btn btn-primary" [routerLink]="doctorBase()">
+            <me-icon name="stethoscope" [size]="18" />{{ 'home.cta.find' | t }}
+          </a>
+          <a class="btn btn-ghost" routerLink="/help">
+            {{ 'nav.help' | t }}<me-icon name="arrow-right" [size]="18" class="arr" />
+          </a>
+        </div>
+      </div>
+
+      <ul class="feature-grid">
+        @for (f of features; track f.key; let i = $index) {
+          <li class="feature" meReveal [revealIndex]="i">
+            <span [class]="'icon-tile ' + f.tone"><me-icon [name]="f.icon" [size]="22" /></span>
+            <h3>{{ f.key + '.title' | t }}</h3>
+            <p>{{ f.key + '.text' | t: f.params }}</p>
+          </li>
+        }
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- Healthcare services -->
+<section class="section band services" aria-labelledby="services-title">
+  <div class="container">
+    <header class="section-head" meReveal>
+      <span class="eyebrow"><me-icon name="heart-pulse" [size]="16" />{{ 'home.services.eyebrow' | t }}</span>
+      <h2 id="services-title">{{ 'home.services.title' | t }}</h2>
+    </header>
+
+    <ul class="svc-grid">
+      @for (s of services(); track s.key; let i = $index) {
+        <li meReveal [revealIndex]="i % 3">
+          @if (s.assistant) {
+            <button type="button" class="svc-card" (click)="openAssistant()">
+              <ng-container *ngTemplateOutlet="svcBody; context: { $implicit: s, action: 'home.services.ask' }" />
+            </button>
+          } @else {
+            <a class="svc-card" [routerLink]="s.link" [queryParams]="s.query">
+              <ng-container *ngTemplateOutlet="svcBody; context: { $implicit: s, action: 'home.services.explore' }" />
+            </a>
+          }
+        </li>
+      }
+    </ul>
+  </div>
+</section>
+
+<ng-template #svcBody let-s let-action="action">
+  <span [class]="'icon-tile lg ' + s.tone"><me-icon [name]="s.icon" [size]="26" /></span>
+  <span class="svc-title">{{ s.key + '.title' | t }}</span>
+  <span class="svc-text">{{ s.key + '.text' | t }}</span>
+  <span class="svc-action">{{ action | t }}<me-icon name="arrow-right" [size]="16" class="arr" /></span>
+</ng-template>
+
+<!-- Testimonials -->
+<section class="section testimonials" aria-labelledby="stories-title">
+  <div class="container">
+    <header class="section-head" meReveal>
+      <span class="eyebrow"><me-icon name="message-circle" [size]="16" />{{ 'home.testimonials.eyebrow' | t }}</span>
+      <h2 id="stories-title">{{ 'home.testimonials.title' | t }}</h2>
+    </header>
+    <me-testimonial-marquee meReveal />
+  </div>
+</section>
+
+<!-- FAQ -->
+<section class="section faq" aria-labelledby="faq-title">
+  <div class="container">
+    <div class="faq-inner">
+      <div class="faq-side" meReveal="left">
+        <header class="section-head start">
+          <span class="eyebrow"><me-icon name="circle-help" [size]="16" />{{ 'home.faq.eyebrow' | t }}</span>
+          <h2 id="faq-title">{{ 'home.faq.title' | t }}</h2>
+          <p class="lead">{{ 'home.faq.lead' | t }}</p>
+        </header>
+        <div class="help-card">
+          <span class="icon-tile"><me-icon name="life-buoy" [size]="22" /></span>
+          <div>
+            <h3>{{ 'home.faq.more' | t }}</h3>
+            <p>{{ 'home.faq.moreText' | t }}</p>
+            <a class="card-link" routerLink="/help">{{ 'home.faq.help' | t }}<me-icon name="arrow-right" [size]="16" class="arr" /></a>
+          </div>
+        </div>
+      </div>
+
+      <div class="faq-list" meReveal="right">
+        <me-accordion variant="cards">
+          @for (f of faqs(); track f.id; let first = $first) {
+            <me-accordion-item [title]="f.q | l10n" [open]="first">
+              <p class="faq-answer">{{ f.a | l10n }}</p>
+            </me-accordion-item>
+          }
+        </me-accordion>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Final call to action -->
+<section class="cta-sec" aria-labelledby="cta-title">
+  <div class="container">
+    <div class="cta" meReveal="zoom">
+      <div class="cta-decor decor" aria-hidden="true">
+        <span class="c1"></span>
+        <span class="c2"></span>
+        <me-icon name="heart-pulse" [size]="140" class="c-icon" />
+      </div>
+      <div class="cta-copy">
+        <h2 id="cta-title">{{ 'home.cta.title' | t }}</h2>
+        <p>{{ (auth.isLoggedIn() ? 'home.cta.textIn' : 'home.cta.text') | t }}</p>
+      </div>
+      <div class="cta-actions">
+        @if (auth.isLoggedIn()) {
+          <a class="btn btn-white btn-lg" [routerLink]="dashboard()">
+            <me-icon name="layout-dashboard" [size]="19" />{{ 'home.cta.dashboard' | t }}
+          </a>
+        } @else {
+          <a class="btn btn-white btn-lg" routerLink="/register">
+            <me-icon name="user-plus" [size]="19" />{{ 'home.cta.register' | t }}
+          </a>
+        }
+        <a class="btn btn-outline-white btn-lg" [routerLink]="doctorBase()">
+          <me-icon name="search" [size]="19" />{{ 'home.cta.find' | t }}
+        </a>
+      </div>
+    </div>
+  </div>
+</section>

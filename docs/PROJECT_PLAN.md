@@ -86,7 +86,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** services return data, and settings survive a page reload.
 
-### Phase 3: Homepage and public navigation (§4)
+### Phase 3: Homepage and public navigation (§4) ✅
 - Public layout: navbar (logo, links, language, theme, Login and Register), mobile menu, footer with contact and support details.
 - Hero section "Your Health, Our Priority." with a doctor search by name, specialization and location.
 - Sections: Popular specializations, Top-rated doctors, How it works, Why choose us, Healthcare services, Testimonials, FAQ.
