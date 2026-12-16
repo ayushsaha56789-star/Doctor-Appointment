@@ -162,7 +162,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** the doctor's actions show up on the patient side (status changes, prescriptions, follow-ups).
 
-### Phase 9: Admin dashboard (§3C)
+### Phase 9: Admin dashboard (§3C) ✅
 - Platform overview: key numbers and charts (appointment trend, appointments by specialization, simulated revenue, new users).
 - Management:
   - doctors: add, edit, verify and deactivate;

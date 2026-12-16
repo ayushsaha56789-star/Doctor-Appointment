@@ -555,6 +555,8 @@ export class ChartView {
         color: theme.ink2,
         padding: 8,
         maxTicksLimit: 6,
+        // Counts and money never need fractional gridlines (no "2.5 appointments").
+        precision: this.format() === 'percent' ? undefined : 0,
         font: { family: theme.font, size: 12 },
         callback: (value: string | number) => tick(Number(value)),
       },

@@ -90,7 +90,8 @@ export function createPatients(): Patient[] {
           ? { provider: 'Bluewave Mediclaim (demo)', policyNo: `DEMO-POL-${300100 + i * 77}` }
           : undefined,
       createdAt: at(-p.joinedDaysAgo, '11:20'),
-      status: 'active',
+      // A suspended account's patient record starts inactive too, so the two admin views agree.
+      status: SUSPENDED.has(`u-${id}`) ? 'inactive' : 'active',
     };
   });
 }

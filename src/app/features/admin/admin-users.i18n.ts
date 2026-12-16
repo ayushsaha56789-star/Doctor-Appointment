@@ -1,0 +1,47 @@
+import { registerDict } from '@core/i18n/i18n.service';
+import './admin.i18n';
+
+registerDict({
+  'adm.users.title': ['User accounts', 'उपयोगकर्ता खाते'],
+  'adm.users.desc': ['Every login on the platform: roles, status and demo password resets.', 'प्लेटफ़ॉर्म का हर लॉगिन: भूमिकाएँ, स्थिति और डेमो पासवर्ड रीसेट।'],
+  'adm.users.searchLabel': ['Search accounts', 'खाते खोजें'],
+  'adm.users.searchPh': ['Name, email or phone', 'नाम, ईमेल या फ़ोन'],
+  'adm.users.all': ['All', 'सभी'],
+  'adm.users.patients': ['Patients', 'मरीज़'],
+  'adm.users.doctors': ['Doctors', 'डॉक्टर'],
+  'adm.users.admins': ['Admins', 'एडमिन'],
+  'adm.users.created': ['Created', 'बनाया गया'],
+  'adm.users.suspend': ['Suspend', 'निलंबित करें'],
+  'adm.users.activate': ['Activate', 'सक्रिय करें'],
+  'adm.users.suspendFor': ['Suspend {name}', '{name} को निलंबित करें'],
+  'adm.users.activateFor': ['Activate {name}', '{name} को सक्रिय करें'],
+  'adm.users.reset': ['Reset password', 'पासवर्ड रीसेट करें'],
+  'adm.users.resetFor': ['Reset the password for {name}', '{name} का पासवर्ड रीसेट करें'],
+  'adm.users.confirmSuspendTitle': ['Suspend {name}?', '{name} को निलंबित करें?'],
+  'adm.users.confirmSuspendMsg': [
+    'They’re signed out of new sessions and can’t log in until an admin activates the account again.',
+    'वे नए सत्रों में साइन इन नहीं कर पाएँगे, जब तक कोई एडमिन खाता फिर से सक्रिय न करे।',
+  ],
+  'adm.users.confirmActivateTitle': ['Activate {name}?', '{name} को सक्रिय करें?'],
+  'adm.users.confirmActivateMsg': ['They can sign in again straight away.', 'वे तुरंत फिर से साइन इन कर सकेंगे।'],
+  'adm.users.suspended': ['Account suspended', 'खाता निलंबित किया गया'],
+  'adm.users.activated': ['Account activated', 'खाता सक्रिय किया गया'],
+  'adm.users.notAllowed': ['Not allowed', 'अनुमति नहीं है'],
+  'adm.users.confirmResetTitle': ['Reset the password for {name}?', '{name} का पासवर्ड रीसेट करें?'],
+  'adm.users.confirmResetMsg': [
+    'The password goes back to the shared demo password. Use this only on demo accounts.',
+    'पासवर्ड वापस साझा डेमो पासवर्ड हो जाएगा। इसे सिर्फ़ डेमो खातों पर इस्तेमाल करें।',
+  ],
+  'adm.users.resetDone': ['Password reset', 'पासवर्ड रीसेट हो गया'],
+  'adm.users.resetModalSub': ['Demo accounts only', 'सिर्फ़ डेमो खाते'],
+  'adm.users.newPasswordFor': ['New password for {name}', '{name} का नया पासवर्ड'],
+  'adm.users.demoOnly': [
+    'Demo only: real systems never show passwords. A real platform would send a secure reset link instead.',
+    'सिर्फ़ डेमो: असली सिस्टम कभी पासवर्ड नहीं दिखाते। असली प्लेटफ़ॉर्म इसकी जगह सुरक्षित रीसेट लिंक भेजता।',
+  ],
+  'adm.users.inAppOnly': ['Nothing is emailed or texted. Share it with the demo user yourself.', 'कोई ईमेल या SMS नहीं भेजा जाता। डेमो उपयोगकर्ता को आप खुद बताएँ।'],
+  'adm.users.copy': ['Copy password', 'पासवर्ड कॉपी करें'],
+  'adm.users.copyFailed': ['Couldn’t copy. Select the text and copy it yourself.', 'कॉपी नहीं हो सका। टेक्स्ट चुनकर खुद कॉपी करें।'],
+  'adm.users.selfHint': ['This is your account', 'यह आपका खाता है'],
+  'adm.users.empty': ['No accounts yet', 'अभी कोई खाता नहीं'],
+});

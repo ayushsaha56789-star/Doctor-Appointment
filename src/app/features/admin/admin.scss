@@ -1,0 +1,184 @@
+// Shared styles for the admin pages: filter bars, people cells, row actions and
+// responsive tables (rows become cards under the md breakpoint).
+@use 'mixins' as *;
+
+:host {
+  display: block;
+}
+
+.filters {
+  display: grid;
+  gap: 0.75rem 0.85rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 100%), 1fr));
+  align-items: end;
+  margin-bottom: 1rem;
+  @include up(sm) {
+    .wide {
+      grid-column: span 2;
+    }
+  }
+  .field-label {
+    font-size: 0.82rem;
+  }
+}
+
+.filter-card {
+  margin-bottom: 1.25rem;
+  .filters {
+    margin-bottom: 0;
+  }
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-bottom: 0.85rem;
+}
+.result-line {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  text-align: left;
+  .name {
+    display: block;
+    font-weight: 650;
+    color: var(--text);
+    line-height: 1.3;
+  }
+  a.name {
+    text-decoration: none;
+    &:hover {
+      color: var(--primary);
+      text-decoration: underline;
+    }
+  }
+  .sub {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.table td.num,
+.table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.table tbody tr {
+  animation: me-fade-in var(--dur-3) var(--ease-out) both;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  letter-spacing: 0.02em;
+}
+
+.sim-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+// Wide screens: give the lead column room and keep row actions on one line.
+@include up(md) {
+  .rtable {
+    td.lead-cell {
+      min-width: 15rem;
+    }
+    td.actions-cell {
+      width: 1%;
+      white-space: nowrap;
+      .row-actions {
+        flex-wrap: nowrap;
+        align-items: center;
+      }
+    }
+  }
+}
+
+// Responsive table: on phones each row becomes a card with labelled cells.
+@include down(md) {
+  .rtable {
+    border: 0;
+    background: none;
+    overflow: visible;
+    .table,
+    tbody,
+    tr,
+    td {
+      display: block;
+      width: 100%;
+    }
+    thead {
+      @include visually-hidden;
+    }
+    tbody tr {
+      margin-bottom: 0.75rem;
+      padding: 0.3rem 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow-xs);
+      &:hover {
+        background: var(--surface);
+      }
+    }
+    td {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.55rem 0.9rem;
+      border-bottom: 1px dashed var(--border);
+      text-align: right;
+      min-width: 0;
+    }
+    tbody tr td:last-child {
+      border-bottom: 0;
+    }
+    td[data-label]::before {
+      content: attr(data-label);
+      flex-shrink: 0;
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      text-align: left;
+    }
+    td.lead-cell {
+      justify-content: flex-start;
+      padding-top: 0.75rem;
+      padding-bottom: 0.75rem;
+    }
+    td.actions-cell {
+      justify-content: flex-end;
+    }
+    .row-actions {
+      justify-content: flex-end;
+    }
+  }
+}
