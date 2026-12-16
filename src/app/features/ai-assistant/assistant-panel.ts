@@ -18,6 +18,7 @@ import { I18nService } from '@core/i18n/i18n.service';
 import { Breakpoints, mediaSignal } from '@core/media';
 import { ScrollLock } from '@core/scroll-lock.service';
 import { SettingsService } from '@core/settings.service';
+import { TourService } from '@features/onboarding';
 import { Icon } from '@shared/ui/icon';
 import { Tooltip } from '@shared/ui/tooltip';
 import { toISODate } from '@shared/utils/dates';
@@ -738,6 +739,7 @@ export class AssistantPanel {
   private readonly i18n = inject(I18nService);
   private readonly settings = inject(SettingsService);
   private readonly scrollLock = inject(ScrollLock);
+  private readonly tour = inject(TourService);
   private readonly canHover = inject(Breakpoints).canHover;
 
   protected readonly max = MESSAGE_MAX;
@@ -851,8 +853,9 @@ export class AssistantPanel {
         window.location.href = `tel:${action.value}`;
         break;
       case 'tour':
-        // The guided tour is mounted in Phase 10 (2/2); until then the action only closes the chat.
+        // The tour points at the page, which the chat would partly cover (all of it on phones).
         this.close();
+        this.tour.start();
         break;
     }
   }

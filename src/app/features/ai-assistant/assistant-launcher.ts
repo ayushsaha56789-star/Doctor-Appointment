@@ -16,6 +16,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { StorageService } from '@core/storage.service';
+import { TourService } from '@features/onboarding';
 import { Icon } from '@shared/ui/icon';
 import { AssistantPanel } from './assistant-panel';
 import { AssistantState } from './assistant-state';
@@ -310,6 +311,7 @@ const TOAST_LIFT = 'calc(4.25rem + var(--me-assistant-offset, 0px))';
 })
 export class AssistantLauncher {
   protected readonly state = inject(AssistantState);
+  private readonly tour = inject(TourService);
   private readonly storage = inject(StorageService);
   private readonly router = inject(Router);
   private readonly doc = inject(DOCUMENT);
@@ -349,7 +351,7 @@ export class AssistantLauncher {
       });
     });
 
-    // Closing hands focus back to the button, unless something else has taken it.
+    // Closing hands focus back to the button, unless something else (the tour) has taken it.
     let wasOpen = false;
     effect(() => {
       const open = this.state.isOpen();
@@ -362,6 +364,19 @@ export class AssistantLauncher {
     // A consultation started with the chat open: close it rather than bring it back afterwards.
     effect(() => {
       if (!this.visible() && this.state.isOpen()) untracked(() => this.state.close());
+    });
+
+    // A tour has started (from the chat, Help or the welcome screen): it points at the page,
+    // and last at this button, so close the chat and the bubble. The tour introduces
+    // MediAssist itself, so the bubble waits for a later visit. Opening the chat again
+    // mid-tour is left to the person.
+    effect(() => {
+      if (!this.tour.active()) return;
+      untracked(() => {
+        this.nudge.set(false);
+        this.stopNudgeWait?.();
+        if (this.state.isOpen()) this.state.close();
+      });
     });
 
     // Toasts share the bottom-right corner: lift them above the button while it is shown.
@@ -397,7 +412,7 @@ export class AssistantLauncher {
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     const tryShow = (): void => {
       if (!ready || win.scrollY < win.innerHeight * NUDGE_SCROLL_SHARE) return;
-      if (this.state.isOpen() || !this.visible()) return;
+      if (this.state.isOpen() || !this.visible() || this.tour.active()) return;
       stop();
       this.storage.set(NUDGED_KEY, true);
       this.nudge.set(true);
