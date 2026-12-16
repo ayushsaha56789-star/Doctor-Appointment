@@ -97,6 +97,16 @@
         </div>
       }
 
+      @if (member(); as m) {
+        <p class="booking-for" animate.enter="anim-fade-up">
+          <me-icon name="users" [size]="16" />
+          <span class="truncate">{{ 'doctors.bookingFor' | t: { name: m.name } }}</span>
+          <a class="btn btn-ghost btn-sm" [routerLink]="[]" [queryParams]="{ memberId: null }" queryParamsHandling="merge">
+            {{ 'doctors.bookingFor.clear' | t }}
+          </a>
+        </p>
+      }
+
       @if (!ready()) {
         <ul class="list list-plain" aria-hidden="true">
           @for (i of [0, 1, 2, 3]; track i) {
@@ -120,7 +130,7 @@
         <ol class="list list-plain">
           @for (d of visible(); track d.id; let i = $index) {
             <li animate.enter="anim-fade-up" [style.--i]="i">
-              <me-doctor-card [doctor]="d" [mode]="s.mode" />
+              <me-doctor-card [doctor]="d" [mode]="s.mode" [memberId]="member()?.memberId" />
             </li>
           }
         </ol>

@@ -79,6 +79,24 @@
 .results {
   min-width: 0;
 }
+.booking-for {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  font-weight: 600;
+  min-width: 0;
+
+  .truncate {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 .results-head {
   display: flex;
   flex-wrap: wrap;

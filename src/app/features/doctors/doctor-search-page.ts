@@ -8,6 +8,7 @@ import type { Specialization } from '@models';
 import { AuthService } from '@services/auth.service';
 import { DbService } from '@services/db.service';
 import { DoctorService, DoctorSort } from '@services/doctor.service';
+import { PatientService } from '@services/patient.service';
 import { FORMAT_PIPES } from '@shared/pipes/format.pipes';
 import { EmptyState } from '@shared/ui/empty-state';
 import { Icon } from '@shared/ui/icon';
@@ -66,6 +67,7 @@ export class DoctorSearchPage {
   private readonly db = inject(DbService);
   private readonly i18n = inject(I18nService);
   private readonly auth = inject(AuthService);
+  private readonly patients = inject(PatientService);
   protected readonly bp = inject(Breakpoints);
 
   private readonly resultsTop = viewChild<ElementRef<HTMLElement>>('resultsTop');
@@ -77,6 +79,12 @@ export class DoctorSearchPage {
 
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   protected readonly state = computed(() => parseSearch(this.params()));
+  /** "Book for <family member>" from the family page: `?memberId=` (patients only). */
+  protected readonly member = computed(() => {
+    const id = this.params().get('memberId');
+    if (!id || this.auth.role() !== 'patient') return undefined;
+    return this.patients.people().find((p) => p.memberId === id);
+  });
 
   protected readonly results = computed(() => runSearch(this.doctors, this.state()));
   protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.results().length / PAGE_SIZE)));
@@ -192,7 +200,8 @@ export class DoctorSearchPage {
   private go(next: SearchState, replaceUrl = false): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: toParams(next),
+      // Keep the raw param: the family list may not have loaded yet.
+      queryParams: { ...toParams(next), memberId: this.params().get('memberId') },
       replaceUrl,
       scroll: 'manual',
     });

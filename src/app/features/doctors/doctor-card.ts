@@ -57,7 +57,7 @@ import './doctors.i18n';
           class="btn btn-primary btn-sm btn-block c-book"
           data-tour="book"
           [routerLink]="bookLink()"
-          [queryParams]="{ mode: bookMode() }"
+          [queryParams]="bookParams()"
           [attr.aria-label]="'doctors.bookWith' | t: { name: d.name }"
         >
           <me-icon name="calendar-plus" [size]="16" />
@@ -157,7 +157,7 @@ import './doctors.i18n';
                     <a
                       class="slot-chip"
                       [routerLink]="bookLink()"
-                      [queryParams]="{ date: s.date, time: s.time, mode: bookMode() }"
+                      [queryParams]="slotParams(s)"
                       [attr.aria-label]="slotAria(s)"
                       [style.--i]="i"
                     >
@@ -178,7 +178,7 @@ import './doctors.i18n';
               class="btn btn-primary btn-sm"
               data-tour="book"
               [routerLink]="bookLink()"
-              [queryParams]="{ mode: bookMode() }"
+              [queryParams]="bookParams()"
               [attr.aria-label]="'doctors.bookWith' | t: { name: d.name }"
             >
               <me-icon name="calendar-plus" [size]="16" />
@@ -574,6 +574,8 @@ export class DoctorCard {
   readonly variant = input<'full' | 'compact'>('full');
   /** Optional: the consultation type the user filtered by. */
   readonly mode = input<ConsultMode | '' | null>('');
+  /** Optional: the family member being booked for (passed on to booking). */
+  readonly memberId = input<string | null | undefined>(null);
 
   protected readonly windowDays = POLICIES.bookingWindowDays;
 
@@ -590,6 +592,17 @@ export class DoctorCard {
     const m = this.mode();
     return m && this.doctor().modes.includes(m) ? m : defaultMode(this.doctor());
   });
+
+  protected readonly bookParams = computed(() => {
+    const params: Record<string, string> = { mode: this.bookMode() };
+    const id = this.memberId();
+    if (id) params['memberId'] = id;
+    return params;
+  });
+
+  protected slotParams(s: Slot): Record<string, string> {
+    return { ...this.bookParams(), date: s.date, time: s.time };
+  }
 
   /** Next three free slots; re-checked as the shared clock ticks. */
   protected readonly slots = computed<Slot[]>(() => {

@@ -78,6 +78,8 @@ const MAX_LEN = 40;
     .box {
       display: flex;
       align-items: flex-start;
+      /* A grid item: without this it grows to its chips' width and overflows phones. */
+      min-width: 0;
       gap: 0.4rem;
       min-height: var(--control-h);
       padding: 0.3rem 0.35rem 0.3rem 0.45rem;
@@ -125,6 +127,7 @@ const MAX_LEN = 40;
       font-weight: 600;
     }
     .tag-text {
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;

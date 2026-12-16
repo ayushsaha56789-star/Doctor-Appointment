@@ -37,6 +37,8 @@ registerDict({
   'doctors.search.label': ['Search doctors', 'डॉक्टर खोजें'],
   'doctors.search.loading': ['Loading doctors…', 'डॉक्टरों की सूची लोड हो रही है…'],
   'doctors.results': ['{n} doctors found', '{n} डॉक्टर मिले'],
+  'doctors.bookingFor': ['Booking for {name}', '{name} के लिए बुकिंग'],
+  'doctors.bookingFor.clear': ['Book for myself', 'अपने लिए बुक करें'],
   'doctors.resultsOne': ['1 doctor found', '1 डॉक्टर मिला'],
   'doctors.resultsNone': ['No doctors found', 'कोई डॉक्टर नहीं मिला'],
   'doctors.resultsFor': ['for “{q}”', '“{q}” के लिए'],
