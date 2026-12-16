@@ -1,0 +1,285 @@
+<div class="container">
+  <me-page-header [title]="'help.title' | t" [eyebrow]="'help.eyebrow' | t" [description]="'help.desc' | t" icon="life-buoy" tone="green" />
+
+  <!-- Search -->
+  <section class="hero" aria-labelledby="help-search-title">
+    <h2 id="help-search-title" class="sr-only">{{ 'help.search.label' | t }}</h2>
+    <me-search-input
+      size="lg"
+      [(value)]="q"
+      [debounce]="150"
+      [label]="'help.search.label' | t"
+      [placeholder]="'help.search.placeholder' | t"
+      controls="help-faq-list"
+    />
+    <p class="popular">
+      <span class="muted small">{{ 'help.search.popular' | t }}</span>
+      @for (p of popular; track p) {
+        <button type="button" class="pop-tag" (click)="search(p)">{{ 'help.search.tag.' + p | t }}</button>
+      }
+    </p>
+  </section>
+
+  <div class="layout">
+    <div class="main-col">
+      <!-- FAQs -->
+      <section class="block" aria-labelledby="help-faq-title">
+        <div class="block-head">
+          <h2 id="help-faq-title">{{ 'help.faq.title' | t }}</h2>
+          <p class="muted small" role="status" aria-live="polite">{{ countText() }}</p>
+        </div>
+
+        <div class="chips" role="group" [attr.aria-label]="'help.faq.categories' | t">
+          <button type="button" class="chip" [attr.aria-pressed]="cat() === 'all'" (click)="cat.set('all')">{{ 'help.faq.all' | t }}</button>
+          @for (c of categories(); track c.id) {
+            <button type="button" class="chip" [attr.aria-pressed]="cat() === c.id" [disabled]="!c.count && cat() !== c.id" (click)="cat.set(c.id)">
+              <me-icon [name]="c.icon" [size]="15" />{{ 'help.cat.' + c.id | t }}<span class="count-pill">{{ c.count }}</span>
+            </button>
+          }
+        </div>
+
+        @if (results().length) {
+          <ul class="faq-list list-plain" id="help-faq-list">
+            @for (f of results(); track f.id) {
+              @let open = isOpen(f.id);
+              <li class="faq" [class.is-open]="open">
+                <h3 class="faq-q">
+                  <button type="button" class="faq-trigger" [id]="'faq-q-' + f.id" [attr.aria-expanded]="open" [attr.aria-controls]="'faq-a-' + f.id" (click)="setOpen(f, !open)">
+                    <span class="faq-cat" aria-hidden="true"><me-icon [name]="categoryIcon(f.category)" [size]="16" /></span>
+                    <span class="faq-text">
+                      @for (p of parts(f.q | l10n); track $index) {
+                        @if (p.hit) {
+                          <mark>{{ p.t }}</mark>
+                        } @else {
+                          {{ p.t }}
+                        }
+                      }
+                    </span>
+                    <span class="faq-chev" aria-hidden="true"><me-icon name="chevron-down" [size]="18" /></span>
+                  </button>
+                </h3>
+                @if (open) {
+                  <div class="faq-a" [id]="'faq-a-' + f.id" role="region" [attr.aria-labelledby]="'faq-q-' + f.id" animate.enter="anim-fade-in">
+                    <p>
+                      @for (p of parts(f.a | l10n); track $index) {
+                        @if (p.hit) {
+                          <mark>{{ p.t }}</mark>
+                        } @else {
+                          {{ p.t }}
+                        }
+                      }
+                    </p>
+                    <p class="faq-tag tiny muted">{{ 'help.cat.' + f.category | t }}</p>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        } @else {
+          <me-empty-state icon="search-x" [title]="'help.faq.empty' | t" [message]="'help.faq.emptyMsg' | t" compact>
+            <button type="button" class="btn btn-secondary" (click)="clearSearch()"><me-icon name="x" [size]="16" />{{ 'help.faq.clear' | t }}</button>
+            <button type="button" class="btn btn-soft" (click)="askAssistant()"><me-icon name="bot" [size]="16" />{{ 'help.ai.open' | t }}</button>
+            <button type="button" class="btn btn-primary" (click)="goToContact()"><me-icon name="mail" [size]="16" />{{ 'help.faq.contact' | t }}</button>
+          </me-empty-state>
+        }
+      </section>
+
+      <!-- Guides -->
+      <section class="block" aria-labelledby="help-guides-title">
+        <div class="block-head">
+          <h2 id="help-guides-title">{{ 'help.guides.title' | t }}</h2>
+          <p class="muted small">{{ 'help.guides.desc' | t }}</p>
+        </div>
+        <me-accordion multi>
+          @for (g of guides(); track g.id) {
+            <me-accordion-item [title]="'help.g.' + g.id + '.title' | t" [subtitle]="'help.g.' + g.id + '.sub' | t" [icon]="g.icon" [tone]="g.tone">
+              @if (g.steps) {
+                <ol class="guide-steps">
+                  @for (it of g.items; track it.key) {
+                    <li>{{ it.key | t: it.params }}</li>
+                  }
+                </ol>
+              } @else {
+                <ul class="guide-rules">
+                  @for (it of g.items; track it.key) {
+                    <li>{{ it.key | t: it.params }}</li>
+                  }
+                </ul>
+              }
+              @if (g.note) {
+                <p class="guide-note small muted">{{ g.note | t }}</p>
+              }
+              @if (g.cta; as cta) {
+                <a class="btn btn-soft btn-sm guide-cta" [routerLink]="cta.link">{{ cta.key | t }}<me-icon name="arrow-right" [size]="15" /></a>
+              }
+            </me-accordion-item>
+          }
+        </me-accordion>
+      </section>
+    </div>
+
+    <aside class="side-col" [attr.aria-label]="'help.links.title' | t">
+      <!-- Emergency -->
+      <section class="side-card er" aria-labelledby="help-er-title">
+        <h2 id="help-er-title"><me-icon name="siren" [size]="20" />{{ 'help.er.title' | t }}</h2>
+        <p>{{ 'help.er.body' | t }}</p>
+        <div class="er-actions">
+          <a class="btn btn-danger btn-sm" href="tel:112"><me-icon name="phone" [size]="16" />{{ 'help.er.call112' | t }}</a>
+          <a class="btn btn-secondary btn-sm" href="tel:108"><me-icon name="ambulance" [size]="16" />{{ 'help.er.call108' | t }}</a>
+        </div>
+        <a class="side-link" [routerLink]="hospitalsLink()" [queryParams]="{ emergency: 1 }"><me-icon name="hospital" [size]="16" />{{ 'help.er.hospitals' | t }}</a>
+      </section>
+
+      <!-- MediAssist -->
+      <section class="side-card" aria-labelledby="help-ai-title">
+        <h2 id="help-ai-title"><span class="icon-tile sm teal" aria-hidden="true"><me-icon name="bot" [size]="18" /></span>{{ 'help.ai.title' | t }}</h2>
+        <p class="small">{{ 'help.ai.body' | t }}</p>
+        <button type="button" class="btn btn-soft btn-sm" (click)="askAssistant()"><me-icon name="message-square-text" [size]="16" />{{ 'help.ai.open' | t }}</button>
+      </section>
+
+      <!-- Tour (patients and guests; TourService has no doctor/admin tour) -->
+      @if (role() !== 'doctor' && role() !== 'admin') {
+        <section class="side-card" aria-labelledby="help-tour-title">
+          <h2 id="help-tour-title"><span class="icon-tile sm purple" aria-hidden="true"><me-icon name="mouse-pointer-click" [size]="18" /></span>{{ 'help.tour.title' | t }}</h2>
+          <p class="small">{{ 'help.tour.body' | t }}</p>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="tour()"><me-icon name="rotate-ccw" [size]="16" />{{ 'help.tour.cta' | t }}</button>
+        </section>
+      }
+
+      <!-- Quick links -->
+      <nav class="side-card" aria-labelledby="help-links-title">
+        <h2 id="help-links-title">{{ 'help.links.title' | t }}</h2>
+        <ul class="list-plain links">
+          @for (l of quickLinks(); track l.link) {
+            <li>
+              <a [routerLink]="l.link"><me-icon [name]="l.icon" [size]="16" />{{ l.key | t }}<me-icon class="chev" name="chevron-right" [size]="15" /></a>
+            </li>
+          }
+        </ul>
+      </nav>
+    </aside>
+  </div>
+
+  <!-- Contact -->
+  <section class="block contact" id="help-contact" aria-labelledby="help-contact-title">
+    <div class="block-head">
+      <h2 id="help-contact-title">{{ 'help.contact.title' | t }}</h2>
+      <p class="muted small">{{ 'help.contact.desc' | t }}</p>
+    </div>
+
+    <div class="contact-grid" [class.single]="!auth.user()">
+      <div class="contact-card">
+        @if (sent(); as t) {
+          <div class="sent" role="status" animate.enter="anim-scale-in">
+            <me-success-check [size]="64" />
+            <h3 id="help-sent-title" tabindex="-1">{{ 'help.sent.title' | t }}</h3>
+            <p class="sent-ref">{{ 'help.sent.ref' | t: { ref: t.reference } }}</p>
+            <p class="small muted">{{ 'help.sent.next' | t }}</p>
+            <p class="alert alert-neutral small"><me-icon name="info" [size]="16" />{{ 'help.contact.note' | t }}</p>
+            <button type="button" class="btn btn-secondary" (click)="another()"><me-icon name="send" [size]="16" />{{ 'help.sent.another' | t }}</button>
+          </div>
+        } @else {
+          <form id="help-form" class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+            <p class="alert alert-neutral small"><me-icon name="info" [size]="16" />{{ 'help.contact.note' | t }}</p>
+            @if (submitted() && form.invalid) {
+              <p class="alert alert-danger small" role="alert"><me-icon name="triangle-alert" [size]="16" />{{ 'help.f.error' | t }}</p>
+            }
+            <div class="form-grid">
+              <div class="field">
+                <label class="field-label" for="help-name">{{ 'help.f.name' | t }}</label>
+                <input id="help-name" class="input" formControlName="name" autocomplete="name" aria-describedby="help-name-err" [attr.aria-invalid]="form.controls.name.touched && form.controls.name.invalid" />
+                <me-field-error id="help-name-err" [control]="form.controls.name" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="help-email">{{ 'help.f.email' | t }}</label>
+                <input
+                  id="help-email"
+                  class="input"
+                  type="email"
+                  inputmode="email"
+                  autocomplete="email"
+                  spellcheck="false"
+                  formControlName="email"
+                  placeholder="you@example.com"
+                  aria-describedby="help-email-hint help-email-err"
+                  [attr.aria-invalid]="form.controls.email.touched && form.controls.email.invalid"
+                />
+                <p id="help-email-hint" class="field-hint">{{ 'help.f.emailHint' | t }}</p>
+                <me-field-error id="help-email-err" [control]="form.controls.email" />
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label" for="help-category">{{ 'help.f.category' | t }}</label>
+              <select id="help-category" class="select" formControlName="category">
+                @for (c of ticketCategories; track c) {
+                  <option [value]="c">{{ 'help.tcat.' + c | t }}</option>
+                }
+              </select>
+            </div>
+            <div class="field">
+              <label class="field-label" for="help-subject">{{ 'help.f.subject' | t }}</label>
+              <input
+                id="help-subject"
+                class="input"
+                formControlName="subject"
+                [placeholder]="'help.f.subjectPh' | t"
+                aria-describedby="help-subject-err"
+                [attr.aria-invalid]="form.controls.subject.touched && form.controls.subject.invalid"
+              />
+              <me-field-error id="help-subject-err" [control]="form.controls.subject" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="help-message">{{ 'help.f.message' | t }}</label>
+              <textarea
+                id="help-message"
+                class="textarea"
+                rows="5"
+                formControlName="message"
+                [attr.maxlength]="messageMax"
+                [placeholder]="'help.f.messagePh' | t"
+                aria-describedby="help-message-count help-message-err"
+                [attr.aria-invalid]="form.controls.message.touched && form.controls.message.invalid"
+              ></textarea>
+              <p id="help-message-count" class="field-hint count">{{ 'help.f.messageCount' | t: { n: messageLength().length, max: messageMax } }}</p>
+              <me-field-error id="help-message-err" [control]="form.controls.message" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-lg submit" [disabled]="busy()" [attr.aria-busy]="busy()">
+              @if (busy()) {
+                <me-icon name="loader" [size]="18" class="anim-spin" />{{ 'help.f.sending' | t }}
+              } @else {
+                <me-icon name="send" [size]="18" />{{ 'help.f.submit' | t }}
+              }
+            </button>
+          </form>
+        }
+        @if (!auth.user()) {
+          <p class="small muted signin">
+            <me-icon name="log-in" [size]="15" /><a routerLink="/login" [queryParams]="{ returnUrl: '/help' }">{{ 'help.tickets.signIn' | t }}</a>
+          </p>
+        }
+      </div>
+
+      @if (auth.user()) {
+        <section class="contact-card tickets" aria-labelledby="help-tickets-title">
+          <h3 id="help-tickets-title">{{ 'help.tickets.title' | t }}</h3>
+          @if (myTickets().length) {
+            <ul class="list-plain ticket-list">
+              @for (tk of myTickets(); track tk.id) {
+                <li class="ticket" [class.is-new]="sent()?.id === tk.id">
+                  <div class="ticket-top">
+                    <span class="ticket-ref tabular">{{ tk.reference }}</span>
+                    <me-status-badge [status]="tk.status" />
+                  </div>
+                  <p class="ticket-subject">{{ tk.subject }}</p>
+                  <p class="tiny muted">{{ 'help.tcat.' + tk.category | t }} · {{ tk.createdAt | dateTime }}</p>
+                </li>
+              }
+            </ul>
+          } @else {
+            <me-empty-state icon="inbox" [title]="'help.tickets.empty' | t" [message]="'help.tickets.emptyMsg' | t" compact />
+          }
+        </section>
+      }
+    </div>
+  </section>
+</div>

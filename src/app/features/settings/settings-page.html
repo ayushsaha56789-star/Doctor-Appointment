@@ -1,0 +1,156 @@
+@let st = s();
+<div class="container">
+  <me-page-header [title]="'settings.title' | t" [eyebrow]="'settings.eyebrow' | t" [description]="'settings.desc' | t" icon="settings">
+    <button type="button" class="btn btn-secondary" (click)="resetSettings()" [disabled]="isDefault()">
+      <me-icon name="rotate-ccw" [size]="17" />{{ 'settings.reset' | t }}
+    </button>
+  </me-page-header>
+
+  <div class="layout">
+    <div class="options">
+      <!-- Appearance -->
+      <section class="panel" aria-labelledby="set-appearance">
+        <h2 id="set-appearance" class="panel-title"><span class="icon-tile sm navy" aria-hidden="true"><me-icon name="moon" [size]="18" /></span>{{ 'settings.appearance' | t }}</h2>
+
+        <div class="row">
+          <div class="row-text">
+            <h3 id="set-theme-label" class="row-label">{{ 'pref.theme' | t }}</h3>
+            <p id="set-theme-hint" class="row-hint">{{ 'settings.themeHint' | t }}</p>
+          </div>
+          <me-segmented class="row-control" [options]="themeOptions()" [value]="st.theme" (valueChange)="setTheme($event)" labelledBy="set-theme-label" />
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <h3 class="row-label" id="set-contrast-label">{{ 'pref.highContrast' | t }}</h3>
+            <p id="set-contrast-hint" class="row-hint">{{ 'settings.contrastHint' | t }}</p>
+          </div>
+          <label class="switch row-control">
+            <input
+              type="checkbox"
+              role="switch"
+              [checked]="st.highContrast"
+              (change)="setFlag('highContrast', $event)"
+              aria-labelledby="set-contrast-label"
+              aria-describedby="set-contrast-hint"
+            />
+            <span class="track"></span>
+            <span class="switch-state" aria-hidden="true">{{ (st.highContrast ? 'settings.on' : 'settings.off') | t }}</span>
+          </label>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <h3 id="set-lang-label" class="row-label"><me-icon name="languages" [size]="17" />{{ 'pref.language' | t }}</h3>
+            <p class="row-hint">{{ 'settings.languageHint' | t }}</p>
+          </div>
+          <me-segmented class="row-control" [options]="langOptions" [value]="st.lang" (valueChange)="setLang($event)" labelledBy="set-lang-label" />
+        </div>
+      </section>
+
+      <!-- Reading -->
+      <section class="panel" aria-labelledby="set-reading">
+        <h2 id="set-reading" class="panel-title"><span class="icon-tile sm teal" aria-hidden="true"><me-icon name="type" [size]="18" /></span>{{ 'settings.reading' | t }}</h2>
+
+        <div class="row">
+          <div class="row-text">
+            <h3 id="set-text-label" class="row-label">{{ 'pref.textSize' | t }}</h3>
+            <p class="row-hint">{{ 'settings.textHint' | t }}</p>
+          </div>
+          <div class="row-control text-control">
+            <span class="aa" aria-hidden="true"><span class="a1">A</span><span class="a2">A</span><span class="a3">A</span></span>
+            <me-segmented [options]="textOptions()" [value]="st.textSize" (valueChange)="setText($event)" labelledBy="set-text-label" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="row-text">
+            <h3 id="set-motion-label" class="row-label">{{ 'pref.motion' | t }}</h3>
+            <p class="row-hint">{{ 'settings.motionHint' | t }}</p>
+            <p class="row-hint now">{{ 'settings.motionNow' | t: { state: ((reducedMotion() ? 'settings.motionOff' : 'settings.motionOn') | t) } }}</p>
+          </div>
+          <me-segmented class="row-control" [options]="motionOptions()" [value]="st.motion" (valueChange)="setMotion($event)" labelledBy="set-motion-label" />
+        </div>
+      </section>
+
+      <!-- Simple mode -->
+      <section class="panel simple" [class.is-on]="st.simpleMode" aria-labelledby="set-simple">
+        <div class="simple-head">
+          <h2 id="set-simple" class="panel-title">
+            <span class="icon-tile sm purple" aria-hidden="true"><me-icon name="person-standing" [size]="18" /></span>{{ 'settings.simple.title' | t }}
+          </h2>
+          <label class="switch">
+            <input type="checkbox" role="switch" [checked]="st.simpleMode" (change)="setFlag('simpleMode', $event)" aria-labelledby="set-simple" aria-describedby="set-simple-desc" />
+            <span class="track"></span>
+            <span class="switch-state" aria-hidden="true">{{ (st.simpleMode ? 'settings.on' : 'settings.off') | t }}</span>
+          </label>
+        </div>
+        <div id="set-simple-desc">
+          <p class="row-hint">{{ 'settings.simple.desc' | t }}</p>
+          <ul class="simple-list">
+            <li><me-icon name="mouse-pointer-click" [size]="16" />{{ 'settings.simple.b1' | t }}</li>
+            <li><me-icon name="type" [size]="16" />{{ 'settings.simple.b2' | t }}</li>
+            <li><me-icon name="sparkles" [size]="16" />{{ 'settings.simple.b3' | t }}</li>
+          </ul>
+        </div>
+        <p class="row-hint tip"><me-icon name="lightbulb" [size]="15" />{{ 'settings.simple.tip' | t }}</p>
+      </section>
+
+      <!-- Demo data -->
+      <section class="panel" aria-labelledby="set-data">
+        <h2 id="set-data" class="panel-title"><span class="icon-tile sm amber" aria-hidden="true"><me-icon name="database" [size]="18" /></span>{{ 'settings.data.title' | t }}</h2>
+        <p class="row-hint">{{ 'settings.data.desc' | t }}</p>
+        <p class="row-hint tiny">{{ 'settings.data.seeded' | t: { when: seededAt() | dateTime } }}</p>
+        <button type="button" class="btn btn-danger data-btn" (click)="resetData()"><me-icon name="trash" [size]="17" />{{ 'settings.data.reset' | t }}</button>
+      </section>
+
+      <!-- Accessibility statement -->
+      <section class="panel statement" aria-labelledby="set-a11y">
+        <h2 id="set-a11y" class="panel-title"><span class="icon-tile sm green" aria-hidden="true"><me-icon name="accessibility" [size]="18" /></span>{{ 'settings.a11y.title' | t }}</h2>
+        <p>{{ 'settings.a11y.intro' | t }}</p>
+        <ul class="statement-list">
+          <li><me-icon name="keyboard" [size]="17" /><span>{{ 'settings.a11y.keyboard' | t }}</span></li>
+          <li><me-icon name="volume-2" [size]="17" /><span>{{ 'settings.a11y.sr' | t }}</span></li>
+          <li><me-icon name="eye" [size]="17" /><span>{{ 'settings.a11y.visual' | t }}</span></li>
+          <li><me-icon name="shield-check" [size]="17" /><span>{{ 'settings.a11y.goal' | t }}</span></li>
+        </ul>
+        <p class="row-hint">
+          {{ 'settings.a11y.contact' | t }}
+          <a [routerLink]="helpLink()" fragment="help-contact">{{ 'settings.a11y.contactLink' | t }}</a>
+        </p>
+      </section>
+    </div>
+
+    <!-- Live preview -->
+    <aside class="preview-col" [attr.aria-label]="'settings.preview' | t">
+      <div class="preview">
+        <div class="preview-head">
+          <h2 class="panel-title"><me-icon name="eye" [size]="18" />{{ 'settings.preview' | t }}</h2>
+          <p class="row-hint">{{ 'settings.previewHint' | t }}</p>
+        </div>
+        <div class="sample" aria-hidden="true">
+          <span class="decor sample-blob"></span>
+          <p class="eyebrow">{{ 'settings.preview.eyebrow' | t }}</p>
+          <div class="sample-doc">
+            <span class="sample-avatar"><me-icon name="stethoscope" [size]="20" /></span>
+            <div>
+              <p class="sample-name">{{ 'settings.preview.doctor' | t }}</p>
+              <p class="sample-spec">{{ 'settings.preview.spec' | t }}</p>
+            </div>
+          </div>
+          <p class="sample-when"><me-icon name="calendar-clock" [size]="16" />{{ 'settings.preview.when' | t }}</p>
+          <p class="sample-body">{{ 'settings.preview.body' | t }}</p>
+          <div class="sample-actions">
+            <span class="badge success dot">{{ 'status.confirmed' | t }}</span>
+            <span class="btn btn-primary btn-sm" tabindex="-1">{{ 'settings.preview.button' | t }}</span>
+          </div>
+        </div>
+        <p class="summary" role="status" aria-live="polite">
+          <span class="tiny muted">{{ 'settings.preview.summary' | t }}:</span>
+          <strong>{{ summary() }}</strong>
+        </p>
+        <p class="saved tiny"><me-icon name="circle-check" [size]="14" />{{ 'settings.saved' | t }}</p>
+      </div>
+    </aside>
+  </div>
+</div>

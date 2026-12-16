@@ -231,7 +231,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** the full consultation flow and the map search work.
 
-### Phase 13: Help center, Hindi and accessibility (§17, §18)
+### Phase 13: Help center, Hindi and accessibility (§17, §18) ✅
 - Help center:
   - searchable FAQs;
   - booking, cancellation and account guides, and an app usage guide;
