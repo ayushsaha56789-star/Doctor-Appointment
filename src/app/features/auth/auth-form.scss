@@ -1,0 +1,112 @@
+// Shared by the login, register and forgot-password pages.
+@use 'mixins' as *;
+
+:host {
+  display: block;
+}
+
+.af-head {
+  margin-bottom: 1.5rem;
+}
+.af-title {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 1.25rem + 1vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text);
+}
+.af-sub {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.98rem;
+  line-height: 1.55;
+}
+
+.af-form {
+  display: grid;
+  gap: 1.1rem;
+}
+.af-grid {
+  display: grid;
+  gap: 1.1rem;
+  grid-template-columns: 1fr;
+  @include up(sm) {
+    grid-template-columns: 1fr 1fr;
+    .span-2 {
+      grid-column: span 2;
+    }
+  }
+}
+.af-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.af-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+.af-link {
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+.af-submit {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+.af-alt {
+  margin: 1.4rem 0 0;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  a {
+    font-weight: 650;
+  }
+}
+.af-error {
+  animation: me-shake 0.45s var(--ease-in-out) both;
+}
+
+.pw-toggle {
+  color: var(--text-muted);
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.af-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.75rem 0 1rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+}
+
+.phone-wrap {
+  .cc {
+    position: absolute;
+    left: 0.9rem;
+    color: var(--text-2);
+    font-weight: 600;
+    pointer-events: none;
+  }
+  > .input {
+    padding-left: 3.35rem;
+  }
+}

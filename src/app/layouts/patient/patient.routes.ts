@@ -11,7 +11,7 @@ export default [
       { path: 'doctors/:id', title: 'Doctor Profile', loadComponent: () => import('@features/doctors/doctor-profile-page').then((m) => m.DoctorProfilePage) },
       { path: 'specializations', title: 'Specializations', loadComponent: () => import('@features/doctors/specializations-page').then((m) => m.SpecializationsPage) },
       { path: 'book/:doctorId', title: 'Book Appointment', loadComponent: () => import('@features/booking/booking-page').then((m) => m.BookingPage) },
-      { path: 'booking/:id/confirmed', title: 'Booking Confirmed', loadComponent: () => import('@features/booking/booking-confirmed-page').then((m) => m.BookingConfirmedPage) },
+      { path: 'booking/:id/confirmed', title: 'Booking Summary', loadComponent: () => import('@features/booking/booking-confirmed-page').then((m) => m.BookingConfirmedPage) },
       { path: 'appointments', title: 'My Appointments', loadComponent: () => import('@features/appointments/my-appointments-page').then((m) => m.MyAppointmentsPage) },
       { path: 'appointments/:id', title: 'Appointment Details', loadComponent: () => import('@features/appointments/appointment-detail-page').then((m) => m.AppointmentDetailPage) },
       { path: 'payments', title: 'Payments', loadComponent: () => import('@features/appointments/payments-page').then((m) => m.PaymentsPage) },

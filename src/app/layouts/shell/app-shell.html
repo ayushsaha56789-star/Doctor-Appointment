@@ -1,0 +1,175 @@
+<a class="skip-link" href="#main" (click)="skipToMain()">{{ 'shell.skip' | t }}</a>
+
+<div class="shell" [class.rail]="railMode()" [class.drawer-open]="drawerOpen()" [attr.data-role]="role()">
+  <!-- Sidebar (desktop) / drawer (mobile) -->
+  <aside
+    #sidebar
+    id="shell-sidebar"
+    class="sidebar"
+    [attr.inert]="isMobile() && !drawerOpen() ? '' : null"
+    [attr.role]="isMobile() && drawerOpen() ? 'dialog' : null"
+    [attr.aria-modal]="isMobile() && drawerOpen() ? 'true' : null"
+    [attr.aria-label]="isMobile() ? ('nav.menu' | t) : null"
+    (keydown)="onSidebarKey($event)"
+  >
+    <div class="sb-head">
+      <a class="sb-logo" [routerLink]="home()" [attr.aria-label]="'nav.dashboard' | t">
+        <me-logo [size]="36" [markOnly]="railMode()" />
+      </a>
+      <button #closeBtn type="button" class="icon-btn sb-close" [attr.aria-label]="'nav.closeMenu' | t" (click)="closeDrawer()">
+        <me-icon name="x" [size]="20" />
+      </button>
+    </div>
+    @if (!railMode()) {
+      <p class="sb-area"><span class="status-dot"></span>{{ 'shell.area.' + role() | t }}</p>
+    }
+
+    <nav #nav class="sb-nav" [attr.aria-label]="'shell.mainNav' | t">
+      <span #indicator class="sb-indicator" aria-hidden="true"></span>
+      @for (g of config().groups; track g.label; let gi = $index) {
+        <div class="sb-group">
+          <p class="sb-group-label" [id]="'sbg-' + gi">{{ g.label | t }}</p>
+          <ul class="list-plain" [attr.aria-labelledby]="'sbg-' + gi">
+            @for (item of g.items; track item.id) {
+              <li>
+                <a
+                  class="nav-link"
+                  [routerLink]="item.link"
+                  [class.active]="activeId() === item.id"
+                  [attr.aria-current]="activeId() === item.id ? 'page' : null"
+                  [attr.data-tour]="item.tour ?? null"
+                  [meTooltip]="railMode() ? (item.label | t) : null"
+                >
+                  <span class="nl-icon">
+                    <me-icon [name]="item.icon" [size]="20" />
+                    @if (badgeOf(item)) {
+                      <span class="nl-dot" [class.info]="item.badgeTone === 'info'" aria-hidden="true"></span>
+                    }
+                  </span>
+                  <span class="nl-label">{{ item.label | t }}</span>
+                  @if (badgeOf(item); as n) {
+                    <span class="nl-badge" [class.info]="item.badgeTone === 'info'" aria-hidden="true">{{ badgeText(n) }}</span>
+                    <span class="sr-only">({{ item.badgeLabel ?? 'shell.badge.pending' | t: { n: n } }})</span>
+                  }
+                </a>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </nav>
+
+    <div class="sb-foot">
+      <div class="sb-prefs">
+        <span class="sb-prefs-label">{{ 'shell.prefs' | t }}</span>
+        <me-lang-toggle />
+        <me-theme-toggle />
+      </div>
+      <button
+        type="button"
+        class="nav-link sb-collapse"
+        [attr.aria-label]="(collapsed() ? 'shell.expand' : 'shell.collapse') | t"
+        [attr.aria-pressed]="collapsed()"
+        [meTooltip]="railMode() ? ('shell.expand' | t) : null"
+        (click)="toggleCollapsed()"
+      >
+        <span class="nl-icon"><me-icon [name]="railMode() ? 'chevrons-right' : 'chevrons-left'" [size]="20" /></span>
+        <span class="nl-label">{{ 'shell.collapseShort' | t }}</span>
+      </button>
+      <div class="sb-user">
+        <a class="sb-user-link" [routerLink]="config().profileLink" [meTooltip]="railMode() ? userName() : null">
+          <me-shell-user-avatar [size]="38" />
+          <span class="sb-user-text">
+            <strong>{{ userName() }}</strong>
+            <span>{{ 'role.' + role() | t }}</span>
+          </span>
+        </a>
+        <button type="button" class="icon-btn sm sb-logout" [attr.aria-label]="'nav.logout' | t" [meTooltip]="'nav.logout' | t" (click)="logout()">
+          <me-icon name="log-out" [size]="18" />
+        </button>
+      </div>
+      @if (!railMode()) {
+        <p class="sb-demo decor"><span class="sim-tag">{{ 'shell.demo' | t }}</span>{{ 'shell.demoHint' | t }}</p>
+      }
+    </div>
+  </aside>
+
+  @if (drawerOpen()) {
+    <div class="sb-backdrop" animate.enter="anim-fade-in" animate.leave="anim-fade-out" (click)="closeDrawer()" aria-hidden="true"></div>
+  }
+
+  <!-- Top bar + page -->
+  <div class="content">
+    <header class="topbar">
+      <button
+        type="button"
+        class="icon-btn tb-menu"
+        aria-controls="shell-sidebar"
+        [attr.aria-expanded]="drawerOpen()"
+        [attr.aria-label]="'nav.openMenu' | t"
+        (click)="openDrawer()"
+      >
+        <me-icon name="menu" [size]="22" />
+      </button>
+      <div class="tb-titles">
+        <span class="tb-area">{{ 'shell.area.' + role() | t }}</span>
+        <p #titleEl class="tb-title">{{ pageTitle() }}</p>
+      </div>
+      <span class="spacer"></span>
+      @if (config().cta; as cta) {
+        <a class="btn btn-primary btn-sm tb-cta" [routerLink]="cta.link"><me-icon [name]="cta.icon" [size]="16" />{{ cta.label | t }}</a>
+      }
+      <div class="tb-toggles">
+        <me-lang-toggle />
+        <me-theme-toggle />
+      </div>
+      <me-shell-bell [viewAllLink]="'/' + role() + '/notifications'" />
+      <span class="tb-sep" aria-hidden="true"></span>
+      <me-shell-user-menu [profileLink]="config().profileLink" (logout)="logout()" />
+    </header>
+
+    <main #main id="main" class="main" tabindex="-1">
+      <ng-content />
+    </main>
+  </div>
+
+  <!-- Mobile bottom bar -->
+  <nav class="bottom-nav" [attr.aria-label]="'shell.bottomNav' | t">
+    @for (item of bottomItems(); track item.id) {
+      <a
+        class="bn-item"
+        [routerLink]="item.link"
+        [class.active]="activeId() === item.id"
+        [attr.aria-current]="activeId() === item.id ? 'page' : null"
+        [attr.data-tour]="item.tour ?? null"
+      >
+        <span class="bn-icon">
+          <me-icon [name]="item.icon" [size]="22" />
+          @if (badgeOf(item); as n) {
+            <span class="bn-badge" [class.info]="item.badgeTone === 'info'" aria-hidden="true">{{ badgeText(n, 9) }}</span>
+          }
+        </span>
+        <span class="bn-label">{{ item.short ?? item.label | t }}</span>
+        @if (badgeOf(item); as n) {
+          <span class="sr-only">({{ item.badgeLabel ?? 'shell.badge.pending' | t: { n: n } }})</span>
+        }
+      </a>
+    }
+    <button
+      type="button"
+      class="bn-item"
+      [class.active]="moreActive()"
+      aria-controls="shell-sidebar"
+      [attr.aria-expanded]="drawerOpen()"
+      (click)="openDrawer()"
+    >
+      <span class="bn-icon">
+        <me-icon name="layout-grid" [size]="22" />
+        @if (moreBadge()) {
+          <span class="bn-dot" aria-hidden="true"></span>
+        }
+      </span>
+      <span class="bn-label">{{ 'common.more' | t }}</span>
+    </button>
+  </nav>
+</div>

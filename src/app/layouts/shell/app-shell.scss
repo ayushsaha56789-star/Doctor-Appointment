@@ -1,0 +1,666 @@
+@use 'mixins' as *;
+
+:host {
+  display: block;
+}
+
+.shell {
+  --sb-w: var(--sidebar-w);
+  --tb-h: 4.25rem;
+  --sb-pad: 0.75rem;
+  min-height: 100dvh;
+
+  &.rail {
+    --sb-w: 5rem;
+  }
+}
+
+// ── Sidebar ──────────────────────────────────────────────────
+.sidebar {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  z-index: var(--z-header);
+  width: var(--sb-w);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-inline-end: 1px solid var(--border);
+  overflow: hidden;
+  transition: width var(--dur-3) var(--ease-out);
+}
+
+.sb-head {
+  flex-shrink: 0;
+  height: var(--tb-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 1.25rem 0.75rem;
+}
+.sb-logo {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+.sb-close {
+  display: none;
+}
+
+.sb-area {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: -0.35rem 1.25rem 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.sb-nav {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0.5rem var(--sb-pad) 1rem;
+  @include thin-scrollbar;
+}
+
+// Sliding highlight behind the active link (positioned from TS).
+.sb-indicator {
+  position: absolute;
+  top: 0;
+  inset-inline: var(--sb-pad);
+  z-index: 0;
+  height: 2.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  opacity: 0;
+  pointer-events: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.6rem;
+    inset-inline-start: 0;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--primary);
+  }
+
+  &.ready {
+    transition:
+      transform var(--dur-4) var(--ease-spring),
+      height var(--dur-3) var(--ease-out),
+      opacity var(--dur-2) var(--ease-out);
+  }
+}
+
+.sb-group + .sb-group {
+  margin-top: 1rem;
+}
+.sb-group-label {
+  margin: 0 0 0.3rem;
+  padding-inline: 0.75rem;
+  color: var(--text-faint);
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.nav-link {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-block: 1px;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 550;
+  text-align: start;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+
+  &:hover {
+    background: var(--surface-2);
+    color: var(--text);
+    text-decoration: none;
+  }
+  &:focus-visible {
+    @include focus-ring;
+  }
+  &.active {
+    color: var(--primary-strong);
+    font-weight: 650;
+    &:hover {
+      background: transparent;
+    }
+    .nl-icon {
+      color: var(--primary);
+    }
+  }
+}
+// Before the indicator has measured (or without JS layout), still mark the active link.
+.sb-nav:not(:has(.sb-indicator.ready)) .nav-link.active {
+  background: var(--primary-soft);
+}
+
+.nl-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.5rem;
+  color: var(--text-muted);
+  transition: color var(--dur-2) var(--ease-out);
+}
+.nav-link:hover .nl-icon {
+  color: var(--text-2);
+}
+.nl-dot {
+  display: none;
+  position: absolute;
+  top: -0.15rem;
+  inset-inline-end: -0.2rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--surface);
+  &.info {
+    background: var(--info);
+  }
+}
+.nl-label {
+  flex: 1;
+  min-width: 0;
+  @include truncate;
+}
+.nl-badge {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  min-width: 1.45rem;
+  height: 1.45rem;
+  padding: 0 0.4rem;
+  border-radius: var(--radius-full);
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 750;
+  line-height: 1;
+  animation: me-pop var(--dur-4) var(--ease-spring) both;
+  &.info {
+    background: var(--info-soft);
+    color: var(--info);
+  }
+}
+
+// ── Sidebar footer ───────────────────────────────────────────
+.sb-foot {
+  flex-shrink: 0;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.6rem var(--sb-pad) 0.85rem;
+  border-top: 1px solid var(--border);
+}
+.sb-prefs {
+  display: none;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.sb-prefs-label {
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.sb-collapse {
+  min-height: 2.5rem;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+.sb-user {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.sb-user-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  &:hover {
+    text-decoration: none;
+    strong {
+      color: var(--primary-strong);
+    }
+  }
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+.sb-user-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+  strong {
+    color: var(--text);
+    font-size: 0.88rem;
+    font-weight: 650;
+    @include truncate;
+    transition: color var(--dur-2) var(--ease-out);
+  }
+  span {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+  }
+}
+.sb-logout {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  &:hover {
+    color: var(--danger);
+  }
+}
+.sb-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin: 0;
+  padding-inline: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  .sim-tag {
+    font-size: 0.66rem;
+    padding: 0.1rem 0.5rem;
+  }
+}
+
+// ── Rail (collapsed) mode ────────────────────────────────────
+.rail {
+  .sb-head {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .sb-group + .sb-group {
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--border);
+  }
+  .sb-group-label,
+  .nl-label,
+  .sb-user-text {
+    @include visually-hidden;
+  }
+  .nav-link {
+    justify-content: center;
+    gap: 0;
+    padding-inline: 0;
+  }
+  .nl-badge,
+  .sb-logout {
+    display: none;
+  }
+  .nl-dot {
+    display: block;
+  }
+  .sb-user {
+    justify-content: center;
+    padding: 0.35rem;
+    background: transparent;
+  }
+  .sb-user-link {
+    flex: 0 0 auto;
+  }
+}
+
+// ── Content column ───────────────────────────────────────────
+.content {
+  min-width: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  margin-inline-start: var(--sb-w);
+  transition: margin-inline-start var(--dur-3) var(--ease-out);
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  height: var(--tb-h);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 2rem 1.25rem;
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  backdrop-filter: saturate(1.4) blur(12px);
+  -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+.tb-menu {
+  display: none;
+  margin-inline-start: -0.4rem;
+}
+.tb-titles {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+}
+.tb-area {
+  color: var(--text-faint);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tb-title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.12rem;
+  font-weight: 700;
+  @include truncate;
+}
+.tb-cta {
+  margin-inline-end: 0.35rem;
+}
+.tb-toggles {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+.tb-sep {
+  width: 1px;
+  height: 1.75rem;
+  margin-inline: 0.2rem;
+  background: var(--border);
+}
+
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 1.75rem 2rem 3rem;
+  &:focus {
+    outline: none;
+  }
+}
+// Pages wrap their content in .container; inside the shell the column already provides the gutters.
+:host ::ng-deep .main .container {
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.sb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-drawer) - 1);
+  background: var(--overlay);
+  backdrop-filter: blur(2px);
+}
+
+.bottom-nav {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .tb-cta {
+    display: none;
+  }
+}
+
+// ── Mobile: drawer + bottom bar ──────────────────────────────
+@media (max-width: 900px) {
+  // Tells floating UI (e.g. the MediAssist launcher) how tall the bottom bar is.
+  ::ng-deep :root:has(.me-shell .bottom-nav) {
+    --me-bottom-nav-h: 4rem;
+  }
+
+  .shell {
+    --sb-w: 0px;
+  }
+  .sidebar {
+    width: min(20rem, 86vw);
+    z-index: var(--z-drawer);
+    visibility: hidden;
+    transform: translateX(-105%);
+    border-inline-end: 0;
+    transition:
+      transform var(--dur-4) var(--ease-out),
+      visibility 0s linear var(--dur-4);
+  }
+  .drawer-open .sidebar {
+    visibility: visible;
+    transform: none;
+    box-shadow: var(--shadow-xl);
+    transition: transform var(--dur-4) var(--ease-out);
+  }
+  .sb-head {
+    padding-inline: 1.25rem 0.75rem;
+  }
+  .sb-close {
+    display: inline-grid;
+  }
+  .sb-collapse {
+    display: none;
+  }
+
+  .topbar {
+    gap: 0.35rem;
+    padding-inline: 1rem 0.75rem;
+  }
+  .tb-menu {
+    display: inline-grid;
+  }
+  .tb-area {
+    display: none;
+  }
+  .tb-title {
+    font-size: 1.05rem;
+  }
+
+  .main {
+    padding: 1.25rem 1rem calc(var(--me-bottom-nav-h, 4rem) + env(safe-area-inset-bottom, 0px) + 1.5rem);
+  }
+
+  .bottom-nav {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: var(--z-header);
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: calc(4rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: saturate(1.4) blur(14px);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -8px 24px -16px rgba(11, 31, 58, 0.25);
+  }
+  .bn-item {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    padding: 0.3rem 0.2rem;
+    border: 0;
+    background: none;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+
+    &::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 2rem;
+      height: 3px;
+      border-radius: 0 0 3px 3px;
+      background: var(--primary);
+      transform: translateX(-50%) scaleX(0);
+      transition: transform var(--dur-3) var(--ease-spring);
+    }
+    &:hover {
+      color: var(--text);
+      text-decoration: none;
+    }
+    &:focus-visible {
+      outline: none;
+      box-shadow: inset 0 0 0 3px var(--focus-color);
+      border-radius: var(--radius-sm);
+    }
+    &.active {
+      color: var(--primary-strong);
+      &::before {
+        transform: translateX(-50%) scaleX(1);
+      }
+      .bn-icon {
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+    }
+  }
+  .bn-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 1.9rem;
+    border-radius: var(--radius-full);
+    transition:
+      background-color var(--dur-2) var(--ease-out),
+      color var(--dur-2) var(--ease-out);
+  }
+  .bn-label {
+    max-width: 100%;
+    @include truncate;
+  }
+  .bn-badge {
+    position: absolute;
+    top: -0.2rem;
+    inset-inline-end: 0.2rem;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    padding: 0 0.28rem;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-full);
+    background: var(--danger);
+    color: #fff;
+    font-size: 0.62rem;
+    font-weight: 750;
+    line-height: 1;
+    box-shadow: 0 0 0 2px var(--surface);
+    &.info {
+      background: var(--info);
+    }
+  }
+  .bn-dot {
+    position: absolute;
+    top: 0.15rem;
+    inset-inline-end: 0.7rem;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--danger);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+}
+
+@media (max-width: 600px) {
+  .tb-toggles,
+  .tb-sep {
+    display: none;
+  }
+  .sb-prefs {
+    display: flex;
+  }
+}
+
+// ── Simple mode: bigger targets, fewer extras ────────────────
+:host-context([data-simple='true']) {
+  .nav-link {
+    min-height: 3.25rem;
+    font-size: 1rem;
+    gap: 0.9rem;
+  }
+  .sb-collapse {
+    display: none;
+  }
+  .sb-group + .sb-group {
+    margin-top: 1.25rem;
+  }
+  .bn-item {
+    font-size: 0.78rem;
+  }
+}
+
+// ── High contrast ────────────────────────────────────────────
+:host-context([data-contrast='high']) {
+  .sb-indicator {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+  .bn-item.active .bn-icon {
+    outline: 2px solid var(--primary);
+  }
+}
+
+@media print {
+  .sidebar,
+  .topbar,
+  .bottom-nav,
+  .sb-backdrop {
+    display: none !important;
+  }
+  .content {
+    margin: 0;
+  }
+}

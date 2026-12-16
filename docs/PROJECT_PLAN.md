@@ -94,7 +94,7 @@ The order follows the development instructions in spec §21.
 
 **Done when:** the homepage is complete and responsive, and its search works.
 
-### Phase 4: Authentication and role-based layouts (§3)
+### Phase 4: Authentication and role-based layouts (§3) ✅
 - Login, patient registration and a demo "forgot password", all built with Reactive Forms and validation.
 - Demo accounts for Patient, Doctor and Admin, with one-click demo login.
 - Auth service (session in localStorage), role guards and a redirect to the right area for each role.
