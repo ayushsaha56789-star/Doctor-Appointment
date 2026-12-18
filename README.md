@@ -6,7 +6,7 @@ This repository is the **frontend** (Angular). It runs entirely in the browser w
 
 ## Run locally
 
-Requirements: Node.js 20 or newer.
+Requirements: Node.js 22.22 or newer, or 24.15 or newer.
 
 ```bash
 npm install
@@ -15,6 +15,21 @@ npm run build      # production build in dist/mediease
 ```
 
 Only the map tiles (OpenStreetMap) need an internet connection. Everything else works offline.
+
+## Deploy to Render (free)
+
+The repository includes [render.yaml](render.yaml). On [render.com](https://render.com) choose **New → Blueprint**, pick this repository and confirm. Render builds the app, serves it as a static site and redeploys on every push to `main`.
+
+To set it up by hand instead, create a **Static Site** with:
+
+| Setting | Value |
+|---|---|
+| Build command | `npm ci && npm run build` |
+| Publish directory | `dist/mediease/browser` |
+| Environment variable | `NODE_VERSION` = `24.16.0` |
+| Redirects/Rewrites | `/*` → `/index.html`, action **Rewrite** |
+
+Data still lives in each visitor's browser, so every visitor gets their own copy of the demo data.
 
 ## Demo accounts
 

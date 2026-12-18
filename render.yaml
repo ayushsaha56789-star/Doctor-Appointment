@@ -1,0 +1,19 @@
+# Render Blueprint: deploys MediEase as a free static site.
+# On render.com choose New → Blueprint and pick this repository.
+# Every push to main redeploys it.
+services:
+  - type: web
+    name: mediease
+    runtime: static
+    branch: main
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist/mediease/browser
+    envVars:
+      - key: NODE_VERSION
+        value: 24.16.0
+    routes:
+      # Angular handles page addresses in the browser, so every path serves
+      # index.html (a refresh on /doctors would otherwise be "Not Found").
+      - type: rewrite
+        source: /*
+        destination: /index.html
