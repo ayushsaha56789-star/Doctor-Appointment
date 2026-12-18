@@ -104,7 +104,7 @@ const HELD = new Set<AppointmentStatus>(['pending', 'confirmed', 'completed', 'n
             [deltaLabel]="'drs.dash.vsLastMonth' | t"
             [trend]="month().trend"
           />
-          <a class="card rating-tile" routerLink="/doctor/reviews" style="--i: 3">
+          <a class="card rating-tile" data-glow routerLink="/doctor/reviews" style="--i: 3">
             <span class="icon-tile amber"><me-icon name="star" [size]="22" /></span>
             <span class="rt-label">{{ 'drs.dash.rating' | t }}</span>
             @if (d.reviewCount === 0) {

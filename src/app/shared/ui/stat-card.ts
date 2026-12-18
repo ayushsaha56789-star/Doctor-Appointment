@@ -58,9 +58,9 @@ export type StatFormat = 'number' | 'compact' | 'inr' | 'percent';
     </ng-template>
 
     @if (link()) {
-      <a class="card stat link" [routerLink]="link()"><ng-container *ngTemplateOutlet="body" /></a>
+      <a class="card stat link" data-glow [routerLink]="link()"><ng-container *ngTemplateOutlet="body" /></a>
     } @else {
-      <div class="card stat"><ng-container *ngTemplateOutlet="body" /></div>
+      <div class="card stat" data-glow><ng-container *ngTemplateOutlet="body" /></div>
     }
   `,
   styles: `

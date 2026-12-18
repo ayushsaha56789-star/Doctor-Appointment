@@ -631,6 +631,91 @@
   }
 }
 
+// ── 2.0 look: glass, gradients and small motions ─────────────
+// Nothing here moves or transforms .main or its ancestors (fixed children such as
+// the tour spotlight and sticky bars depend on that).
+.sidebar {
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: saturate(1.6) blur(18px);
+  -webkit-backdrop-filter: saturate(1.6) blur(18px);
+}
+.sb-indicator {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--primary) 17%, transparent),
+    color-mix(in srgb, var(--primary) 6%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 14%, transparent);
+  &::before {
+    background: linear-gradient(180deg, var(--primary), var(--accent));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 70%, transparent);
+  }
+}
+.nl-icon {
+  transition:
+    color var(--dur-2) var(--ease-out),
+    transform var(--dur-3) var(--ease-spring);
+}
+@media (hover: hover) {
+  .nav-link:hover:not(.active) .nl-icon {
+    transform: scale(1.14) rotate(-6deg);
+  }
+}
+.nav-link.active .nl-icon {
+  animation: me-pop var(--dur-4) var(--ease-spring);
+}
+.sb-user {
+  background: linear-gradient(135deg, var(--surface-2), color-mix(in srgb, var(--primary) 7%, var(--surface-2)));
+  border: 1px solid color-mix(in srgb, var(--primary) 10%, var(--border));
+}
+// A thin teal-to-green line under the top bar.
+.topbar::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--primary) 70%, transparent) 30%,
+    color-mix(in srgb, var(--accent) 70%, transparent) 70%,
+    transparent
+  );
+  pointer-events: none;
+}
+@media (max-width: 900px) {
+  // The drawer slides over content, so it stays solid there.
+  .sidebar {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .bn-item {
+    &::before {
+      width: 2.25rem;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      box-shadow: 0 2px 10px color-mix(in srgb, var(--primary) 60%, transparent);
+    }
+    .bn-icon {
+      transition:
+        background-color var(--dur-2) var(--ease-out),
+        color var(--dur-2) var(--ease-out),
+        transform var(--dur-3) var(--ease-spring);
+    }
+    &:active .bn-icon {
+      transform: scale(0.9);
+    }
+    &.active .bn-icon {
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--primary) 20%, transparent),
+        color-mix(in srgb, var(--accent) 14%, transparent)
+      );
+      animation: me-pop var(--dur-4) var(--ease-spring);
+    }
+  }
+}
+
 // ── Simple mode: bigger targets, fewer extras ────────────────
 :host-context([data-simple='true']) {
   .nav-link {
@@ -651,9 +736,33 @@
 
 // ── High contrast ────────────────────────────────────────────
 :host-context([data-contrast='high']) {
+  .sidebar {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .topbar::after {
+    display: none;
+  }
   .sb-indicator {
+    background: var(--primary-soft);
+    box-shadow: none;
     outline: 2px solid var(--primary);
     outline-offset: -2px;
+    &::before {
+      background: var(--primary);
+      box-shadow: none;
+    }
+  }
+  .sb-user {
+    background: var(--surface-2);
+  }
+  .bn-item.active .bn-icon {
+    background: var(--primary-soft);
+  }
+  .bn-item::before {
+    background: var(--primary);
+    box-shadow: none;
   }
   .bn-item.active .bn-icon {
     outline: 2px solid var(--primary);

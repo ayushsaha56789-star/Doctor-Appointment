@@ -25,7 +25,7 @@
 
     <ul class="stats" [attr.aria-label]="'home.stats.label' | t">
       @for (s of stats(); track s.key; let i = $index) {
-        <li class="stat" meReveal [revealIndex]="i">
+        <li class="stat" data-glow meReveal [revealIndex]="i">
           <span [class]="'icon-tile ' + s.tone"><me-icon [name]="s.icon" [size]="22" [fill]="s.decimal" /></span>
           <span class="stat-text">
             <span class="stat-value tabular" aria-hidden="true">
@@ -55,7 +55,7 @@
     <ul class="spec-grid">
       @for (item of specs(); track item.s.id; let i = $index) {
         <li meReveal="zoom" [revealIndex]="i % 6">
-          <a class="spec-card" [routerLink]="doctorBase()" [queryParams]="{ specialization: item.s.id }">
+          <a class="spec-card" data-glow [routerLink]="doctorBase()" [queryParams]="{ specialization: item.s.id }">
             <span [class]="'icon-tile lg spec-icon ' + item.s.tone"><me-icon [name]="item.s.icon" [size]="26" /></span>
             <span class="spec-name">{{ item.s.name | l10n }}</span>
             <span class="spec-count">{{ countLabel(item.count) }}</span>
@@ -152,7 +152,7 @@
 
       <ul class="feature-grid">
         @for (f of features; track f.key; let i = $index) {
-          <li class="feature" meReveal [revealIndex]="i">
+          <li class="feature" data-glow meReveal [revealIndex]="i">
             <span [class]="'icon-tile ' + f.tone"><me-icon [name]="f.icon" [size]="22" /></span>
             <h3>{{ f.key + '.title' | t }}</h3>
             <p>{{ f.key + '.text' | t: f.params }}</p>

@@ -98,6 +98,7 @@ const QUICK: readonly QuickSearch[] = [
       display: block;
     }
     .search {
+      position: relative;
       display: grid;
       gap: 0.25rem;
       padding: 0.5rem;
@@ -114,6 +115,38 @@ const QUICK: readonly QuickSearch[] = [
         padding: 0.45rem;
         border-radius: var(--radius-full);
       }
+    }
+    /* A teal-to-green outline lights up while a field is in use. */
+    .search::before {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      padding: 2px;
+      border-radius: inherit;
+      background: var(--brand-gradient);
+      -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--dur-3) var(--ease-out);
+    }
+    .search:focus-within {
+      box-shadow:
+        var(--shadow-xl),
+        0 0 0 6px color-mix(in srgb, var(--primary) 11%, transparent),
+        0 18px 50px -12px color-mix(in srgb, var(--primary) 45%, transparent);
+    }
+    .search:focus-within::before {
+      opacity: 1;
+    }
+    :host-context([data-contrast='high']) .search::before {
+      display: none;
+    }
+    .search {
+      transition: box-shadow var(--dur-3) var(--ease-out);
     }
     .seg {
       position: relative;

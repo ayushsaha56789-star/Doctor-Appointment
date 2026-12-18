@@ -6,6 +6,7 @@ import {
   withInMemoryScrolling,
   withViewTransitions,
 } from '@angular/router';
+import { PointerGlowService } from '@core/pointer-glow.service';
 import { RippleService } from '@core/ripple.service';
 import { SettingsService } from '@core/settings.service';
 import { MeTitleStrategy } from '@core/title-strategy';
@@ -25,6 +26,7 @@ export const appConfig: ApplicationConfig = {
     provideAppInitializer(() => {
       inject(SettingsService);
       inject(RippleService).init();
+      inject(PointerGlowService).init();
     }),
   ],
 };

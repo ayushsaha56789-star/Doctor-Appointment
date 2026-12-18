@@ -73,9 +73,9 @@
               <div class="countdown" role="timer" [attr.aria-label]="'pdash.cd.aria' | t: { d: s.d, h: s.h, m: s.m }">
                 <span class="cd-label" aria-hidden="true">{{ 'pdash.next.startsIn' | t }}</span>
                 <span class="cd-boxes" aria-hidden="true">
-                  <span class="cd"><b class="tabular">{{ s.d }}</b><small>{{ 'pdash.cd.days' | t }}</small></span>
-                  <span class="cd"><b class="tabular">{{ s.h }}</b><small>{{ 'pdash.cd.hours' | t }}</small></span>
-                  <span class="cd"><b class="tabular">{{ s.m }}</b><small>{{ 'pdash.cd.minutes' | t }}</small></span>
+                  <span class="cd">@for (v of [s.d]; track v) {<b class="tabular" animate.enter="anim-digit">{{ v }}</b>}<small>{{ 'pdash.cd.days' | t }}</small></span>
+                  <span class="cd">@for (v of [s.h]; track v) {<b class="tabular" animate.enter="anim-digit">{{ v }}</b>}<small>{{ 'pdash.cd.hours' | t }}</small></span>
+                  <span class="cd">@for (v of [s.m]; track v) {<b class="tabular" animate.enter="anim-digit">{{ v }}</b>}<small>{{ 'pdash.cd.minutes' | t }}</small></span>
                 </span>
               </div>
             }
@@ -125,7 +125,7 @@
       <ul class="stats list-plain stagger">
         @for (st of stats(); track st.key) {
           <li>
-            <a class="stat card hoverable" [routerLink]="st.link">
+            <a class="stat card hoverable" data-glow [routerLink]="st.link">
               <span class="icon-tile sm" [class]="st.tone"><me-icon [name]="st.icon" [size]="18" /></span>
               <span class="stat-value tabular" aria-hidden="true" [meCountUp]="st.value ?? 0"></span>
               <span class="stat-label">
@@ -143,7 +143,7 @@
       <ul class="qa-grid list-plain">
         @for (q of quickActions(); track q.key) {
           <li meReveal="up" [revealIndex]="$index">
-            <a class="qa-tile" [routerLink]="q.link">
+            <a class="qa-tile" data-glow [routerLink]="q.link">
               <span class="icon-tile" [class]="q.tone"><me-icon [name]="q.icon" [size]="20" /></span>
               <span class="qa-text">
                 <strong>{{ 'pdash.qa.' + q.key | t }}</strong>

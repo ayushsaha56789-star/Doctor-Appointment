@@ -1,0 +1,294 @@
+// ─────────────────────────────────────────────────────────────
+// MediEase 2.0 look: a visual layer loaded after the base styles.
+// • A slow-moving "aurora" glow behind every page.
+// • Buttons with depth, a teal-to-green gradient and a light sweep on hover.
+// • Icon tiles with a soft highlight that pop when their card is hovered.
+// • [data-glow] cards: a soft light follows the pointer (--mx / --my come
+//   from core/pointer-glow.ts).
+// • A thin progress bar at the top of the window while a page loads.
+// High contrast flattens all of this; reduced motion stops it moving
+// (see the bottom of _animations.scss); print hides the decoration.
+// ─────────────────────────────────────────────────────────────
+
+:root {
+  --aurora-1: rgba(20, 163, 152, 0.15);
+  --aurora-2: rgba(43, 165, 108, 0.11);
+  --aurora-3: rgba(56, 152, 236, 0.09);
+  --glow-color: color-mix(in srgb, var(--primary) 9%, transparent);
+  --glow-border: color-mix(in srgb, var(--primary) 32%, var(--border));
+  --brand-gradient: linear-gradient(90deg, #14a398, #2ba56c 50%, #38bdf8);
+
+  // White text stays at 5:1 or better across the whole button.
+  --btn-primary-bg: linear-gradient(120deg, #0b7d76 0%, #0c766a 45%, #17704c 100%);
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px -8px rgba(11, 125, 118, 0.65);
+  --btn-primary-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 14px 28px -10px rgba(11, 125, 118, 0.7);
+  --btn-shine: rgba(255, 255, 255, 0.32);
+  --tile-shine: linear-gradient(150deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 58%);
+}
+
+[data-theme='dark'] {
+  --aurora-1: rgba(44, 195, 180, 0.13);
+  --aurora-2: rgba(76, 192, 134, 0.07);
+  --aurora-3: rgba(96, 165, 250, 0.08);
+  --glow-color: color-mix(in srgb, var(--primary) 13%, transparent);
+  --glow-border: color-mix(in srgb, var(--primary) 40%, var(--border));
+  --btn-primary-bg: linear-gradient(120deg, #2cc3b4 0%, #34c6a7 50%, #4cc590 100%);
+  --btn-primary-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px -8px rgba(44, 195, 180, 0.55);
+  --btn-primary-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 14px 30px -10px rgba(44, 195, 180, 0.6);
+  --btn-shine: rgba(255, 255, 255, 0.4);
+  --tile-shine: linear-gradient(150deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0) 58%);
+}
+
+// ── Aurora background ────────────────────────────────────────
+body::before {
+  content: '';
+  position: fixed;
+  inset: -18vmax;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(34vmax 28vmax at 18% 22%, var(--aurora-1), transparent 70%),
+    radial-gradient(30vmax 24vmax at 84% 18%, var(--aurora-3), transparent 70%),
+    radial-gradient(38vmax 30vmax at 62% 84%, var(--aurora-2), transparent 70%);
+  animation: me-aurora 38s var(--ease-in-out) infinite alternate;
+}
+@keyframes me-aurora {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(4vmax, -3vmax, 0) rotate(7deg) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-3vmax, 2vmax, 0) rotate(-5deg) scale(1.03);
+  }
+}
+
+// A band of light crossing a banner (used with translateX(-100%) as the rest state).
+@keyframes me-sheen {
+  0% {
+    transform: translateX(-100%);
+  }
+  35%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+// A number rolling in from above when it changes (countdowns).
+@keyframes me-digit {
+  from {
+    opacity: 0;
+    transform: translateY(-70%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.anim-digit {
+  display: inline-block;
+  animation: me-digit 420ms var(--ease-spring) both;
+}
+
+// ── Selection and scrollbars ─────────────────────────────────
+::selection {
+  background: color-mix(in srgb, var(--primary) 24%, transparent);
+}
+html {
+  scrollbar-color: color-mix(in srgb, var(--primary) 38%, var(--border-strong)) transparent;
+}
+
+// ── Buttons ──────────────────────────────────────────────────
+.btn-primary {
+  background: var(--btn-primary-bg);
+  background-size: 180% 100%;
+  background-position: 0% 50%;
+  box-shadow: var(--btn-primary-shadow);
+  transition:
+    background-position var(--dur-4) var(--ease-out),
+    box-shadow var(--dur-3) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+  &:hover:not(:disabled) {
+    background: var(--btn-primary-bg);
+    background-size: 180% 100%;
+    background-position: 100% 50%;
+    box-shadow: var(--btn-primary-shadow-hover);
+  }
+}
+.btn-gradient {
+  box-shadow: var(--btn-primary-shadow);
+  &:hover:not(:disabled) {
+    box-shadow: var(--btn-primary-shadow-hover);
+  }
+}
+
+// A band of light crosses the button on hover. It sits above the fill and
+// below the label (the button is its own stacking context).
+.btn-primary,
+.btn-gradient {
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(105deg, transparent 32%, var(--btn-shine) 50%, transparent 68%);
+    transform: translateX(-130%);
+    pointer-events: none;
+  }
+  @media (hover: hover) {
+    &:hover:not(:disabled)::after {
+      transform: translateX(130%);
+      transition: transform 0.8s var(--ease-out);
+    }
+  }
+}
+.btn:not(.btn-primary):not(.btn-gradient):not(.btn-ghost) {
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      box-shadow: var(--shadow-sm);
+    }
+  }
+}
+// Arrows and chevrons inside buttons and links nudge forward on hover.
+:is(.btn, .card-link):hover me-icon[name='arrow-right'],
+:is(.btn, .card-link):hover me-icon[name='chevron-right'] {
+  transform: translateX(3px);
+}
+:is(.btn, .card-link) me-icon[name='arrow-right'],
+:is(.btn, .card-link) me-icon[name='chevron-right'] {
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+// ── Icon tiles ───────────────────────────────────────────────
+.icon-tile {
+  background-image: var(--tile-shine);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-fg) 12%, transparent);
+  transition: transform var(--dur-3) var(--ease-spring);
+  &.solid {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.25),
+      0 8px 18px -8px color-mix(in srgb, var(--primary) 70%, transparent);
+  }
+}
+@media (hover: hover) {
+  a:hover > .icon-tile,
+  [data-glow]:hover .icon-tile {
+    transform: translateY(-2px) scale(1.07) rotate(-5deg);
+  }
+}
+
+// ── Gradient text drifts slowly ──────────────────────────────
+.gradient-text {
+  background-image: linear-gradient(
+    100deg,
+    var(--primary-strong) 0%,
+    var(--primary) 25%,
+    var(--accent) 50%,
+    var(--primary) 75%,
+    var(--primary-strong) 100%
+  );
+  background-size: 220% 100%;
+  animation: me-gradient-pan 10s var(--ease-in-out) infinite;
+}
+
+// ── Pointer glow cards ([data-glow]) ─────────────────────────
+[data-glow] {
+  position: relative;
+  isolation: isolate;
+}
+[data-glow]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(20rem circle at var(--mx, 50%) var(--my, 0%), var(--glow-color), transparent 48%);
+  opacity: 0;
+  transition: opacity var(--dur-3) var(--ease-out);
+  pointer-events: none;
+}
+@media (hover: hover) {
+  [data-glow]:hover::before {
+    opacity: 1;
+  }
+  [data-glow]:hover {
+    border-color: var(--glow-border);
+  }
+}
+
+// ── Tables ───────────────────────────────────────────────────
+.table tbody tr {
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+
+// ── Tilt (meTilt directive) ──────────────────────────────────
+.tilt {
+  transform: perspective(1100px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: transform 0.8s var(--ease-out);
+  &.tilting {
+    transition-duration: 0.25s;
+  }
+}
+
+// ── Page-load progress bar (see App) ─────────────────────────
+.route-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: calc(var(--z-tour) + 1);
+  height: 3px;
+  background: var(--brand-gradient);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 55%, transparent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  opacity: 0;
+  pointer-events: none;
+  &.loading {
+    opacity: 1;
+    transform: scaleX(0.82);
+    transition:
+      transform 2.4s cubic-bezier(0.1, 0.7, 0.2, 1),
+      opacity 0.1s linear;
+  }
+  &.done {
+    opacity: 0;
+    transform: scaleX(1);
+    transition:
+      transform 0.25s var(--ease-out),
+      opacity 0.35s 0.2s linear;
+  }
+}
+
+// ── Accessibility and print ─────────────────────────────────
+[data-contrast='high'] {
+  body::before,
+  [data-glow]::before,
+  .btn-primary::after,
+  .btn-gradient::after,
+  .route-progress {
+    display: none;
+  }
+  .btn-primary,
+  .btn-primary:hover:not(:disabled) {
+    background: var(--primary);
+    box-shadow: none;
+  }
+  .btn-gradient {
+    box-shadow: none;
+  }
+  .icon-tile {
+    background-image: none;
+  }
+  .gradient-text {
+    animation: none;
+  }
+  .tilt {
+    transform: none;
+  }
+}
+@media print {
+  body::before,
+  .route-progress {
+    display: none;
+  }
+}

@@ -8,6 +8,7 @@ import { DoctorPortrait } from '@shared/ui/doctor-portrait';
 import { LangToggle, ThemeToggle } from '@shared/ui/header-toggles';
 import { Icon } from '@shared/ui/icon';
 import { Logo } from '@shared/ui/logo';
+import { Tilt } from '@shared/directives/tilt';
 
 const BENEFITS = [
   { icon: 'badge-check', title: 'auth.brand.b1', hint: 'auth.brand.b1Hint' },
@@ -21,7 +22,7 @@ const ART_DOCTOR: PortraitSeed = { skin: 3, hair: 'bun', hairColor: 'black', fac
 /** Split-screen frame for log in, sign up and password reset. */
 @Component({
   selector: 'me-auth-layout',
-  imports: [RouterOutlet, RouterLink, TPipe, Icon, Logo, DoctorPortrait, LangToggle, ThemeToggle],
+  imports: [RouterOutlet, RouterLink, TPipe, Icon, Logo, DoctorPortrait, LangToggle, ThemeToggle, Tilt],
   template: `
     <a class="skip-link" href="#auth-main" (click)="focusMain(main)">{{ 'shell.skip' | t }}</a>
     <div class="auth">
@@ -36,7 +37,7 @@ const ART_DOCTOR: PortraitSeed = { skin: 3, hair: 'bun', hairColor: 'black', fac
             <p class="brand-lead">{{ 'auth.brand.lead' | t }}</p>
           </div>
 
-          <div class="art decor" aria-hidden="true">
+          <div class="art decor" aria-hidden="true" meTilt="8" tiltArea=".brand">
             <svg class="art-ecg" viewBox="0 0 400 60" preserveAspectRatio="none">
               <path d="M0 30 H120 L135 30 L145 8 L158 52 L170 18 L180 30 H260 L272 30 L280 20 L290 40 L298 30 H400" />
             </svg>

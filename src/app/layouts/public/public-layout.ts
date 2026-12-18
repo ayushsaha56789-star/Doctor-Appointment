@@ -215,6 +215,29 @@ const LINKS: readonly NavLink[] = [
       backdrop-filter: none;
       border-bottom-color: var(--border);
     }
+    /* Reading progress: a thin line under the header fills as the page scrolls. */
+    @supports (animation-timeline: scroll()) {
+      .site-header::after {
+        content: '';
+        position: absolute;
+        inset: auto 0 -1px;
+        height: 2px;
+        background: var(--brand-gradient);
+        transform-origin: 0 50%;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--dur-3) var(--ease-out);
+        animation: me-grow-x linear both;
+        animation-timeline: scroll(root block);
+      }
+      .site-header.scrolled::after {
+        opacity: 1;
+      }
+    }
+    :host-context([data-contrast='high']) .site-header::after,
+    :host-context([data-motion='reduced']) .site-header::after {
+      display: none;
+    }
     .bar {
       display: flex;
       align-items: center;

@@ -158,9 +158,32 @@ button:hover .arr {
     padding-bottom: 0.08em;
   }
   .gradient-text {
+    position: relative;
+    display: inline-block;
     background-image: linear-gradient(110deg, var(--primary) 0%, var(--accent) 45%, var(--primary) 90%);
     background-size: 200% 100%;
     animation: me-gradient-pan 8s var(--ease-in-out) infinite;
+    // A soft brush stroke under the key words, drawn once after the title appears.
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 0.04em -0.04em;
+      height: 0.11em;
+      border-radius: var(--radius-full);
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      opacity: 0.35;
+      transform-origin: 0 50%;
+      animation: me-grow-x 900ms var(--ease-out) 750ms both;
+    }
+  }
+}
+// High contrast: plain coloured words (this rule outranks the global one, which
+// would otherwise leave the gradient painting the whole box).
+:host-context([data-contrast='high']) .hero-title .gradient-text {
+  background: none;
+  animation: none;
+  &::after {
+    display: none;
   }
 }
 :host-context(html[lang='hi']) .hero-title {
@@ -676,10 +699,24 @@ button:hover .arr {
     line-height: 1.65;
   }
 }
+// A band of light drifts across the banner every few seconds.
+.cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.13) 50%, transparent 62%);
+  transform: translateX(-100%);
+  animation: me-sheen 7s var(--ease-in-out) 1.5s infinite;
+  pointer-events: none;
+}
 [data-contrast='high'] .cta,
 :host-context([data-contrast='high']) .cta {
   background: var(--primary-strong);
   animation: none;
+  &::after {
+    display: none;
+  }
 }
 .cta-decor {
   position: absolute;

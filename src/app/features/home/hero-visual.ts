@@ -3,6 +3,7 @@ import { I18nService } from '@core/i18n/i18n.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import type { Doctor } from '@models';
 import { DoctorService } from '@services/doctor.service';
+import { Tilt } from '@shared/directives/tilt';
 import { DoctorPortrait } from '@shared/ui/doctor-portrait';
 import { Icon } from '@shared/ui/icon';
 import { formatCompact, formatDate, formatNumber, formatTime12 } from '@shared/utils/format';
@@ -14,10 +15,10 @@ import './home.i18n';
  */
 @Component({
   selector: 'me-hero-visual',
-  imports: [TPipe, L10nPipe, Icon, DoctorPortrait],
+  imports: [TPipe, L10nPipe, Icon, DoctorPortrait, Tilt],
   host: { 'aria-hidden': 'true' },
   template: `
-    <div class="stage">
+    <div class="stage" meTilt="7" tiltArea=".hero">
       <div class="blob b1 decor"></div>
       <div class="blob b2 decor"></div>
       <div class="ring r1 decor"></div>

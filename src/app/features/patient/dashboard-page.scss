@@ -38,9 +38,22 @@
   border-radius: var(--radius-xl);
   background: linear-gradient(135deg, var(--teal-600), var(--teal-800) 55%, var(--navy-800));
   color: #fff;
-  box-shadow: var(--shadow-lg);
+  box-shadow:
+    var(--shadow-lg),
+    0 22px 44px -24px rgba(11, 125, 118, 0.75);
   @include up(md) {
     padding: 1.6rem 1.75rem;
+  }
+  // A band of light sweeps across the card now and then.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.1) 50%, transparent 62%);
+    transform: translateX(-100%);
+    animation: me-sheen 8s var(--ease-in-out) 2s infinite;
+    pointer-events: none;
   }
   &::after {
     content: '';
@@ -56,6 +69,8 @@
     background: #032b2a;
     outline: 2px solid #fff;
     outline-offset: -2px;
+    box-shadow: var(--shadow-lg);
+    &::before,
     &::after {
       display: none;
     }
@@ -199,6 +214,7 @@
 .cd {
   display: grid;
   justify-items: center;
+  overflow: hidden;
   min-width: 3.6rem;
   padding: 0.4rem 0.5rem 0.35rem;
   border-radius: var(--radius-sm);

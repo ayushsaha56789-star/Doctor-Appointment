@@ -227,7 +227,7 @@ const LEVEL_ICON: Record<ActivityLog['level'], string> = { info: 'info', warning
 
       <nav class="manage" [attr.aria-label]="'adm.dash.manage' | t">
         @for (l of links; track l.link; let i = $index) {
-          <a class="card manage-link" [routerLink]="l.link" animate.enter="anim-fade-up" [style.--i]="i">
+          <a class="card manage-link" data-glow [routerLink]="l.link" animate.enter="anim-fade-up" [style.--i]="i">
             <span class="icon-tile sm" [class]="l.tone"><me-icon [name]="l.icon" [size]="18" /></span>
             <span>{{ l.label | t }}</span>
             <me-icon class="go" name="arrow-right" [size]="16" />

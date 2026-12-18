@@ -29,7 +29,7 @@ import './doctors.i18n';
   template: `
     @let d = doctor();
     @if (variant() === 'compact') {
-      <article class="dc compact" data-tour="doctor-card">
+      <article class="dc compact" data-glow data-tour="doctor-card">
         <div class="c-portrait">
           <ng-container *ngTemplateOutlet="portrait; context: { size: 76 }" />
           @if (d.status === 'active') {
@@ -65,7 +65,7 @@ import './doctors.i18n';
         </a>
       </article>
     } @else {
-      <article class="dc full" data-tour="doctor-card">
+      <article class="dc full" data-glow data-tour="doctor-card">
         <div class="f-media">
           <a class="f-portrait" [routerLink]="profileLink()" tabindex="-1" aria-hidden="true">
             <ng-container *ngTemplateOutlet="portrait; context: { size: 104 }" />
@@ -518,12 +518,14 @@ import './doctors.i18n';
       display: flex;
       gap: 0.5rem;
       flex-wrap: wrap;
+      // Sized to their labels, so a longer label wraps to its own row
+      // instead of spilling out of the button.
       .btn {
-        flex: 1 1 6.5rem;
-        padding-inline: 0.75rem;
+        flex: 1 1 auto;
+        padding-inline: 0.6rem;
       }
       .btn-primary {
-        flex: 1.4 1 9rem;
+        flex-grow: 1.4;
       }
     }
 
@@ -544,6 +546,12 @@ import './doctors.i18n';
         border-top: 0;
         border-left: 1px dashed var(--border);
         align-content: start;
+      }
+    }
+    // Room for both buttons on one row once the card is wide enough.
+    @container dcard (min-width: 840px) {
+      .full {
+        grid-template-columns: auto minmax(0, 1fr) 19rem;
       }
     }
     @container dcard (max-width: 400px) {
