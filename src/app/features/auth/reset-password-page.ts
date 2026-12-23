@@ -1,8 +1,7 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, afterNextRender, inject, signal } from '@angular/core';
-import { Location } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, OnInit, afterNextRender, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BackendService } from '@core/api/backend.service';
 import { showServerErrors } from '@core/api/form-errors';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
@@ -31,6 +30,9 @@ type State = 'form' | 'missing' | 'invalid' | 'local' | 'done';
  * The page a reset link opens: `/reset-password#token=…`. The token is in the
  * fragment so it is never sent to a server in a request or a Referer header, and
  * it is removed from the address as soon as the page has read it.
+ *
+ * A link pasted into a tab already on this page changes only the fragment: the
+ * page stays, and takes the new token from the router.
  */
 @Component({
   selector: 'me-reset-password-page',
@@ -162,7 +164,8 @@ export class ResetPasswordPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly backend = inject(BackendService);
   private readonly route = inject(ActivatedRoute);
-  private readonly location = inject(Location);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -178,7 +181,7 @@ export class ResetPasswordPage implements OnInit {
   protected readonly showPw = signal(false);
   protected readonly password = toSignal(this.form.controls.password.valueChanges, { initialValue: '' });
 
-  /** Read once from the address, then kept only here. */
+  /** Taken from the address, then kept only here. */
   private token = '';
 
   constructor() {
@@ -188,11 +191,26 @@ export class ResetPasswordPage implements OnInit {
   }
 
   ngOnInit(): void {
-    this.token = new URLSearchParams(this.route.snapshot.fragment ?? '').get('token')?.trim() ?? '';
-    // Out of the address bar and the browser history: the link works once, and only for 30 minutes.
-    this.location.replaceState('/reset-password');
-    if (!this.backend.isApi()) this.state.set('local');
-    else if (!this.token) this.state.set('missing');
+    // The link this page opened with, then each one opened in this tab while it stays.
+    this.route.fragment.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((fragment) => {
+      const token = tokenIn(fragment);
+      if (!token) return;
+      // Out of the address bar, the browser history and the router's own record: the link works
+      // once, and only for 30 minutes. Through the router, so that pasting the same link again is
+      // a change it acts on (it would ignore an address it thinks it is already at).
+      void this.router.navigate([], { relativeTo: this.route, replaceUrl: true });
+      // While a new password is being saved, that request decides what the page shows.
+      if (!this.busy()) this.open(token);
+    });
+    if (!this.token) this.open('');
+  }
+
+  private open(token: string): void {
+    this.token = token;
+    this.error.set(null);
+    this.form.reset();
+    this.showPw.set(false);
+    this.state.set(!this.backend.isApi() ? 'local' : token ? 'form' : 'missing');
     this.focus(this.state() === 'form' ? '#rp-password' : '.rp-heading');
   }
 
@@ -240,4 +258,8 @@ export class ResetPasswordPage implements OnInit {
   private focus(selector: string): void {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
+}
+
+function tokenIn(fragment: string | null): string {
+  return new URLSearchParams(fragment ?? '').get('token')?.trim() ?? '';
 }
