@@ -570,9 +570,36 @@ The order follows the development instructions in spec §21.
 ### Phase B10: Admin
 - Dashboard figures, users (suspend and reactivate), doctor approval, appointments, payments and refunds, review moderation, the activity log and CSV exports.
 
-### Phase B11: Video consultation
+### Phase B11: Video consultation ✅
 - Join only in the allowed window (from 10 minutes before), with a short-lived room token.
 - The server relays the WebRTC connection setup between doctor and patient over a WebSocket.
+
+**Result:**
+- The room, at `GET /api/video-rooms/{appointmentId}`:
+  - Only the visit's doctor and the patient account that booked it (also for a family member's visit) can see it. Anyone else gets `404`.
+  - It shows the visit's mode and status, the room's state (`open`, `soon`, `over` or `closed`), when it opens and closes, who is on the other side, and whether they are connected.
+  - It opens 10 minutes before the start and closes 15 minutes after the booked end, for confirmed video visits only. `/api/config` gives both numbers.
+- Tickets, at `POST /api/video-rooms/{appointmentId}/tickets`:
+  - While the room is open, this gives a ticket for the WebSocket. It works once, for 60 seconds, and an account holds 5 at most; a sixth drops the oldest. Tickets are held in memory and never stored.
+  - Too early, too late, a pending or cancelled visit, or an in-person visit gets `409` `not-active` with a message saying why.
+  - The ticket also comes with the STUN and TURN servers the browser should use.
+- The WebSocket, at `/ws/video?ticket=…`:
+  - Only the app's allowed origins may connect (`403` otherwise). A missing, used or expired ticket gets `401`. The ticket goes in the address because browsers can't send headers on a WebSocket. Since it works once and only briefly, an address left in a log is of no use.
+  - The server sends `ready` first: which side you are, whether you give way when both sides send an offer at once (the patient does), who the other side is, whether it is connected, its microphone and camera, and when the room closes. Then `peer-joined` and `peer-left` (`left` or `lost`).
+  - Each side sends `offer`, `answer`, `ice`, `media` (microphone and camera on or off), `chat` and `leave`. The server checks each message and its size, then passes it on to the other side. Chat messages are up to 500 characters and are never stored.
+  - A message that can't be passed on gets an `error` with a code (`bad-message`, `peer-absent` or `chat-invalid`) and an English and Hindi message, and the connection stays open.
+  - The server ends a connection with `end` and a reason:
+    - `time-up`: the window closed.
+    - `visit-changed`: the visit was cancelled or moved.
+    - `signed-out`: the password was changed or the account suspended.
+    - `replaced`: the same side joined from another tab or device.
+    - `too-many-messages`: more than 100 in 10 seconds.
+    - `not-responding`: three missed pings. A ping goes out every 25 seconds.
+    - `shutdown`: the server is restarting.
+  - A visit the doctor marks complete during the call keeps its room until the window closes.
+- Sound and video go straight from browser to browser (WebRTC); the server only passes on the connection setup. The default STUN server is free and needs no key. A TURN server, for networks that block direct connections, can be set with `MEDIEASE_TURN_URL`, `MEDIEASE_TURN_USERNAME` and `MEDIEASE_TURN_CREDENTIAL`. Nothing paid is needed.
+- Rooms are held in memory, which suits the single server this project deploys.
+- 195 tests pass.
 
 ### Phase B12: MediAssist on the server
 - The same rule-based assistant and emergency guidance as the app, plus answers from the user's own data (next appointment, today's medicines).
@@ -585,6 +612,7 @@ The order follows the development instructions in spec §21.
   - The app needs a `/reset-password` page that reads the token after `#token=`, removes it from the address bar, and sends it with the new password (B8). Deployments set `MEDIEASE_APP_URL` so the links point at the app.
   - Read the live stream with `fetch()`, since it needs the access token in a header, which `EventSource` can't send.
   - `POST /api/auth/change-password` answers `200` with a new access token, shaped like a sign-in but without a new cookie. Use it from then on, since the old one is refused with `signed-out`. A `409` `conflict` from it means the password was already changed, so nothing more is needed.
+  - The video room page gets a ticket, opens `/ws/video` with it, and uses the ICE servers that come with it. It follows "perfect negotiation", using the `polite` flag from `ready`. Get a new ticket each time it reconnects. After an `end`, reconnect only for `not-responding` or `shutdown`, or for `signed-out` once the token is refreshed (B11). The join button uses `videoJoinEarlyMinutes` and `videoRoomOpenAfterMinutes` from `/api/config`.
   - The booking flow should show the server's `coupon` field error, since the prototype lets WELCOME50 apply to any booking. Send a new `Idempotency-Key` for each new booking, and the same one only when retrying it unchanged.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.

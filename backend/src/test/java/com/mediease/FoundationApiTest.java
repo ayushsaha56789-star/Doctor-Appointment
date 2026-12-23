@@ -99,6 +99,8 @@ class FoundationApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.policies.maxReschedules").value(2))
                 .andExpect(jsonPath("$.policies.freeCancelHours").value(4))
                 .andExpect(jsonPath("$.policies.minLeadMinutes").value(15))
+                .andExpect(jsonPath("$.policies.videoJoinEarlyMinutes").value(10))
+                .andExpect(jsonPath("$.policies.videoRoomOpenAfterMinutes").value(15))
                 .andExpect(jsonPath("$.coupons[0].code").value("WELCOME50"))
                 .andExpect(jsonPath("$.coupons[0].flat").value(50))
                 .andExpect(jsonPath("$.coupons[0].firstBookingOnly").value(true))

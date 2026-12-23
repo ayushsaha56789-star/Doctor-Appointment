@@ -17,7 +17,7 @@ import org.springframework.web.servlet.resource.PathResourceResolver;
 @Configuration(proxyBeanMethods = false)
 class SpaWebConfig implements WebMvcConfigurer {
 
-    private static final String[] NO_FALLBACK = {"api/", "actuator/", "v3/", "swagger-ui", "error/"};
+    private static final String[] NO_FALLBACK = {"api/", "ws/", "actuator/", "v3/", "swagger-ui", "error/"};
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {

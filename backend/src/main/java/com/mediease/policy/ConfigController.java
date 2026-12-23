@@ -33,7 +33,8 @@ class ConfigController {
 
     record PolicyValues(int platformFee, int bookingWindowDays, int maxReschedules, int rescheduleCutoffHours,
                         int freeCancelHours, int lateCancelRefundPercent, int requestResponseHours, int missedAfterHours,
-                        int videoJoinEarlyMinutes, int reviewWindowDays, int minLeadMinutes, int slotSearchDays) {
+                        int videoJoinEarlyMinutes, int videoRoomOpenAfterMinutes, int reviewWindowDays,
+                        int minLeadMinutes, int slotSearchDays) {
     }
 
     /** The demo sign-ins shown on the login page. The shared demo password is in the README, not here. */
@@ -43,7 +44,7 @@ class ConfigController {
     private static final PolicyValues POLICY_VALUES = new PolicyValues(Policies.PLATFORM_FEE, Policies.BOOKING_WINDOW_DAYS,
             Policies.MAX_RESCHEDULES, Policies.RESCHEDULE_CUTOFF_HOURS, Policies.FREE_CANCEL_HOURS,
             Policies.LATE_CANCEL_REFUND_PERCENT, Policies.REQUEST_RESPONSE_HOURS, Policies.MISSED_AFTER_HOURS,
-            Policies.VIDEO_JOIN_EARLY_MINUTES, Policies.REVIEW_WINDOW_DAYS, Policies.MIN_LEAD_MINUTES,
+            Policies.VIDEO_JOIN_EARLY_MINUTES, Policies.VIDEO_ROOM_OPEN_AFTER_MINUTES, Policies.REVIEW_WINDOW_DAYS, Policies.MIN_LEAD_MINUTES,
             Policies.SLOT_SEARCH_DAYS);
 
     @GetMapping

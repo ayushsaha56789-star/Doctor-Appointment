@@ -44,7 +44,8 @@ import tools.jackson.databind.json.JsonMapper;
  *   <li>Public: {@code GET /api/config}, {@code GET /api/content/**}, the catalogue
  *       ({@code GET /api/specializations/**}, {@code /api/hospitals/**} and {@code /api/doctors/**},
  *       plural), register, login, refresh, logout, forgot-password and reset-password under
- *       {@code /api/auth}, health and info, API
+ *       {@code /api/auth}, a guest's support ticket ({@code POST /api/support/guest-tickets}),
+ *       the video call's WebSocket ({@code /ws/video}, which checks its own one-time ticket), health and info, API
  *       docs, and the Angular app's own files (everything outside {@code /api}). A token sent to a public endpoint is ignored, so an
  *       expired one does not get in the way of signing in again.</li>
  *   <li>Role areas: {@code /api/patient/**}, {@code /api/doctor/**} (singular) and

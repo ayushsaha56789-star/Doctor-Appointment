@@ -19,9 +19,10 @@ import org.springframework.test.web.servlet.MockMvc;
 /**
  * Base for API tests: the whole application, security included, on an embedded PostgreSQL
  * migrated by Flyway and loaded with DEMO DATA. All subclasses share one context and database, so
- * a test that changes data creates its own rows instead of assuming an empty database.
+ * a test that changes data creates its own rows instead of assuming an empty database. Requests
+ * go through MockMvc; the web server also runs, on a random port, for the WebSocket tests.
  */
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Import(EmbeddedPostgresConfiguration.class)

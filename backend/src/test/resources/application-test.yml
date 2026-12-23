@@ -16,6 +16,13 @@ mediease:
   notifications:
     # Live-stream tests see a keep-alive and the account checks quickly.
     heartbeat: 300ms
+  video:
+    # Video room tests run the sweep themselves.
+    heartbeat: 1h
+
+server:
+  # The tests' web server listens on this machine only.
+  address: 127.0.0.1
 
 logging:
   level:

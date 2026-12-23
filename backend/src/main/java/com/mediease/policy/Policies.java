@@ -31,6 +31,8 @@ public final class Policies {
     public static final int MISSED_AFTER_HOURS = 24;
     /** Patients can join a video consultation this many minutes early. */
     public static final int VIDEO_JOIN_EARLY_MINUTES = 10;
+    /** A video visit's room can be joined until this many minutes after its booked end. */
+    public static final int VIDEO_ROOM_OPEN_AFTER_MINUTES = 15;
     /** Reviews can be written up to this many days after a completed visit. */
     public static final int REVIEW_WINDOW_DAYS = 30;
     /** A slot must start at least this many minutes from now to be bookable. */

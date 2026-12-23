@@ -20,6 +20,7 @@ class SpaResourceResolverTest {
     void apiToolingAndFilesDoNot() {
         assertThat(SpaResourceResolver.isAppRoute("api")).isFalse();
         assertThat(SpaResourceResolver.isAppRoute("api/doctors")).isFalse();
+        assertThat(SpaResourceResolver.isAppRoute("ws/video")).isFalse();
         assertThat(SpaResourceResolver.isAppRoute("actuator/health")).isFalse();
         assertThat(SpaResourceResolver.isAppRoute("v3/api-docs")).isFalse();
         assertThat(SpaResourceResolver.isAppRoute("swagger-ui/index.html")).isFalse();

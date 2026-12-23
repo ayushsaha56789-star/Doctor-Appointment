@@ -109,6 +109,21 @@ mediease:
   password-reset:
     ttl: 30m
     max-per-hour: 3
+  video:
+    # Video visits: the server introduces the two browsers over a WebSocket and passes on their
+    # messages; the call itself goes browser to browser and never through this server. Chat is
+    # passed on and never stored. Nothing here is paid or needs a key.
+    # A room ticket (from POST /api/video-rooms/{id}/tickets) lets a browser connect once, for this long.
+    ticket-ttl: 60s
+    # Each connection is pinged this often, and its visit and account are checked again.
+    heartbeat: 25s
+    # Free public STUN servers, comma-separated, so browsers can find each other across networks.
+    stun-urls: ${MEDIEASE_STUN_URLS:stun:stun.l.google.com:19302}
+    # An optional TURN relay (for example a self-hosted coturn) for networks where a direct
+    # connection fails. Left empty, those calls cannot connect.
+    turn-url: ${MEDIEASE_TURN_URL:}
+    turn-username: ${MEDIEASE_TURN_USERNAME:}
+    turn-credential: ${MEDIEASE_TURN_CREDENTIAL:}
 
 springdoc:
   api-docs:
