@@ -11,16 +11,24 @@ public final class Ids {
     /** No 0/O or 1/I, so codes are easy to read aloud at a clinic desk. */
     static final String CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
+    private static final String ID_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz";
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private Ids() {
     }
 
-    /** A unique id with a prefix, e.g. {@code newId("a")} gives "a-m4x9k2q8f3". */
+    /**
+     * A unique id with a prefix, e.g. {@code newId("a")} gives "a-mxzuzliz1cdy3k8": the time in
+     * base 36, then eight random characters, each picked evenly, so ids made in the same millisecond
+     * still differ (about 2.8 trillion possibilities).
+     */
     public static String newId(String prefix) {
-        String random = Long.toString(RANDOM.nextLong() >>> 1, 36);
-        String id = Long.toString(System.currentTimeMillis(), 36) + random.substring(0, Math.min(5, random.length()));
-        return prefix + "-" + id;
+        StringBuilder id = new StringBuilder(prefix).append('-').append(Long.toString(System.currentTimeMillis(), 36));
+        for (int i = 0; i < 8; i++) {
+            id.append(ID_ALPHABET.charAt(RANDOM.nextInt(ID_ALPHABET.length())));
+        }
+        return id.toString();
     }
 
     /** {@code length} characters from {@link #CODE_ALPHABET}. */

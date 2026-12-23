@@ -41,12 +41,13 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Stateless security with short-lived bearer access tokens (HS256 JWT, {@code role} claim).
  * <ul>
- *   <li>Public: {@code GET /api/config}, {@code GET /api/content/**}, register, login, refresh and
- *       logout under {@code /api/auth}, health and info, API docs, and the Angular app's own files
- *       (everything outside {@code /api}). A token sent to a public endpoint is ignored, so an
+ *   <li>Public: {@code GET /api/config}, {@code GET /api/content/**}, the catalogue
+ *       ({@code GET /api/specializations/**}, {@code /api/hospitals/**} and {@code /api/doctors/**},
+ *       plural), register, login, refresh and logout under {@code /api/auth}, health and info, API
+ *       docs, and the Angular app's own files (everything outside {@code /api}). A token sent to a public endpoint is ignored, so an
  *       expired one does not get in the way of signing in again.</li>
- *   <li>Role areas: {@code /api/patient/**}, {@code /api/doctor/**} and {@code /api/admin/**} need
- *       that role. Endpoints shared by roles check access per record.</li>
+ *   <li>Role areas: {@code /api/patient/**}, {@code /api/doctor/**} (singular) and
+ *       {@code /api/admin/**} need that role. Endpoints shared by roles check access per record.</li>
  *   <li>Everything else under {@code /api} needs a valid token of an account that still exists
  *       and is not suspended ({@link AccountStatusFilter}).</li>
  * </ul>
@@ -62,6 +63,10 @@ class SecurityConfig {
     static final RequestMatcher PUBLIC_API = new OrRequestMatcher(
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/config"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/content/**"),
+            // "/**" also matches the path itself, e.g. /api/doctors.
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/specializations/**"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/hospitals/**"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/doctors/**"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/register"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/login"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/refresh"),

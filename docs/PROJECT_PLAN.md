@@ -347,9 +347,28 @@ The order follows the development instructions in spec §21.
   - Forgotten-password reset waits for the email outbox (B8). The app's demo reset sets a new password with no proof of identity, which a real server must not do.
   - Editing name, email and phone is part of profiles (B6).
 
-### Phase B3: Doctors, hospitals and availability
+### Phase B3: Doctors, hospitals and availability ✅
 - Specializations, hospitals and doctor search, with the app's filters, sorting and paging; doctor profiles.
 - Free slots calculated on the server from the weekly schedule, blocked dates, existing bookings, the 15-minute lead time and the 30-day booking window.
+
+**Result:**
+- Public endpoints, open without signing in:
+  - `GET /api/specializations` and `/api/specializations/{id}`, each with its number of doctors.
+  - `GET /api/hospitals` (filter by city, kind, specialization, emergency, open 24×7 or words) and `/api/hospitals/{id}`.
+  - `GET /api/doctors`, `/api/doctors/featured`, `/api/doctors/facets` and `/api/doctors/{id}`.
+  - `GET /api/doctors/{id}/slots?date=`, `/availability` and `/next-slots`.
+- Doctor search:
+  - Every word must match: name, specialization (in English or Hindi), common concerns, expertise, services, hospital, city or area.
+  - Filters: specialization, city, hospital, in-person or video, experience, fee, rating, gender, language, and free today, tomorrow or this week.
+  - Sorting: relevance, rating, experience, fee and soonest free slot. Results come in pages, and each card carries the doctor's next free slot.
+- Only approved, active doctors are listed or bookable. Private fields such as the doctor's account and leave dates are never sent.
+- Slots:
+  - Built from the doctor's weekly hours and slot length, in the hospital's time zone.
+  - A pending or confirmed booking takes every slot it overlaps. Slots starting within 15 minutes are past. Leave days have none.
+  - Only dates from today to 29 days ahead can be asked for.
+- Specializations and hospitals may be cached for 5 minutes. Doctor answers depend on the time, so they are never cached.
+- Ids made by the server now have 8 evenly random characters. Before, ids made in the same millisecond could collide.
+- 90 tests pass.
 
 ### Phase B4: Appointments
 - Book for yourself or a family member, in person or by video. The server checks the slot and computes the price, including coupons.

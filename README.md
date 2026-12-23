@@ -22,6 +22,7 @@ The API server lives in [backend/](backend/). It is being built in phases B1–B
 
 - **B1, foundation:** the database schema, error format, security, configuration and content endpoints, and the DEMO DATA loader.
 - **B2, accounts and roles:** register, sign in, refresh, sign out, change password and the welcome tour flag. Patient, doctor and admin areas are separated, a suspended account is refused at once, and repeated wrong passwords lock the email for 15 minutes.
+- **B3, doctors, hospitals and availability:** public search with the app's filters and sorting, doctor profiles, hospitals, and free slots worked out on the server from each doctor's hours, leave and bookings.
 
 Every push that changes `backend/` is built and tested by GitHub Actions ([.github/workflows/backend.yml](.github/workflows/backend.yml)).
 
