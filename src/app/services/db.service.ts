@@ -74,12 +74,17 @@ export class DbService {
   private readonly selectors = new Map<CollectionName, Signal<unknown>>();
   private saveQueued = false;
 
-  /** False for a moment after start-up, so first renders show their skeletons. */
-  readonly ready = signal(false);
+  private readonly warmedUp = signal(false);
+  private readonly holding = signal(0);
+  /**
+   * False for a moment after start-up, so first renders show their skeletons, and
+   * while what every page lists first loads from the server (`holdReady`).
+   */
+  readonly ready = computed(() => this.warmedUp() && this.holding() === 0);
   readonly seededAt = signal(this.storage.get<StoredDb | null>(DB_KEY, null)?.seededAt ?? new Date().toISOString());
 
   constructor() {
-    setTimeout(() => this.ready.set(true), 500);
+    setTimeout(() => this.warmedUp.set(true), 500);
     // Keep several open tabs in step.
     window.addEventListener('storage', (e) => {
       if (!this.cache && e.key === `mediease:${DB_KEY}` && e.newValue) this.state.set(this.load());
@@ -170,11 +175,30 @@ export class DbService {
   /**
    * From now on, a cache of the server's data: empty to begin with and never
    * saved. Also empties it on every sign-in and sign-out, so no account sees
-   * what the one before it loaded.
+   * what the one before it loaded; only the public catalogue stays (the
+   * specializations, hospitals and bookable doctors, without leave dates).
    */
   useCache(): void {
+    const before = this.cache ? untracked(this.state) : null;
     this.cache = true;
-    this.state.set(emptyCollections());
+    const next = emptyCollections();
+    if (before) {
+      next.specializations = before.specializations;
+      next.hospitals = before.hospitals;
+      next.doctors = before.doctors
+        .filter((d) => d.status === 'active')
+        .map(({ userId: _userId, ...d }) => ({ ...d, blockedDates: [] }));
+    }
+    this.state.set(next);
+  }
+
+  /** Keeps `ready` false until `work` settles: for the first load of what every page lists. */
+  holdReady(work: Promise<unknown>): void {
+    this.holding.update((n) => n + 1);
+    void work.then(
+      () => this.holding.update((n) => n - 1),
+      () => this.holding.update((n) => n - 1),
+    );
   }
 
   /** Writes an entry to the activity log (shown to admins). */

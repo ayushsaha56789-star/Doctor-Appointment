@@ -1,4 +1,16 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { ApiClient } from '@core/api/api-client';
+import type {
+  DoctorCardView,
+  DoctorProfileView,
+  HospitalView,
+  NextSlotView,
+  OwnProfileView,
+  Page,
+  SpecializationView,
+} from '@core/api/api-types';
+import { BackendService } from '@core/api/backend.service';
+import { fromCard, toDoctor, toHospital, toSpecialization } from '@core/api/mappers';
 import type {
   ConsultMode,
   DayAvailability,
@@ -14,7 +26,7 @@ import type {
 import { addDays, combine, dayKeyOf, fromMinutes, periodOf, toISODate, toMinutes } from '@shared/utils/dates';
 import { uid } from '@shared/utils/ids';
 import { AuthService } from './auth.service';
-import { ApiError, DbService, latency } from './db.service';
+import { ApiError, DbService, isApiError, latency } from './db.service';
 import { NotificationService } from './notification.service';
 
 /** Appointment statuses that hold a slot. */
@@ -23,9 +35,24 @@ const HOLDS_SLOT = new Set(['pending', 'confirmed']);
 const MIN_LEAD_MINUTES = 15;
 /** How far ahead availability is searched. */
 const SEARCH_DAYS = 30;
+/** The largest page of doctors the server sends. */
+const API_PAGE_SIZE = 50;
+/** The most days of availability the server reads at once. */
+const API_DAYS = 30;
 
 export type DoctorSort = 'relevance' | 'rating' | 'experience' | 'fee-asc' | 'fee-desc' | 'availability';
 export type AvailabilityFilter = 'any' | 'today' | 'tomorrow' | 'week';
+
+/** What a doctor edits on their profile page. */
+export type ProfileChanges = Pick<Doctor, 'bio' | 'fee' | 'videoFee' | 'modes' | 'languages' | 'expertise' | 'services' | 'awards'>;
+
+/** One page of a search with the server: the doctors' ids in order (they are in the cache). */
+export interface SearchPage {
+  ids: ID[];
+  /** Counts from 0. */
+  page: number;
+  total: number;
+}
 
 export interface DoctorFilters {
   q?: string;
@@ -42,12 +69,24 @@ export interface DoctorFilters {
   sort?: DoctorSort;
 }
 
-/** Doctors, specializations, hospitals and slot availability. */
+/**
+ * Doctors, specializations, hospitals and slot availability.
+ *
+ * With the server (`BackendService`), the catalogue is read once at start-up
+ * (`loadCatalogue`) and kept in the cache: every specialization and hospital, and
+ * every bookable doctor as a search result lists them. A doctor's full profile is
+ * read when it is opened (`loadProfile`), and their days and slots when a calendar
+ * shows them (`loadAvailability`, `loadSlots`); the reads below (`availability`,
+ * `slots`, `nextSlots`, `freeCount`) then answer from what was read, marking slots
+ * that have since become too soon to book. Search asks the server (`searchPage`).
+ */
 @Injectable({ providedIn: 'root' })
 export class DoctorService {
   private readonly db = inject(DbService);
   private readonly auth = inject(AuthService);
   private readonly notifications = inject(NotificationService);
+  private readonly backend = inject(BackendService);
+  private readonly api = inject(ApiClient);
 
   /** Every doctor, including pending and inactive (admin views). */
   readonly all = this.db.select('doctors');
@@ -62,6 +101,18 @@ export class DoctorService {
   readonly cities = computed(() => [...new Set(this.hospitals().map((h) => h.city))].sort());
   readonly languages = computed(() => [...new Set(this.doctors().flatMap((d) => d.languages))].sort());
   readonly maxFee = computed(() => Math.max(0, ...this.doctors().map((d) => d.fee)));
+
+  // ---- What was read from the server ----------------------------------------
+
+  /** Doctors whose full profile has been read (or found to be gone). */
+  private readonly profilesRead = signal<ReadonlySet<ID>>(new Set());
+  /** The soonest free slots per doctor, from search results and profiles. */
+  private readonly soonest = signal<Readonly<Record<ID, readonly NextSlotView[]>>>({});
+  /** Each doctor's days, by date. */
+  private readonly days = signal<Readonly<Record<ID, Readonly<Record<ISODate, DayAvailability>>>>>({});
+  /** A doctor's slots on a date, by "doctorId|date". */
+  private readonly daySlots = signal<Readonly<Record<string, readonly Slot[]>>>({});
+  private catalogue: Promise<void> | null = null;
 
   /** doctorId → set of "date|time" keys already taken. */
   private readonly taken = computed(() => {
@@ -100,7 +151,175 @@ export class DoctorService {
     return this.doctors().filter((d) => d.specializationId === specializationId).length;
   }
 
-  /** Filters and sorts doctors; every filter is optional and they combine. */
+  // ---- With the server ------------------------------------------------------
+
+  /**
+   * Reads what every page lists: the specializations, the hospitals and every bookable
+   * doctor (as search results; profiles are read when opened). Doctors no longer listed
+   * leave the cache, except a signed-in doctor's own record.
+   */
+  loadCatalogue(): Promise<void> {
+    if (!this.backend.isApi()) return Promise.resolve();
+    this.catalogue ??= this.readCatalogue().finally(() => (this.catalogue = null));
+    return this.catalogue;
+  }
+
+  /** True once a doctor's full profile has been read (always, without the server). */
+  profileRead(id: ID): boolean {
+    return !this.backend.isApi() || this.profilesRead().has(id);
+  }
+
+  /** True once a doctor's days have been read (always, without the server). */
+  daysRead(doctorId: ID): boolean {
+    return !this.backend.isApi() || doctorId in this.days();
+  }
+
+  /** True once a doctor's slots on a date have been read (always, without the server). */
+  slotsRead(doctorId: ID, date: ISODate): boolean {
+    return !this.backend.isApi() || `${doctorId}|${date}` in this.daySlots();
+  }
+
+  /** Reads a doctor's public profile. One who is no longer public leaves the cache. */
+  async loadProfile(id: ID): Promise<void> {
+    if (!this.backend.isApi()) return;
+    try {
+      this.keepProfile(await this.api.get<DoctorProfileView>(`/api/doctors/${encodeURIComponent(id)}`), 'active');
+    } catch (err) {
+      this.markRead(id);
+      if (!isApiError(err) || err.code !== 'not-found') throw err;
+      if (id !== this.auth.user()?.doctorId) this.db.remove('doctors', id);
+    }
+  }
+
+  /**
+   * One page of a search, `page` counting from 0. The server applies every filter and
+   * sort (fees by the chosen consultation type, or the lowest one offered).
+   */
+  async searchPage(f: DoctorFilters, page: number, size: number, signal?: AbortSignal): Promise<SearchPage> {
+    const res = await this.api.get<Page<DoctorCardView>>('/api/doctors', {
+      query: {
+        q: f.q?.trim() || undefined,
+        specializationId: f.specializationId || undefined,
+        city: f.city || undefined,
+        hospitalId: f.hospitalId || undefined,
+        mode: f.mode || undefined,
+        minExperience: f.minExperience || undefined,
+        maxFee: f.maxFee || undefined,
+        minRating: f.minRating || undefined,
+        gender: f.gender || undefined,
+        language: f.language || undefined,
+        availability: f.availability ?? 'any',
+        sort: f.sort ?? 'relevance',
+        page,
+        size,
+      },
+      signal,
+    });
+    this.keepCards(res.items);
+    return { ids: res.items.map((d) => d.id), page: res.page, total: res.total };
+  }
+
+  /** Reads which days a doctor works and how many slots are free on each. */
+  async loadAvailability(doctorId: ID, from: ISODate, days = SEARCH_DAYS, signal?: AbortSignal): Promise<void> {
+    if (!this.backend.isApi()) return;
+    const path = `/api/doctors/${encodeURIComponent(doctorId)}/availability`;
+    const found: DayAvailability[] = [];
+    for (let start = 0; start < days; start += API_DAYS) {
+      const query = { from: addDays(from, start), days: Math.min(API_DAYS, days - start) };
+      found.push(...(await this.api.get<DayAvailability[]>(path, { query, signal })));
+    }
+    this.days.update((all) => ({ ...all, [doctorId]: { ...all[doctorId], ...Object.fromEntries(found.map((d) => [d.date, d])) } }));
+  }
+
+  /** Reads a doctor's slots on a date. */
+  async loadSlots(doctorId: ID, date: ISODate, signal?: AbortSignal): Promise<void> {
+    if (!this.backend.isApi()) return;
+    const slots = await this.api.get<Slot[]>(`/api/doctors/${encodeURIComponent(doctorId)}/slots`, { query: { date }, signal });
+    this.daySlots.update((all) => ({ ...all, [`${doctorId}|${date}`]: slots }));
+  }
+
+  /** Saves the signed-in doctor's profile page. */
+  async saveOwnProfile(changes: ProfileChanges): Promise<Doctor> {
+    const own = this.auth.doctor();
+    if (!own) throw new ApiError('not-found', { en: 'Doctor not found.', hi: 'डॉक्टर नहीं मिले।' });
+    if (!this.backend.isApi()) return this.update(own.id, changes);
+    const view = await this.api.put<OwnProfileView>('/api/doctor/profile', changes);
+    return this.keepProfile(view, view.status);
+  }
+
+  private async readCatalogue(): Promise<void> {
+    const [specializations, hospitals, cards] = await Promise.all([
+      this.api.get<SpecializationView[]>('/api/specializations'),
+      this.api.get<HospitalView[]>('/api/hospitals'),
+      this.everyDoctor(),
+    ]);
+    this.db.replace('specializations', specializations.map(toSpecialization));
+    this.db.replace('hospitals', hospitals.map(toHospital));
+    const listed = new Set(cards.map((c) => c.id));
+    const own = this.auth.user()?.doctorId;
+    this.db.update('doctors', (current) => {
+      const known = new Map(current.map((d) => [d.id, d]));
+      return [...cards.map((c) => fromCard(c, known.get(c.id))), ...current.filter((d) => d.id === own && !listed.has(d.id))];
+    });
+    this.keepSoonest(cards);
+  }
+
+  private async everyDoctor(): Promise<DoctorCardView[]> {
+    const items: DoctorCardView[] = [];
+    for (let page = 0; ; page++) {
+      const res = await this.api.get<Page<DoctorCardView>>('/api/doctors', { query: { page, size: API_PAGE_SIZE } });
+      items.push(...res.items);
+      if (!res.items.length || items.length >= res.total) return items;
+    }
+  }
+
+  private keepCards(cards: readonly DoctorCardView[]): void {
+    const known = new Map(this.db.snapshot('doctors').map((d) => [d.id, d]));
+    this.db.upsertMany('doctors', cards.map((c) => fromCard(c, known.get(c.id))));
+    this.keepSoonest(cards);
+  }
+
+  private keepProfile(view: DoctorProfileView, status: DoctorStatus): Doctor {
+    const known = this.db.snapshot('doctors').find((d) => d.id === view.id);
+    const { doctor, hospital } = toDoctor(view, status, known);
+    this.db.upsert('hospitals', hospital);
+    this.db.upsert('doctors', doctor);
+    this.keepSoonest([view]);
+    this.markRead(view.id);
+    return doctor;
+  }
+
+  private keepSoonest(doctors: readonly { id: ID; nextSlots: NextSlotView[] }[]): void {
+    if (!doctors.length) return;
+    this.soonest.update((all) => ({ ...all, ...Object.fromEntries(doctors.map((d) => [d.id, d.nextSlots])) }));
+  }
+
+  private markRead(id: ID): void {
+    if (!this.profilesRead().has(id)) this.profilesRead.update((ids) => new Set([...ids, id]));
+  }
+
+  /** The earliest start time that can still be booked. */
+  private soonestBookable(): number {
+    return Date.now() + (this.backend.config()?.policies.minLeadMinutes ?? MIN_LEAD_MINUTES) * 60_000;
+  }
+
+  /** Slots read from the server, with those now too soon to book marked as past. */
+  private readSlots(doctorId: ID, date: ISODate): Slot[] | undefined {
+    const slots = this.daySlots()[`${doctorId}|${date}`];
+    if (!slots) return undefined;
+    const soonest = this.soonestBookable();
+    return slots.map((s) => (s.available && combine(s.date, s.time).getTime() < soonest ? { ...s, available: false, reason: 'past' } : s));
+  }
+
+  /** Free slots on a date, from its slots if they were read, else from the day's count. */
+  private readFree(doctorId: ID, date: ISODate): number {
+    const slots = this.readSlots(doctorId, date);
+    return slots ? slots.filter((s) => s.available).length : (this.days()[doctorId]?.[date]?.free ?? 0);
+  }
+
+  // ---- Browser-only data --------------------------------------------------
+
+  /** Filters and sorts doctors; every filter is optional and they combine. Without the server only. */
   search(f: DoctorFilters): Doctor[] {
     const q = (f.q ?? '').trim().toLowerCase();
     const today = toISODate(new Date());
@@ -184,6 +403,7 @@ export class DoctorService {
    * appointment's own slot (used when rescheduling it).
    */
   slots(doctorId: ID, date: ISODate, ignoreAppointmentId?: ID): Slot[] {
+    if (this.backend.isApi()) return this.readSlots(doctorId, date) ?? [];
     const doctor = this.byId(doctorId);
     if (!doctor) return [];
     const taken = this.taken().get(doctorId);
@@ -207,11 +427,20 @@ export class DoctorService {
   }
 
   freeCount(doctor: Doctor, date: ISODate): number {
+    if (this.backend.isApi()) return this.readFree(doctor.id, date);
     return this.slots(doctor.id, date).filter((s) => s.available).length;
   }
 
   /** Per-day summary for calendars. */
   availability(doctorId: ID, from: ISODate, days = SEARCH_DAYS): DayAvailability[] {
+    if (this.backend.isApi()) {
+      const known = this.days()[doctorId];
+      if (!known) return [];
+      return range(from, days).flatMap((date) => {
+        const day = known[date];
+        return day ? [{ ...day, free: day.working ? this.readFree(doctorId, date) : 0 }] : [];
+      });
+    }
     const doctor = this.byId(doctorId);
     if (!doctor) return [];
     return range(from, days).map((date) => {
@@ -222,6 +451,13 @@ export class DoctorService {
 
   /** The next `count` free slots within the booking window. */
   nextSlots(doctorId: ID, count = 3): Slot[] {
+    if (this.backend.isApi()) {
+      const soonest = this.soonestBookable();
+      return (this.soonest()[doctorId] ?? [])
+        .filter((s) => combine(s.date, s.time).getTime() >= soonest)
+        .slice(0, count)
+        .map((s) => ({ date: s.date, time: s.time, period: periodOf(s.time), available: true }));
+    }
     const out: Slot[] = [];
     for (const date of range(toISODate(new Date()), SEARCH_DAYS)) {
       for (const s of this.slots(doctorId, date)) {

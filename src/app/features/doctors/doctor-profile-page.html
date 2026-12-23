@@ -197,7 +197,7 @@
             </div>
           }
 
-          <me-calendar [(value)]="date" [min]="today()" [max]="maxDate()" [availability]="availability()" />
+          <me-calendar [(value)]="date" [min]="today()" [max]="maxDate()" [availability]="availability()" [loading]="daysLoading()" />
 
           <div class="slots">
             <h3 class="slots-title">
@@ -208,7 +208,7 @@
               }
             </h3>
             @if (date()) {
-              <me-slot-picker [slots]="slots()" [(value)]="time" [label]="'doctors.profile.chooseTime' | t" [showUnavailable]="true">
+              <me-slot-picker [slots]="slots()" [(value)]="time" [label]="'doctors.profile.chooseTime' | t" [showUnavailable]="true" [loading]="slotsLoading()">
                 <p slot-empty class="small muted no-m">{{ 'slots.noneHint' | t }}</p>
               </me-slot-picker>
             }

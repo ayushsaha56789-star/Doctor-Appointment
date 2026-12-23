@@ -1,6 +1,6 @@
 import type { ParamMap, Params } from '@angular/router';
 import type { ConsultMode, Doctor } from '@models';
-import type { AvailabilityFilter, DoctorService, DoctorSort } from '@services/doctor.service';
+import type { AvailabilityFilter, DoctorFilters, DoctorService, DoctorSort } from '@services/doctor.service';
 import { lowestFee } from './doctor-pipes';
 
 /**
@@ -134,25 +134,31 @@ export function effectiveFee(service: DoctorService, d: Doctor, mode: ConsultMod
   return mode ? service.feeFor(d, mode) : lowestFee(d);
 }
 
-/**
- * Runs the search. The service filters and sorts fees by the in-clinic fee
- * only, so the fee limit and fee sorts are applied here, by the fee for the
- * chosen consultation type.
- */
-export function runSearch(service: DoctorService, s: SearchState): Doctor[] {
-  const list = service.search({
+/** The search's filters. With the server, the fee limit is on the fee for the chosen consultation type (or the lowest one). */
+export function toFilters(s: SearchState): DoctorFilters {
+  return {
     q: s.q,
     specializationId: s.specialization || undefined,
     city: s.city || undefined,
     hospitalId: s.hospital || undefined,
     mode: s.mode,
     minExperience: s.exp || undefined,
+    maxFee: s.fee || undefined,
     minRating: s.rating || undefined,
     gender: s.gender,
     language: s.lang || undefined,
     availability: s.avail,
     sort: s.sort,
-  });
+  };
+}
+
+/**
+ * Runs the search on the browser-only data. The service filters and sorts fees by
+ * the in-clinic fee only, so the fee limit and fee sorts are applied here, by the
+ * fee for the chosen consultation type, as the server does.
+ */
+export function runSearch(service: DoctorService, s: SearchState): Doctor[] {
+  const list = service.search({ ...toFilters(s), maxFee: undefined });
   const fee = (d: Doctor) => effectiveFee(service, d, s.mode);
   const filtered = s.fee ? list.filter((d) => fee(d) <= s.fee) : list;
   if (s.sort === 'fee-asc') return [...filtered].sort((a, b) => fee(a) - fee(b));

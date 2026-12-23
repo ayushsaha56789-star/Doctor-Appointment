@@ -663,7 +663,16 @@ The order follows the development instructions in spec §21.
   - The server's field errors are shown on the register and reset forms.
   - Settings: with the server, the demo-data section says the data is kept on the server, and there is no reset button.
   - Checked in headless Chrome against the backend: 18 checks covering sign-in, reload, reset links, sign-out and the browser-only mode.
-- Next: each area switched from localStorage to the API: the catalogue, booking, appointments, payments, notifications, video and MediAssist, and the patient, clinical, review, support and admin areas.
+- **B13.2, reviews and support tickets through the server ✅**: the patient's and doctor's review pages, a profile's published reviews and helpful votes, and help-center tickets, signed in or as a guest.
+- **B13.3, the doctor catalogue through the server ✅**
+  - Backend: `GET` and `PUT /api/doctor/profile`, the signed-in doctor's own profile with its approval status (readable while pending). Saving replaces the bio, fees, consultation types, languages, expertise, services and awards; text is trimmed and repeated list entries dropped. The video fee is required with video and removed without it.
+  - Backend: the fee limit and fee sorting use the fee for the chosen consultation type, or the lowest fee the doctor offers, as the app's cards show. Cards and profiles list the 3 soonest free slots (`nextSlots`).
+  - At start-up the app reads the specializations, hospitals and every active doctor from the server. `DbService.ready` waits for that first read, so the skeletons show until there is real data. The catalogue stays across sign-in and sign-out.
+  - Search asks the server, with its total and pages. A page past the end shows the last page. The filter sheet's "Show N doctors" counts with the server. If the search fails, the page says so and offers to retry.
+  - A doctor's profile page reads the profile, the month's free days and the chosen day's slots from the server, with loading states on the calendar and slot list. Times now too soon to book are shown as past. A doctor who isn't listed shows "Doctor not found".
+  - The doctor's profile page saves through the server and shows its field errors. Awards may be up to 120 characters (the other list entries 60), as the sample awards are.
+  - Checked in headless Chrome against the backend (search, pages, the filter count, a profile's days and slots, saving the doctor's profile and its errors) and without the server.
+- Next: each area switched from localStorage to the API: booking, appointments, payments, notifications, video and MediAssist, and the patient, clinical and admin areas.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

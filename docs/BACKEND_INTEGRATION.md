@@ -101,13 +101,16 @@ The paths below are suggestions; only the method names are real. "Owner" means t
 
 | Method | HTTP | Body | Response | Role |
 | --- | --- | --- | --- | --- |
-| `doctors`, `featured`, `byId`, `bySpecialization` | `GET /api/doctors`, `GET /api/doctors/{id}` | none | `Doctor[]` (active only), `Doctor` | public |
-| `search(filters)` | `GET /api/doctors?q&specializationId&city&hospitalId&mode&minExperience&maxFee&minRating&gender&language&availability&sort` | none | `Doctor[]` | public |
-| `cities`, `languages`, `maxFee`, `countFor` | `GET /api/doctors/facets` | none | `{ cities, languages, maxFee, counts }` | public |
-| `slots(doctorId, date, ignoreAppointmentId)` | `GET /api/doctors/{id}/slots?date&ignoreAppointment` | none | `Slot[]` | public |
-| `availability(doctorId, from, days)`, `freeCount`, `nextSlots`, `nextSlot` | `GET /api/doctors/{id}/availability?from&days` | none | `DayAvailability[]` | public |
+| `doctors`, `featured`, `byId`, `bySpecialization` (filled by `loadCatalogue()` at start-up) | every page of `GET /api/doctors?size=50` | none | `{ items: DoctorCard[], page, size, total }` (active only) | public |
+| `loadProfile(id)`, then `byId` | `GET /api/doctors/{id}` | none | the profile with its hospital and `nextSlots`; `404` unless active | public |
+| `searchPage(filters, page, size)` (the search page); `search(filters)` without the server only | `GET /api/doctors?q&specializationId&city&hospitalId&mode&minExperience&maxFee&minRating&gender&language&availability&sort&page&size` | none | `{ items, page, size, total }`; `maxFee` is the fee for the chosen consultation type, or the lowest fee offered | public |
+| `cities`, `languages`, `maxFee`, `countFor` | computed from the loaded catalogue (`GET /api/doctors/facets` is also there) | none | `{ cities, languages, maxFee, counts }` | public |
+| `loadSlots(doctorId, date)`, then `slots(doctorId, date)` | `GET /api/doctors/{id}/slots?date` (moving a booking: `GET /api/patient/appointments/{id}/slots`) | none | `Slot[]`, with `reason: booked or past` | public |
+| `loadAvailability(doctorId, from, days)`, then `availability`, `freeCount` | `GET /api/doctors/{id}/availability?from&days` (at most 30 days a call) | none | `DayAvailability[]` | public |
+| `nextSlots`, `nextSlot` | the `nextSlots` (3) on each card and profile | none | | public |
+| `saveOwnProfile(changes)` | `PUT /api/doctor/profile` (`GET` for the signed-in doctor, at any approval status) | `{ bio: { en, hi }, fee, videoFee, modes, languages, expertise, services, awards }` | the profile with `status` | the doctor themself |
 | `all` (includes pending and inactive) | `GET /api/admin/doctors` | none | `Doctor[]` | admin |
-| `update(id, changes)` | `PATCH /api/doctors/{id}` | whitelisted `Partial<Doctor>` | `Doctor` | the doctor themself (profile and schedule fields) or admin |
+| `update(id, changes)` | hours and booking settings: `PUT /api/doctor/schedule`; admin edits: `/api/admin/doctors/{id}` | whitelisted `Partial<Doctor>` | `Doctor` | the doctor themself or admin |
 | `create(input, email, password)` | `POST /api/admin/doctors` | `{ doctor, email }`; send an invite instead of a password | `Doctor` | admin |
 | `setStatus(id, status)` | `PATCH /api/admin/doctors/{id}/status` | `{ status }` | `204` | admin |
 | `specializations`, `allSpecializations`, `specialization(id)` | `GET /api/specializations` (`?all=true` for admins) | none | `Specialization[]` | public |

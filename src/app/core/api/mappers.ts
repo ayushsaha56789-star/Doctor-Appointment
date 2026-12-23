@@ -1,5 +1,12 @@
-import type { Doctor, Hospital, Patient, User } from '@models';
-import type { AccountView, DoctorProfileView, ProfileView } from './api-types';
+import type { Doctor, DoctorStatus, Hospital, Patient, Specialization, User } from '@models';
+import type {
+  AccountView,
+  DoctorCardView,
+  DoctorProfileView,
+  HospitalView,
+  ProfileView,
+  SpecializationView,
+} from './api-types';
 
 /** The server's account as the app's `User` (without a password: the server keeps only its hash). */
 export function toUser(a: AccountView): User {
@@ -23,8 +30,73 @@ export function toPatient(p: ProfileView): Patient {
   return p;
 }
 
-/** A public profile as the app's `Doctor`: only active doctors are public, and leave dates are not. */
-export function toDoctor(view: DoctorProfileView): { doctor: Doctor; hospital: Hospital } {
-  const { specialist: _specialist, hospital, nextSlot: _nextSlot, ...rest } = view;
-  return { doctor: { ...rest, blockedDates: [], status: 'active' }, hospital };
+/** The server lists only specializations in use. */
+export function toSpecialization(view: SpecializationView): Specialization {
+  const { doctorCount: _doctorCount, ...rest } = view;
+  return { ...rest, active: true };
+}
+
+export function toHospital(view: HospitalView): Hospital {
+  const { timeZone: _timeZone, doctorCount: _doctorCount, ...rest } = view;
+  return rest;
+}
+
+/**
+ * A doctor's profile as the app's `Doctor`. Only active doctors are public, except to
+ * themselves (`status`); leave dates are not public, so those the app already knows
+ * (`known`, the doctor's own) are kept.
+ */
+export function toDoctor(view: DoctorProfileView, status: DoctorStatus = 'active', known?: Doctor): { doctor: Doctor; hospital: Hospital } {
+  const { specialist: _specialist, hospital, nextSlot: _nextSlot, nextSlots: _nextSlots, ...rest } = view;
+  const doctor: Doctor = { ...rest, blockedDates: known?.blockedDates ?? [], status };
+  if (known?.userId) doctor.userId = known.userId;
+  return { doctor, hospital: toHospital(hospital) };
+}
+
+/** What a search result does not carry, until the profile is read. */
+const PROFILE_ONLY: Pick<
+  Doctor,
+  'registrationNo' | 'bio' | 'expertise' | 'services' | 'education' | 'experience' | 'awards' | 'schedule' | 'slotMinutes' | 'blockedDates' | 'joinedAt'
+> = {
+  registrationNo: '',
+  bio: { en: '', hi: '' },
+  expertise: [],
+  services: [],
+  education: [],
+  experience: [],
+  awards: [],
+  schedule: {},
+  slotMinutes: 30,
+  blockedDates: [],
+  joinedAt: '',
+};
+
+/**
+ * A search result as the app's `Doctor`: what the card shows, on top of the profile
+ * already read (`known`), or empty profile fields until it is.
+ */
+export function fromCard(card: DoctorCardView, known?: Doctor): Doctor {
+  return {
+    ...(known ?? PROFILE_ONLY),
+    id: card.id,
+    name: card.name,
+    gender: card.gender,
+    specializationId: card.specializationId,
+    subSpecialty: card.subSpecialty,
+    qualifications: card.qualifications,
+    experienceYears: card.experienceYears,
+    languages: card.languages,
+    hospitalId: card.hospitalId,
+    fee: card.fee,
+    videoFee: card.videoFee,
+    modes: card.modes,
+    rating: card.rating,
+    reviewCount: card.reviewCount,
+    patientsServed: card.patientsServed,
+    instantBooking: card.instantBooking,
+    acceptingNewPatients: card.acceptingNewPatients,
+    portrait: card.portrait,
+    featured: card.featured,
+    status: 'active',
+  };
 }

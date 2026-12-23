@@ -38,7 +38,7 @@ let nextId = 0;
           [value]="draft()"
           [attr.aria-invalid]="error() ? 'true' : null"
           [attr.aria-describedby]="uid + '-msg'"
-          maxlength="60"
+          [attr.maxlength]="itemLength()"
           autocomplete="off"
           (input)="draft.set($any($event.target).value); note.set(null)"
           (keydown.enter)="add(); false"
@@ -162,6 +162,8 @@ export class ScheduleChipList {
   /** Already translated message, e.g. when the list may not be empty. */
   readonly error = input<string | null>(null);
   readonly max = input(20);
+  /** The longest entry the server takes. */
+  readonly itemLength = input(60);
 
   protected readonly uid = `me-cl-${nextId++}`;
   protected readonly draft = signal('');

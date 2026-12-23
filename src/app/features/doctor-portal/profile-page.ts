@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { showServerErrors } from '@core/api/form-errors';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
@@ -10,7 +11,7 @@ import { DoctorCard } from '@features/doctors/doctor-card';
 import { ConsultMode, Doctor, ID } from '@models';
 import { AuthService } from '@services/auth.service';
 import { isApiError } from '@services/db.service';
-import { DoctorService } from '@services/doctor.service';
+import { DoctorService, ProfileChanges } from '@services/doctor.service';
 import { FieldError } from '@shared/ui/field-error';
 import { Icon } from '@shared/ui/icon';
 import { PageHeader } from '@shared/ui/page-header';
@@ -21,6 +22,8 @@ import { ScheduleChipList } from './schedule-chip-list';
 const BIO_MAX = 800;
 const FEE_MIN = 100;
 const FEE_MAX = 10000;
+/** Server field names that `saveFailed` maps onto the form. */
+const SERVER_FIELDS = new Set(['bio.en', 'bio.hi']);
 const LANGUAGE_SUGGESTIONS = ['English', 'Hindi', 'Bengali', 'Marathi', 'Tamil', 'Telugu', 'Kannada', 'Malayalam', 'Gujarati', 'Punjabi', 'Urdu', 'Odia'];
 
 interface Lists {
@@ -159,7 +162,7 @@ interface Lists {
                 />
                 <me-schedule-chip-list [label]="'drs.pf.expertise' | t" [items]="lists().expertise" (itemsChange)="setList('expertise', $event)" />
                 <me-schedule-chip-list [label]="'drs.pf.services' | t" [items]="lists().services" (itemsChange)="setList('services', $event)" />
-                <me-schedule-chip-list [label]="'drs.pf.awards' | t" [items]="lists().awards" (itemsChange)="setList('awards', $event)" />
+                <me-schedule-chip-list [label]="'drs.pf.awards' | t" [items]="lists().awards" [itemLength]="120" (itemsChange)="setList('awards', $event)" />
               </div>
             </section>
           </div>
@@ -495,7 +498,7 @@ export class DoctorProfileEditPage {
   }
 
   /** What the doctor would save now, merged onto the stored profile. */
-  private readonly changes = computed<Partial<Doctor>>(() => {
+  private readonly changes = computed<ProfileChanges>(() => {
     const v = this.values();
     const l = this.lists();
     const modes: ConsultMode[] = [];
@@ -562,15 +565,28 @@ export class DoctorProfileEditPage {
     }
     this.saving.set(true);
     try {
-      await this.doctors.update(d.id, this.changes());
+      const saved = await this.doctors.saveOwnProfile(this.changes());
+      // Show what was saved: the server trims the text and drops repeated list entries.
+      this.load(saved);
       this.form.markAsPristine();
-      this.submitted.set(false);
       this.toast.success(this.i18n.t('drs.pf.saved'), this.i18n.t('drs.pf.savedMsg'));
     } catch (err) {
-      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      this.saveFailed(err);
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** The server's reasons go on the fields they name; those on the lists, which have no control, are shown with the message. */
+  private saveFailed(err: unknown): void {
+    if (!isApiError(err)) {
+      this.toast.error(this.i18n.t('error.generic'));
+      return;
+    }
+    const first = showServerErrors(this.form, err, { 'bio.en': 'bioEn', 'bio.hi': 'bioHi' });
+    const onLists = Object.entries(err.fields).find(([field]) => !SERVER_FIELDS.has(field) && !this.form.get(field));
+    this.toast.error(this.i18n.l(err.text), onLists?.[1]);
+    if (first) queueMicrotask(() => document.querySelector<HTMLElement>('me-doctor-profile-edit-page [aria-invalid="true"]')?.focus());
   }
 
   private load(d: Doctor): void {

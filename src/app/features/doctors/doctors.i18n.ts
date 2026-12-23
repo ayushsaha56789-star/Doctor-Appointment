@@ -36,6 +36,7 @@ registerDict({
   'doctors.search.placeholder': ['Doctor, specialty, condition or hospital', 'डॉक्टर, विशेषज्ञता, बीमारी या अस्पताल'],
   'doctors.search.label': ['Search doctors', 'डॉक्टर खोजें'],
   'doctors.search.loading': ['Loading doctors…', 'डॉक्टरों की सूची लोड हो रही है…'],
+  'doctors.search.failed': ['Couldn’t load doctors', 'डॉक्टरों की सूची लोड नहीं हो सकी'],
   'doctors.results': ['{n} doctors found', '{n} डॉक्टर मिले'],
   'doctors.bookingFor': ['Booking for {name}', '{name} के लिए बुकिंग'],
   'doctors.bookingFor.clear': ['Book for myself', 'अपने लिए बुक करें'],

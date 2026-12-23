@@ -1,4 +1,4 @@
-import type { Doctor, Hospital, ISODate, ISODateTime, L10n, Patient, Role } from '@models';
+import type { Doctor, DoctorStatus, Hospital, ISODate, ISODateTime, L10n, Patient, Role, Specialization } from '@models';
 
 /** `GET /api/config`: what the app needs before signing in. */
 export interface ServerConfig {
@@ -63,12 +63,57 @@ export interface ApiErrorBody {
 /** `GET /api/patient/profile`: the app's `Patient`, plus the version to send back when saving. */
 export type ProfileView = Patient & { version: number };
 
-/** `GET /api/doctors/{id}`: a doctor's public profile. */
-export type DoctorProfileView = Omit<Doctor, 'userId' | 'blockedDates' | 'status' | 'photoUrl'> & {
+/** A free slot, as the catalogue lists the soonest ones. */
+export interface NextSlotView {
+  date: ISODate;
+  time: string;
+}
+
+/** `GET /api/specializations`: no `active` flag (only active ones are listed), with how many doctors practise it. */
+export type SpecializationView = Omit<Specialization, 'active'> & { doctorCount: number };
+
+/** `GET /api/hospitals`: the app's `Hospital`, with its time zone and number of bookable doctors. */
+export type HospitalView = Hospital & { timeZone: string; doctorCount: number };
+
+/** What a search result and a profile both have: the soonest free slots, the first of them as `nextSlot`. */
+interface Soonest {
+  /** The specialization's specialist, e.g. "Cardiologist". */
   specialist: L10n;
-  hospital: Hospital & { timeZone: string; doctorCount: number };
-  nextSlot?: { date: ISODate; time: string };
-};
+  nextSlot?: NextSlotView;
+  nextSlots: NextSlotView[];
+}
+
+/** `GET /api/doctors`: a search result, without what only the profile shows. */
+export type DoctorCardView = Pick<
+  Doctor,
+  | 'id'
+  | 'name'
+  | 'gender'
+  | 'specializationId'
+  | 'subSpecialty'
+  | 'qualifications'
+  | 'experienceYears'
+  | 'languages'
+  | 'hospitalId'
+  | 'fee'
+  | 'videoFee'
+  | 'modes'
+  | 'rating'
+  | 'reviewCount'
+  | 'patientsServed'
+  | 'instantBooking'
+  | 'acceptingNewPatients'
+  | 'portrait'
+  | 'featured'
+> &
+  Soonest & { hospitalName: string; city: string; area: string };
+
+/** `GET /api/doctors/{id}`: a doctor's public profile. */
+export type DoctorProfileView = Omit<Doctor, 'userId' | 'blockedDates' | 'status' | 'photoUrl'> &
+  Soonest & { hospital: HospitalView };
+
+/** `GET /api/doctor/profile`: the signed-in doctor's profile as patients see it, at any approval status. */
+export type OwnProfileView = DoctorProfileView & { status: DoctorStatus };
 
 /** A page of a list; `page` counts from 0. */
 export interface Page<T> {

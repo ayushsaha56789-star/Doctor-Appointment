@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ApiClient } from '@core/api/api-client';
 import { isApiError } from '@core/api/api-error';
-import type { AccountView, DoctorProfileView, ProfileView, SessionResponse } from '@core/api/api-types';
+import type { AccountView, OwnProfileView, ProfileView, SessionResponse } from '@core/api/api-types';
 import { BackendService } from '@core/api/backend.service';
 import { toDoctor, toPatient, toUser } from '@core/api/mappers';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -377,8 +377,10 @@ export class AuthService {
         this.db.upsert('patients', toPatient(await this.api.get<ProfileView>('/api/patient/profile')));
       }
       if (user.doctorId) {
-        const view = await this.api.get<DoctorProfileView>(`/api/doctors/${encodeURIComponent(user.doctorId)}`);
-        const { doctor, hospital } = toDoctor(view);
+        // Their own profile, readable while it awaits approval.
+        const view = await this.api.get<OwnProfileView>('/api/doctor/profile');
+        const known = this.db.snapshot('doctors').find((d) => d.id === view.id);
+        const { doctor, hospital } = toDoctor(view, view.status, known);
         this.db.upsert('hospitals', hospital);
         this.db.upsert('doctors', doctor);
       }

@@ -78,6 +78,14 @@
 
 .results {
   min-width: 0;
+
+  // The previous results stay, dimmed, while the server finds the next ones.
+  > .list {
+    transition: opacity 0.2s ease;
+  }
+  &.searching > .list {
+    opacity: 0.55;
+  }
 }
 .booking-for {
   display: flex;

@@ -13,6 +13,7 @@ import { SettingsService } from '@core/settings.service';
 import { MeTitleStrategy } from '@core/title-strategy';
 import { AuthService } from '@services/auth.service';
 import { DbService } from '@services/db.service';
+import { DoctorService } from '@services/doctor.service';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -39,7 +40,11 @@ export const appConfig: ApplicationConfig = {
       if (!(await backend.detect())) return;
       // Created only now, so the data store starts as the server's cache and never
       // loads or writes the browser-only demo data.
-      injector.get(DbService).useCache();
+      const db = injector.get(DbService);
+      db.useCache();
+      // What every page lists: pages show their skeletons until it has loaded.
+      const catalogue = injector.get(DoctorService).loadCatalogue();
+      db.holdReady(catalogue.catch((err: unknown) => console.warn('[MediEase] Could not load the doctors', err)));
       await injector.get(AuthService).resume();
     }),
   ],

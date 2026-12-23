@@ -52,7 +52,7 @@
       </aside>
     }
 
-    <section class="results" id="doctor-results" [attr.aria-busy]="!ready()">
+    <section class="results" id="doctor-results" [class.searching]="searching() && ready()" [attr.aria-busy]="!ready() || searching()">
       <div class="results-head" #resultsTop>
         <div class="count-wrap">
           <h2 class="count" aria-live="polite">
@@ -65,9 +65,9 @@
               {{ 'doctors.search.loading' | t }}
             }
           </h2>
-          @if (ready() && results().length > pageSize) {
+          @if (ready() && total() > pageSize) {
             <p class="tiny muted range">
-              {{ 'pagination.showing' | t: { from: (page() - 1) * pageSize + 1, to: (page() - 1) * pageSize + visible().length, total: results().length } }}
+              {{ 'pagination.showing' | t: { from: (page() - 1) * pageSize + 1, to: (page() - 1) * pageSize + visible().length, total: total() } }}
             </p>
           }
         </div>
@@ -134,9 +134,18 @@
             </li>
           }
         </ol>
-        @if (results().length > pageSize) {
-          <me-pagination class="pager" [total]="results().length" [pageSize]="pageSize" [page]="page()" (pageChange)="setPage($event)" />
+        @if (total() > pageSize) {
+          <me-pagination class="pager" [total]="total()" [pageSize]="pageSize" [page]="page()" (pageChange)="setPage($event)" />
         }
+      } @else if (failed(); as why) {
+        <div class="empty card" animate.enter="anim-fade-up" role="alert">
+          <me-empty-state icon="wifi-off" tone="amber" [title]="'doctors.search.failed' | t" [message]="why | l10n">
+            <button type="button" class="btn btn-primary" (click)="retry()" [disabled]="searching()">
+              <me-icon name="rotate-ccw" [size]="16" />
+              {{ 'common.retry' | t }}
+            </button>
+          </me-empty-state>
+        </div>
       } @else {
         <div class="empty card" animate.enter="anim-fade-up">
           <me-empty-state icon="search-x" [title]="'doctors.empty.title' | t" [message]="'doctors.empty.message' | t">

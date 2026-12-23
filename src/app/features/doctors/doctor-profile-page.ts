@@ -90,7 +90,8 @@ export class DoctorProfilePage {
   private readonly bookPanel = viewChild<ElementRef<HTMLElement>>('bookPanel');
 
   protected readonly policies = POLICIES;
-  protected readonly ready = this.db.ready;
+  /** With the server, once the full profile has been read (a search result has less). */
+  protected readonly ready = computed(() => this.db.ready() && this.doctors.profileRead(this.id()));
   protected readonly inPatientArea = this.router.url.startsWith('/patient');
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
 
@@ -182,6 +183,37 @@ export class DoctorProfilePage {
     this.clock.now();
     return d ? this.doctors.availability(d.id, this.today(), POLICIES.bookingWindowDays) : [];
   });
+  /** With the server: the profile, the calendar's days and the chosen day's slots are read as they are shown. */
+  private readonly profileLoad = effect(() => {
+    const id = this.id();
+    if (id) untracked(() => void this.doctors.loadProfile(id).catch((err: unknown) => this.loadFailed(err)));
+  });
+  private readonly doctorId = computed(() => this.doctor()?.id);
+  private readonly daysLoad = effect((onCleanup) => {
+    const id = this.doctorId();
+    const from = this.today();
+    if (!id) return;
+    const ctrl = new AbortController();
+    onCleanup(() => ctrl.abort());
+    untracked(() => void this.doctors.loadAvailability(id, from, POLICIES.bookingWindowDays, ctrl.signal).catch(() => undefined));
+  });
+  private readonly slotsLoad = effect((onCleanup) => {
+    const id = this.doctorId();
+    const date = this.date();
+    if (!id || !date) return;
+    const ctrl = new AbortController();
+    onCleanup(() => ctrl.abort());
+    untracked(() => void this.doctors.loadSlots(id, date, ctrl.signal).catch(() => undefined));
+  });
+  protected readonly daysLoading = computed(() => {
+    const id = this.doctorId();
+    return !!id && !this.doctors.daysRead(id);
+  });
+  protected readonly slotsLoading = computed(() => {
+    const id = this.doctorId();
+    const date = this.date();
+    return !!id && !!date && !this.doctors.slotsRead(id, date);
+  });
   protected readonly firstFreeDay = computed<ISODate | null>(() => this.availability().find((a) => a.free > 0)?.date ?? null);
   protected readonly date = linkedSignal<ISODate | null>(() => this.firstFreeDay());
   protected readonly slots = computed(() => {
@@ -222,6 +254,10 @@ export class DoctorProfilePage {
 
   protected setMode(value: string | null): void {
     if (value === 'in-person' || value === 'video') this.mode.set(value);
+  }
+
+  private loadFailed(err: unknown): void {
+    this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
   }
 
   protected scrollToBooking(): void {
