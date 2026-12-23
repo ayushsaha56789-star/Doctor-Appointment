@@ -35,6 +35,12 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  servlet:
+    multipart:
+      # Medical record uploads: the file itself may be 10 MB (mediease.records.max-file-size);
+      # the extra megabyte is for the record's details sent alongside it.
+      max-file-size: 10MB
+      max-request-size: 11MB
   jackson:
     default-property-inclusion: non_null
 
@@ -77,6 +83,11 @@ mediease:
     allowed-origins: ${MEDIEASE_CORS_ORIGINS:}
   demo-data:
     enabled: ${MEDIEASE_DEMO_DATA:false}
+  records:
+    # PDF, PNG, JPG or WebP, checked from the file's first bytes, not its name.
+    max-file-size: 10MB
+    # Total size of the files one patient account may store (family members included).
+    storage-per-patient: 50MB
 
 springdoc:
   api-docs:

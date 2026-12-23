@@ -379,10 +379,40 @@ The order follows the development instructions in spec §21.
 - Simulated UPI, card, net banking, wallet and pay-later, including a simulated failure; refunds and receipts. Every payment is marked as simulated.
 - Background jobs: expire requests a doctor has not answered in 24 hours, mark missed visits, send appointment reminders.
 
-### Phase B6: Patient data
+### Phase B6: Patient data ✅
 - Profile and family members.
 - Medical records with file upload (type and size checks), shared only with the doctors the patient chooses.
 - Health reminders, medicine schedules and the dose log.
+
+**Result:**
+- Profile and family, under `/api/patient`:
+  - `GET` and `PUT /profile`. Every field is checked as the app's form checks it.
+    - Phone numbers are written the app's way (+91 98765 43210), and repeated allergies or conditions are dropped.
+    - The account's name, email and phone change with the profile.
+  - `/family` lists, adds, edits and removes family members, at most 20. A removed member stays on past records and visits but can't be chosen for anything new.
+- Edits can carry the version they were based on. An edit based on an older version is refused with `409`, so two tabs can't silently overwrite each other. This applies to the profile, family members, records, reminders and medicines.
+- Medical records, under `/api/patient/records`:
+  - A record can be added with or without a file. Records can be edited, deleted and filtered by family member, and a record's file can be replaced or removed.
+  - Files can be PDF, PNG, JPEG or WebP.
+    - Each file can be up to 10 MB, and each patient gets 50 MB in all.
+    - The type is read from the file's first bytes, not from its name or what the browser says.
+    - File names are cleaned, and the extension is made to match the type.
+  - Downloads are sent as attachments, with headers that stop the browser running them as a page.
+  - Files are kept in the PostgreSQL database, so no paid storage service is needed. The app does not encrypt them. This is a demo, so don't upload real medical documents.
+- Sharing:
+  - `PUT /{id}/shares` chooses which doctors may see a record. Only those doctors can list and open it, under `/api/doctor/records`, and removing a doctor takes effect at once.
+  - `GET /{id}/access` shows the patient which doctor viewed or downloaded the record, and when.
+  - Ready for booking (B4): a booking can share the records the patient picks with that doctor.
+- Health reminders, under `/api/patient/reminders`:
+  - Add, edit, delete, mark done and reopen. When a weekly, monthly or yearly reminder is done, it moves to its next date.
+  - Each booked visit gets its own reminder. It moves, finishes or disappears with the booking, and a new follow-up date replaces the old one. This is ready for booking (B4) and follow-ups (B7) to call.
+- Medicines, under `/api/patient/medicines`:
+  - Schedules have dose times, week days, start and end dates, and can be paused.
+  - `POST /from-prescription` turns a prescription into schedules: "1-0-1" becomes 08:00 and 21:00, and the course length sets the end date. Adding the same prescription twice is refused.
+  - `GET /doses` lists a day's doses as taken, skipped, due or upcoming. `PUT` and `DELETE /{id}/doses/{date}/{time}` mark a dose or undo it, for days up to today.
+  - `GET /adherence?days=` gives the share of due doses that were taken, over the last 1 to 90 days.
+- Reminders are shown only in the app. Nothing is sent by SMS or email.
+- 109 tests pass.
 
 ### Phase B7: Clinical
 - A doctor's patients, consultation notes (the private note is never shown to patients), prescriptions and follow-ups.
