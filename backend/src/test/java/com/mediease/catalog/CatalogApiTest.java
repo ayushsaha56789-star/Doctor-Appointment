@@ -103,6 +103,7 @@ class CatalogApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.items[0].specialist.en").exists())
                 .andExpect(jsonPath("$.items[0].portrait.skin").exists())
                 .andExpect(jsonPath("$.items[0].modes", hasItem("video")))
+                .andExpect(jsonPath("$.items[0].nextSlots", hasSize(CatalogService.NEXT_SLOTS)))
                 .andExpect(jsonPath("$.items[0].userId").doesNotExist())
                 .andExpect(jsonPath("$.items[0].status").doesNotExist())
                 .andExpect(jsonPath("$.items[0].blockedDates").doesNotExist());
@@ -125,7 +126,13 @@ class CatalogApiTest extends IntegrationTest {
         assertThat(ids(items("/api/doctors?language=tamil&size=50")))
                 .containsExactlyInAnyOrder("d4", "d9", "d15", "d17", "d22");
         assertThat(ids(items("/api/doctors?minExperience=20&size=50"))).containsExactlyInAnyOrder("d3", "d9", "d17", "d23");
-        assertThat(ids(items("/api/doctors?maxFee=500&size=50"))).containsExactlyInAnyOrder("d1", "d2", "d21", "d22");
+        // The fee limit is on the fee for the chosen consultation type, or the lowest fee offered.
+        assertThat(ids(items("/api/doctors?maxFee=500&size=50")))
+                .containsExactlyInAnyOrder("d1", "d2", "d6", "d7", "d8", "d15", "d16", "d18", "d21", "d22");
+        assertThat(ids(items("/api/doctors?maxFee=500&mode=in-person&size=50")))
+                .containsExactlyInAnyOrder("d1", "d2", "d21", "d22");
+        assertThat(ids(items("/api/doctors?maxFee=500&mode=video&size=50")))
+                .containsExactlyInAnyOrder("d1", "d2", "d6", "d7", "d8", "d15", "d16", "d18");
         assertThat(ids(items("/api/doctors?minRating=4.8&size=50")))
                 .containsExactlyInAnyOrder("d1", "d3", "d5", "d7", "d9", "d11", "d17", "d19");
         assertThat(ids(items("/api/doctors?mode=video&size=50"))).hasSize(21).doesNotContain("d17", "d21", "d22");
@@ -142,9 +149,13 @@ class CatalogApiTest extends IntegrationTest {
 
         assertThat(ids(items("/api/doctors?sort=rating&size=3"))).containsExactly("d3", "d17", "d11");
         List<Map<String, Object>> cheapest = items("/api/doctors?sort=fee-asc&size=50");
-        assertThat(cheapest.getFirst().get("id")).isEqualTo("d22");
-        assertThat(cheapest).extracting(d -> (Integer) d.get("fee")).isSorted();
-        assertThat(items("/api/doctors?sort=fee-desc").getFirst().get("id")).isEqualTo("d13");
+        assertThat(ids(cheapest).subList(0, 5)).containsExactly("d22", "d2", "d21", "d1", "d16");
+        assertThat(cheapest).extracting(CatalogApiTest::lowestFee).isSorted();
+        List<Map<String, Object>> cheapestVideo = items("/api/doctors?sort=fee-asc&mode=video&size=50");
+        assertThat(cheapestVideo.getFirst().get("id")).isEqualTo("d2");
+        assertThat(cheapestVideo).extracting(d -> (Integer) d.get("videoFee")).isSorted();
+        // Equal fees (d13 and d19 both start at ₹1,000) are ordered by the clinic fee.
+        assertThat(ids(items("/api/doctors?sort=fee-desc&size=2"))).containsExactly("d13", "d19");
         assertThat(items("/api/doctors?sort=experience").getFirst().get("id")).isEqualTo("d9");
 
         List<Map<String, Object>> soonest = items("/api/doctors?sort=availability&size=50");
@@ -359,6 +370,14 @@ class CatalogApiTest extends IntegrationTest {
 
         Map<String, Object> profile = getJson("/api/doctors/d1");
         assertThat(slotKey((Map<?, ?>) profile.get("nextSlot"))).isEqualTo(slotKey(next.getFirst()));
+        assertThat(((List<?>) profile.get("nextSlots")).stream().map(s -> slotKey((Map<?, ?>) s)).toList())
+                .isEqualTo(next.stream().map(CatalogApiTest::slotKey).toList());
+
+        // A card lists the same slots, the first of them as its next slot.
+        Map<String, Object> card = items("/api/doctors?hospitalId=h1&size=50").stream()
+                .filter(d -> d.get("id").equals("d1")).findFirst().orElseThrow();
+        assertThat(card.get("nextSlots")).isEqualTo(profile.get("nextSlots"));
+        assertThat(card.get("nextSlot")).isEqualTo(profile.get("nextSlot"));
     }
 
     @Test
@@ -403,6 +422,17 @@ class CatalogApiTest extends IntegrationTest {
 
     private static String slotKey(Map<?, ?> slot) {
         return slot.get("date") + " " + slot.get("time");
+    }
+
+    /** The fee the app shows on a card with no consultation type chosen: the lowest one offered. */
+    private static int lowestFee(Map<String, Object> doctor) {
+        List<?> modes = (List<?>) doctor.get("modes");
+        int fee = (Integer) doctor.get("fee");
+        int video = doctor.get("videoFee") == null ? fee : (Integer) doctor.get("videoFee");
+        if (modes.contains("video") && modes.contains("in-person")) {
+            return Math.min(fee, video);
+        }
+        return modes.contains("video") ? video : fee;
     }
 
     /** "~" sorts after every date, as doctors with no free slot come last. */

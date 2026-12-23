@@ -8,9 +8,11 @@ import com.mediease.catalog.CatalogViews.Hospital;
 import com.mediease.catalog.CatalogViews.Portrait;
 import com.mediease.catalog.CatalogViews.Specialization;
 import com.mediease.common.api.L10n;
+import com.mediease.common.db.DbJson;
 import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -21,7 +23,10 @@ import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Reads specializations, hospitals and active doctors. Only active doctors are ever returned. */
+/**
+ * Specializations, hospitals and doctors. Only active doctors are listed, counted or shown publicly;
+ * a doctor's own profile ({@link #anyDoctor}, {@link #updateProfile}) is the one exception.
+ */
 @Repository
 class CatalogRepository {
 
@@ -66,22 +71,23 @@ class CatalogRepository {
                        from jsonb_array_elements(s.common_concerns) c))) as content) hay
             """;
 
+    /** The fee sorts are by {@link #feeFor}, so they are not here. */
     private static final Map<String, String> ORDER_BY = Map.of(
             "relevance", "d.featured desc, d.rating * log(10.0, d.review_count + 10.0) desc",
             "rating", "d.rating desc, d.review_count desc",
             "experience", "d.experience_years desc",
-            "fee-asc", "d.fee asc",
-            "fee-desc", "d.fee desc",
             // Sorted again by next free slot once the slots are known.
             "availability", "d.featured desc");
 
     private final JdbcClient jdbc;
     private final JsonMapper jsonMapper;
+    private final DbJson json;
     private final DoctorCalendars calendars;
 
-    CatalogRepository(JdbcClient jdbc, JsonMapper jsonMapper, DoctorCalendars calendars) {
+    CatalogRepository(JdbcClient jdbc, JsonMapper jsonMapper, DbJson json, DoctorCalendars calendars) {
         this.jdbc = jdbc;
         this.jsonMapper = jsonMapper;
+        this.json = json;
         this.calendars = calendars;
     }
 
@@ -160,7 +166,7 @@ class CatalogRepository {
 
     // ---- Doctors ------------------------------------------------------------------------------
 
-    /** An active doctor as stored, with the hospital's place and the speciality's title. */
+    /** A doctor as stored, with the hospital's place, the speciality's title and the approval status. */
     record DoctorRow(String id, String name, String gender, String specializationId, L10n specialist,
                      String subSpecialty, List<String> qualifications, String registrationNo, int experienceYears,
                      List<String> languages, String hospitalId, String hospitalName, String city, String area, int fee,
@@ -168,7 +174,7 @@ class CatalogRepository {
                      List<String> expertise, List<String> services, List<Education> education,
                      List<ExperienceItem> experience, List<String> awards, boolean instantBooking,
                      boolean acceptingNewPatients, LocalDate joinedAt, Portrait portrait, boolean featured,
-                     DoctorCalendar calendar) {
+                     DoctorCalendar calendar, String status) {
     }
 
     /** Active doctors matching the filters (all but availability), in the search's order. */
@@ -199,8 +205,9 @@ class CatalogRepository {
             sql.append(" and d.experience_years >= :experience");
             params.put("experience", search.minExperience());
         }
+        String fee = feeFor(search.mode());
         if (search.maxFee() != null) {
-            sql.append(" and d.fee <= :maxFee");
+            sql.append(" and ").append(fee).append(" <= :maxFee");
             params.put("maxFee", search.maxFee());
         }
         if (search.minRating() != null) {
@@ -219,8 +226,29 @@ class CatalogRepository {
             sql.append(" and strpos(hay.content, :w").append(i).append(") > 0");
             params.put("w" + i, search.words().get(i));
         }
-        sql.append(" order by ").append(ORDER_BY.get(search.sort())).append(", d.sort_order, d.id");
+        String order = switch (search.sort()) {
+            case "fee-asc" -> fee + " asc, d.fee asc";
+            case "fee-desc" -> fee + " desc, d.fee desc";
+            default -> ORDER_BY.get(search.sort());
+        };
+        sql.append(" order by ").append(order).append(", d.sort_order, d.id");
         return jdbc.sql(sql.toString()).params(params).query((rs, n) -> doctor(rs)).list();
+    }
+
+    /**
+     * The fee the fee filter and sorts compare, as the app does: the fee for the chosen consultation
+     * type (a video fee falls back to the clinic fee), or with none chosen the lowest fee offered.
+     */
+    private static String feeFor(String mode) {
+        String video = "coalesce(d.video_fee, d.fee)";
+        if ("in-person".equals(mode)) {
+            return "d.fee";
+        }
+        if ("video".equals(mode)) {
+            return video;
+        }
+        return "(case when 'in-person' = any(d.modes) and 'video' = any(d.modes) then least(d.fee, " + video + ")"
+                + " when 'video' = any(d.modes) then " + video + " else d.fee end)";
     }
 
     /** Featured doctors first, then the best rated. */
@@ -238,6 +266,40 @@ class CatalogRepository {
                 .optional();
     }
 
+    /** A doctor at any status: only for that doctor's own profile. */
+    Optional<DoctorRow> anyDoctor(String id) {
+        return jdbc.sql(DOCTORS + " where d.id = :id").param("id", id).query((rs, n) -> doctor(rs)).optional();
+    }
+
+    /** A checked profile edit; {@code videoFee} is null when video consultations are not offered. */
+    record ProfileEdit(L10n bio, int fee, Integer videoFee, List<String> modes, List<String> languages,
+                       List<String> expertise, List<String> services, List<String> awards) {
+    }
+
+    /**
+     * Saves what a doctor edits on their profile page. {@code version} is left alone: it guards the
+     * hours and booking settings, which a profile save does not touch.
+     */
+    void updateProfile(String id, ProfileEdit edit) {
+        jdbc.sql("""
+                        update doctors
+                           set bio = %s, fee = :fee, video_fee = :videoFee, modes = %s, languages = %s,
+                               expertise = %s, services = %s, awards = %s
+                         where id = :id""".formatted(DbJson.jsonb("bio"), DbJson.textArray("modes"),
+                        DbJson.textArray("languages"), DbJson.textArray("expertise"), DbJson.textArray("services"),
+                        DbJson.textArray("awards")))
+                .param("id", id)
+                .param("bio", json.write(edit.bio()))
+                .param("fee", edit.fee())
+                .param("videoFee", edit.videoFee(), Types.INTEGER)
+                .param("modes", json.write(edit.modes()))
+                .param("languages", json.write(edit.languages()))
+                .param("expertise", json.write(edit.expertise()))
+                .param("services", json.write(edit.services()))
+                .param("awards", json.write(edit.awards()))
+                .update();
+    }
+
     /** Languages spoken by active doctors, alphabetically. */
     List<String> languages() {
         return jdbc.sql("select distinct unnest(languages) as language from doctors where status = 'active' order by language")
@@ -245,9 +307,11 @@ class CatalogRepository {
                 .list();
     }
 
-    /** The highest in-person fee of an active doctor (0 when there are none). */
+    /** The highest fee of an active doctor, clinic or video (0 when there are none). */
     int maxFee() {
-        return jdbc.sql("select coalesce(max(fee), 0) from doctors where status = 'active'").query(Integer.class).single();
+        return jdbc.sql("select coalesce(max(greatest(fee, coalesce(video_fee, fee))), 0) from doctors where status = 'active'")
+                .query(Integer.class)
+                .single();
     }
 
     private DoctorRow doctor(ResultSet rs) throws SQLException {
@@ -262,7 +326,7 @@ class CatalogRepository {
                 jsonMapper.readValue(rs.getString("experience"), EXPERIENCE), strings(rs.getArray("awards")),
                 rs.getBoolean("instant_booking"), rs.getBoolean("accepting_new_patients"),
                 rs.getObject("joined_at", LocalDate.class), jsonMapper.readValue(rs.getString("portrait"), Portrait.class),
-                rs.getBoolean("featured"), calendars.read(rs));
+                rs.getBoolean("featured"), calendars.read(rs), rs.getString("status"));
     }
 
     // ---- Helpers ------------------------------------------------------------------------------
