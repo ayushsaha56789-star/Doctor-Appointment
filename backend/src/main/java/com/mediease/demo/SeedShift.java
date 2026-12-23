@@ -1,16 +1,20 @@
 package com.mediease.demo;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
  * Moves the DEMO DATA's dates so it reads as current: calendar dates move by whole days, and
- * timestamps move by the same number of days but never past now. Fields are named by path:
+ * timestamps move by the same number of days but never past now. Requests still waiting for the
+ * doctor keep their age instead (see {@link #apply}). Fields are named by path:
  * {@code a.b} is a nested field and {@code a[]} every element of a list.
  * <p>
  * Dates of birth, years in a doctor's education or career and a hospital's founding year are
@@ -47,15 +51,62 @@ final class SeedShift {
     private SeedShift() {
     }
 
-    /** Shifts the listed fields of {@code db} in place. */
-    static void apply(Map<String, List<Map<String, Object>>> db, long days, Instant now) {
+    /**
+     * Shifts the listed fields of {@code db} in place. {@code anchor} is the moment the seed was
+     * written for, and {@code days} the calendar days from its date to today's.
+     * <p>
+     * Requests still waiting for the doctor keep their age instead: each was made as long before
+     * {@code now} as it was before the anchor, and its payment and any notice or activity about it
+     * move with it. Moved by whole days only, a request could be more than 24 hours old as soon as
+     * the demo loads, and the timers would expire it at once.
+     */
+    static void apply(Map<String, List<Map<String, Object>>> db, Instant anchor, long days, Instant now) {
         UnaryOperator<Object> date = value -> LocalDate.parse((String) value).plusDays(days).toString();
-        UnaryOperator<Object> instant = value -> {
-            Instant moved = Instant.parse((String) value).plus(days, ChronoUnit.DAYS);
+        shift(db, DATES, date);
+        shift(db, INSTANTS, later(Duration.ofDays(days), now));
+        Duration late = Duration.between(anchor.plus(days, ChronoUnit.DAYS), now);
+        if (late.isPositive()) {
+            keepRequestsWaiting(db, later(late, now));
+        }
+    }
+
+    /** Moves an instant on by {@code by}, but never past now. */
+    private static UnaryOperator<Object> later(Duration by, Instant now) {
+        return value -> {
+            Instant moved = Instant.parse((String) value).plus(by);
             return (moved.isAfter(now) ? now : moved).toString();
         };
-        shift(db, DATES, date);
-        shift(db, INSTANTS, instant);
+    }
+
+    private static void keepRequestsWaiting(Map<String, List<Map<String, Object>>> db, UnaryOperator<Object> change) {
+        Set<Object> ids = new HashSet<>();
+        Set<Object> targets = new HashSet<>();
+        for (Map<String, Object> appointment : db.getOrDefault("appointments", List.of())) {
+            if ("pending".equals(appointment.get("status"))) {
+                ids.add(appointment.get("id"));
+                targets.add("Appointment " + appointment.get("code"));
+                for (String path : INSTANTS.get("appointments")) {
+                    update(appointment, List.of(path.split("\\.")), change);
+                }
+            }
+        }
+        for (Map<String, Object> payment : db.getOrDefault("payments", List.of())) {
+            if (ids.contains(payment.get("appointmentId"))) {
+                update(payment, List.of("createdAt"), change);
+            }
+        }
+        for (Map<String, Object> notification : db.getOrDefault("notifications", List.of())) {
+            // Links end with the appointment's id, as in /patient/appointments/a7.
+            if (notification.get("link") instanceof String link
+                    && ids.contains(link.substring(link.lastIndexOf('/') + 1))) {
+                update(notification, List.of("createdAt"), change);
+            }
+        }
+        for (Map<String, Object> entry : db.getOrDefault("activity", List.of())) {
+            if (targets.contains(entry.get("target"))) {
+                update(entry, List.of("at"), change);
+            }
+        }
     }
 
     private static void shift(Map<String, List<Map<String, Object>>> db, Map<String, List<String>> fields,

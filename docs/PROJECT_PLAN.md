@@ -433,8 +433,9 @@ The order follows the development instructions in spec §21.
 - A doctor can no longer accept a request that has expired; it is refused with `409` and a message saying so. Declining it is still allowed.
 - `GET /api/config` now includes `missedAfterHours` (24).
 - The DEMO DATA ages like real data: its requests expire 24 hours after they were made, and its unfinished visits are marked missed a day after they end.
+  - When it loads, a request still waiting keeps the age it had in the sample, so none expires at once, whatever the time of day.
 - Nothing is sent by SMS or email; notifications are saved for the app.
-- 130 tests pass.
+- 132 tests pass.
 
 ### Phase B6: Patient data ✅
 - Profile and family members.

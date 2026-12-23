@@ -96,7 +96,7 @@ public class DemoDataSeeder implements ApplicationRunner {
         Instant anchor = Instant.parse((String) seed.get("anchor"));
         Instant now = clock.instant();
         long shiftDays = ChronoUnit.DAYS.between(LocalDate.ofInstant(anchor, zone), LocalDate.ofInstant(now, zone));
-        SeedShift.apply(db, shiftDays, now);
+        SeedShift.apply(db, anchor, shiftDays, now);
 
         String passwordHash = passwordEncoder.encode((String) seed.get("demoPassword"));
         insert(USERS, db.get("users"), Map.of("hash", passwordHash));
