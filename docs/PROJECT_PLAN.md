@@ -601,9 +601,30 @@ The order follows the development instructions in spec §21.
 - Rooms are held in memory, which suits the single server this project deploys.
 - 195 tests pass.
 
-### Phase B12: MediAssist on the server
+### Phase B12: MediAssist on the server ✅
 - The same rule-based assistant and emergency guidance as the app, plus answers from the user's own data (next appointment, today's medicines).
 - No diagnosis, no prescribing; a clear "not a doctor" notice. There is a plug-in point for a free or self-hosted AI later.
+
+**Result:**
+- Endpoints:
+  - Signed in: `GET /api/assist/greeting?lang=` and `POST /api/assist/messages` (`{message, lang}`).
+  - Guests: `GET /api/assist/guest/greeting` and `POST /api/assist/guest/messages`, with no sign-in.
+  - The greeting gives the provider's id, the notice ("Informational helper, not a doctor" and the disclaimer), the welcome reply and the quick actions. A message gets one reply: intent, severity (`normal`, `caution` or `emergency`), paragraphs, bullets, buttons, follow-up chips and whether to show the disclaimer. It has the same shape as the app's `AssistantReply`.
+  - Messages are 1–500 characters; `lang` is `en` or `hi`, and a message written in Devanagari is answered in Hindi. Messages are not stored or logged.
+  - At most 20 messages a minute per account, or per client address for guests (`429` with `Retry-After`).
+- The rules are the app's engine, ported word for word: safety first, then the how-to intents, symptom-to-specialist routing, personal facts and small talk.
+  - The safety checks run in the service before any provider, so an emergency, a mention of self-harm, or a request to diagnose, prescribe or change treatment always gets the fixed safety reply. Emergency replies put the 112 and 108 call buttons first.
+  - Six replies are worded for the server: the data is kept on the server, not in the browser (privacy, records), reset links are recorded rather than emailed (account help), the video call is live (video, doctor consultation), and demo accounts are listed by email only. The demo password is never sent; the reply points to the README.
+- Personal facts come from the database, never guessed. An unknown fact sends the user to the right page instead of claiming there are none.
+  - A patient: the next 4 visits that are pending or confirmed and not over, soonest first, and today's next dose of their own medicines.
+  - A doctor: today's visits (not declined or cancelled) and the booking requests waiting for an answer.
+  - An admin: the doctor profiles waiting for approval.
+  - Everyone: unread notifications. Dates read "Today", "Tomorrow" or "Fri, 18 Dec" in the hospital's time zone; Hindi uses सुबह, दोपहर, शाम or रात instead of AM and PM.
+- `AssistantProvider` is the plug-in point for a free or self-hosted model later; `RuleBasedAssistant` (`rule-based-v1`) is the only one, and no API key is needed.
+- Parity with the app: `node scripts/assist-parity.mjs` runs the app's TypeScript engine over every chip and about 140 more messages, in both languages, for guests and each role with and without facts, and writes `backend/src/test/resources/assist/parity.json` (4,564 cases). `AssistParityTest` checks the server gives the same replies; the six reworded intents are compared on intent and severity only. Run the script again after changing either engine.
+  - One known difference: for October in Hindi, Java's locale data writes "अक्तू॰" and the browser's writes "अक्टू॰". It appears only in a visit's date label.
+- Tests cover the safety rules, words that must not trigger them ("collapse the sidebar", "booked by accident", "emergency contact"), routing ("heartburn" to gastroenterology, a child's rash to pediatrics, a child's toothache to dentistry), every chip leading to a real answer, the facts, validation, the limit, and that no reply contains the demo password.
+- 220 tests pass.
 
 ### Phase B13: Connect the app and deploy
 - The app's services call the API instead of localStorage, keeping the same screens.
@@ -614,6 +635,7 @@ The order follows the development instructions in spec §21.
   - `POST /api/auth/change-password` answers `200` with a new access token, shaped like a sign-in but without a new cookie. Use it from then on, since the old one is refused with `signed-out`. A `409` `conflict` from it means the password was already changed, so nothing more is needed.
   - The video room page gets a ticket, opens `/ws/video` with it, and uses the ICE servers that come with it. It follows "perfect negotiation", using the `polite` flag from `ready`. Get a new ticket each time it reconnects. After an `end`, reconnect only for `not-responding` or `shutdown`, or for `signed-out` once the token is refreshed (B11). The join button uses `videoJoinEarlyMinutes` and `videoRoomOpenAfterMinutes` from `/api/config`.
   - The booking flow should show the server's `coupon` field error, since the prototype lets WELCOME50 apply to any booking. Send a new `Idempotency-Key` for each new booking, and the same one only when retrying it unchanged.
+  - MediAssist (B12): a `RemoteAssistant` in the app calls `/api/assist` (the guest endpoints when signed out) and shows the server's notice, greeting and quick actions. The app no longer builds facts from localStorage. Its local engine stays only for when the API can't be reached. The app's own texts still say data stays in the browser (the FAQ's "runs entirely in your browser", the privacy and records answers), and its demo-accounts answer shows the demo password. Update them to match the server's wording.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 
