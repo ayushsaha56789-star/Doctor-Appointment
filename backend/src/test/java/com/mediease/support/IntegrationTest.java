@@ -38,12 +38,17 @@ public abstract class IntegrationTest {
 
     /** An access token like the ones sign-in issues (phase B2), for a user id and role. */
     protected String token(String userId, String role) {
+        return token(userId, role, Duration.ofMinutes(15));
+    }
+
+    /** An access token that runs out after {@code lifetime}. */
+    protected String token(String userId, String role, Duration lifetime) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer("mediease")
                 .subject(userId)
                 .issuedAt(now)
-                .expiresAt(now.plus(Duration.ofMinutes(15)))
+                .expiresAt(now.plus(lifetime))
                 .claim("role", role)
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

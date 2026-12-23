@@ -8,6 +8,9 @@ mediease:
     allowed-origins: ${MEDIEASE_CORS_ORIGINS:http://localhost:4200}
   demo-data:
     enabled: ${MEDIEASE_DEMO_DATA:true}
+  mail:
+    # No email is sent, so locally the log is where a reset link can be opened.
+    log-full: true
 
 logging:
   level:

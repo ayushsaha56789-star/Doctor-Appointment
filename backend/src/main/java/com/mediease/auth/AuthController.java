@@ -24,8 +24,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Sign-in for every role. Register, login, refresh and logout are public; the rest need an access
- * token. The refresh token is set and read only as the {@code mediease_refresh} cookie.
+ * Sign-in for every role. Register, login, refresh, logout and the forgotten-password pair are
+ * public; the rest need an access token. The refresh token is set and read only as the
+ * {@code mediease_refresh} cookie.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -33,11 +34,13 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
 
     private final AuthService auth;
+    private final PasswordResetService resets;
     private final OriginCheck originCheck;
     private final RefreshCookie cookie;
 
-    AuthController(AuthService auth, OriginCheck originCheck, RefreshCookie cookie) {
+    AuthController(AuthService auth, PasswordResetService resets, OriginCheck originCheck, RefreshCookie cookie) {
         this.auth = auth;
+        this.resets = resets;
         this.originCheck = originCheck;
         this.cookie = cookie;
     }
@@ -98,6 +101,24 @@ class AuthController {
                                         String token) {
         auth.changePassword(jwt.getSubject(), body, token);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/forgot-password")
+    @Operation(summary = "Ask for a password-reset link (recorded in the email outbox, not sent)", description = """
+            Always 202 with the same message, whether or not an account uses the email. For an active             account, a link to {app}/reset-password#token=... valid for 30 minutes is recorded in the outbox,             at most 3 an hour; asking again ends the earlier link. Counts toward the sign-in attempts of the             address.""")
+    ResponseEntity<PasswordResetService.ResetRequested> forgotPassword(@Valid @RequestBody ForgotPasswordRequest body,
+                                                                       HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).cacheControl(CacheControl.noStore())
+                .body(resets.forgotPassword(body, request.getRemoteAddr()));
+    }
+
+    @PostMapping("/reset-password")
+    @Operation(summary = "Choose a new password with a reset link's token", description = """
+            Ends every sign-in of the account and signs no one in: sign in with the new password next.             400 reset-link-invalid: the link expired, was used or was replaced by a newer one.""")
+    ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest body, HttpServletRequest request) {
+        resets.resetPassword(body, request.getRemoteAddr());
+        // A sign-in in this browser has just ended, so its cookie is of no further use.
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookie.clear()).build();
     }
 
     @PutMapping("/onboarding")

@@ -3,10 +3,12 @@ package com.mediease.auth;
 import com.mediease.activity.ActivityLog;
 import com.mediease.activity.ActivityLog.Actor;
 import com.mediease.activity.ActivityLog.Level;
+import com.mediease.common.api.L10n;
 import com.mediease.common.error.ApiException;
 import com.mediease.common.error.ErrorCode;
 import com.mediease.common.id.Ids;
 import com.mediease.common.time.ClinicTime;
+import com.mediease.notification.Notifications;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
@@ -41,6 +43,8 @@ public class AuthService {
     private final ActivityLog activity;
     private final PasswordEncoder passwords;
     private final AuthProperties properties;
+    private final AccountEmails emails;
+    private final Notifications notifications;
     private final Clock clock;
     private final TransactionTemplate tx;
     /** Checked when no account has the email, so a sign-in takes about as long either way. */
@@ -48,7 +52,8 @@ public class AuthService {
 
     AuthService(AccountRepository accounts, RefreshTokens refreshTokens, AccessTokens accessTokens, RefreshCookie cookie,
                 LoginThrottle throttle, ActivityLog activity, PasswordEncoder passwords, AuthProperties properties,
-                Clock clock, PlatformTransactionManager transactionManager) {
+                AccountEmails emails, Notifications notifications, Clock clock,
+                PlatformTransactionManager transactionManager) {
         this.accounts = accounts;
         this.refreshTokens = refreshTokens;
         this.accessTokens = accessTokens;
@@ -57,6 +62,8 @@ public class AuthService {
         this.activity = activity;
         this.passwords = passwords;
         this.properties = properties;
+        this.emails = emails;
+        this.notifications = notifications;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactionManager);
         byte[] random = new byte[24];
@@ -166,7 +173,8 @@ public class AuthService {
 
     /**
      * Changes the password and ends the account's other sign-ins. The sign-in whose cookie came
-     * with the request stays; access tokens already issued elsewhere run out within minutes.
+     * with the request stays; access tokens already issued elsewhere run out within minutes. The
+     * owner gets a notification and an email (recorded in the outbox, not sent).
      */
     void changePassword(String userId, ChangePasswordRequest in, String currentRefreshToken) {
         if (Inputs.tooLongForBcrypt(in.newPassword())) {
@@ -186,6 +194,13 @@ public class AuthService {
             accounts.updatePasswordHash(userId, hash);
             refreshTokens.revokeAllFor(userId, keepFamily);
             activity.record(actor(account), "user.password-changed", account.name());
+            notifications.push(userId, Notifications.Type.ACCOUNT,
+                    L10n.of("Your password was changed", "आपका पासवर्ड बदल दिया गया"),
+                    L10n.of("Your other sign-ins were ended. If this wasn’t you, reset your password and contact support.",
+                            "आपके बाकी साइन-इन बंद कर दिए गए। अगर यह आपने नहीं किया, तो पासवर्ड रीसेट करें और सहायता "
+                                    + "से संपर्क करें।"),
+                    null);
+            emails.passwordChanged(account, false);
         });
     }
 

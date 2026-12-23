@@ -94,6 +94,21 @@ mediease:
     enabled: ${MEDIEASE_TIMERS:true}
     interval: PT1M
     initial-delay: PT30S
+  notifications:
+    # A quiet live stream gets a comment this often, so proxies keep it open; the account's
+    # status is checked at the same time.
+    heartbeat: 25s
+    # Live streams (browser tabs) one account may have open; a new one beyond this ends the oldest.
+    max-streams-per-user: 5
+  mail:
+    # Nothing is emailed: each email is recorded in the outbox instead. Links in emails point
+    # here (never at the request's Host header).
+    app-url: ${MEDIEASE_APP_URL:http://localhost:4200}
+    # Write each email in full, links included, to the log. The dev profile turns this on.
+    log-full: false
+  password-reset:
+    ttl: 30m
+    max-per-hour: 3
 
 springdoc:
   api-docs:

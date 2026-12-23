@@ -344,7 +344,7 @@ The order follows the development instructions in spec §21.
 - Role areas: `/api/patient/**`, `/api/doctor/**` and `/api/admin/**` are open only to that role.
 - 59 tests pass, and GitHub Actions now builds and tests the backend on every push.
 - Not in B2:
-  - Forgotten-password reset waits for the email outbox (B8). The app's demo reset sets a new password with no proof of identity, which a real server must not do.
+  - Forgotten-password reset waits for the email outbox (B8, now done). The app's demo reset sets a new password with no proof of identity, which a real server must not do.
   - Editing name, email and phone is part of profiles (B6).
 
 ### Phase B3: Doctors, hospitals and availability ✅
@@ -476,10 +476,33 @@ The order follows the development instructions in spec §21.
 - A doctor's patients, consultation notes (the private note is never shown to patients), prescriptions and follow-ups.
 - A doctor's schedule, blocked dates and booking settings.
 
-### Phase B8: Notifications
+### Phase B8: Notifications ✅
 - In-app notifications, unread counts and mark as read, pushed live with Server-Sent Events.
 - An email outbox that records what would be sent. Nothing is actually emailed.
 - Forgotten-password reset with a one-time, short-lived link recorded in the outbox.
+
+**Result:**
+- Notifications, under `/api/notifications`, for every role:
+  - `GET` lists the account's notifications, newest first, 20 at a time. It can show unread ones only or one type, and counts all, unread and each type, as the app's notifications page does.
+  - `GET /unread-count` gives the bell's number.
+  - Mark one as read or unread, mark all as read, remove one, or remove all. Each answers with the new unread count. Another account's notification is `404`.
+- Live updates with `GET /api/notifications/stream` (Server-Sent Events):
+  - A new notification appears in every open tab of the account, and the unread count follows reads and removals in other tabs.
+  - Events are sent only after the change is saved, so a booking that fails sends nothing.
+  - The stream ends when the access token runs out, telling the app to refresh it and connect again. It also ends at once if the account is suspended.
+  - Each account may have 5 streams (tabs) open; a sixth ends the oldest. A quiet stream gets a keep-alive every 25 seconds.
+  - Streams are held in memory, which suits the single server this project deploys.
+- Email outbox:
+  - Nothing is emailed. Every email the server would send is recorded in the `email_outbox` table, in English and Hindi, and kept for 30 days.
+  - One-time links are hidden in the stored copy, so reading the outbox can't take over an account. Admins can read it at `GET /api/admin/outbox`.
+  - In local development the log also shows each email in full, so a reset link can be opened there.
+- Forgotten password:
+  - `POST /api/auth/forgot-password` gives the same answer whether or not an account uses the email, so it can't be used to find accounts.
+  - For an active account, it records a link to the app's `/reset-password` page that works once, for 30 minutes. Each account gets at most 3 links an hour, and a new link ends the earlier ones.
+  - Only a hash of the link's token is stored. The token sits after `#` in the link, which browsers never send to a server.
+  - `POST /api/auth/reset-password` sets the new password and ends every sign-in of the account. It also lifts a sign-in lock on the email. The account gets a notification and an email. It doesn't sign anyone in.
+  - Changing the password in the app also records an email and a notification.
+- 150 tests pass.
 
 ### Phase B9: Reviews and support
 - Reviews only after a completed visit, within 30 days, one per visit; doctor replies, helpful votes and moderation.
@@ -499,6 +522,9 @@ The order follows the development instructions in spec §21.
 ### Phase B13: Connect the app and deploy
 - The app's services call the API instead of localStorage, keeping the same screens.
 - Deployment to Render and Neon, security headers, and updated README, FAQ and help text.
+- Notes from earlier phases:
+  - The app needs a `/reset-password` page that reads the token after `#token=`, removes it from the address bar, and sends it with the new password (B8). Deployments set `MEDIEASE_APP_URL` so the links point at the app.
+  - Read the live stream with `fetch()`, since it needs the access token in a header, which `EventSource` can't send.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

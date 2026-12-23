@@ -43,7 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
  * <ul>
  *   <li>Public: {@code GET /api/config}, {@code GET /api/content/**}, the catalogue
  *       ({@code GET /api/specializations/**}, {@code /api/hospitals/**} and {@code /api/doctors/**},
- *       plural), register, login, refresh and logout under {@code /api/auth}, health and info, API
+ *       plural), register, login, refresh, logout, forgot-password and reset-password under
+ *       {@code /api/auth}, health and info, API
  *       docs, and the Angular app's own files (everything outside {@code /api}). A token sent to a public endpoint is ignored, so an
  *       expired one does not get in the way of signing in again.</li>
  *   <li>Role areas: {@code /api/patient/**}, {@code /api/doctor/**} (singular) and
@@ -70,7 +71,9 @@ class SecurityConfig {
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/register"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/login"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/refresh"),
-            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/logout"));
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/logout"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/forgot-password"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/reset-password"));
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper jsonMapper, AccountStatusCache accountStatus)

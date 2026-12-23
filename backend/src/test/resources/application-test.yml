@@ -13,6 +13,9 @@ mediease:
   timers:
     # Tests run the timers themselves, over their own doctors only, so the shared demo data stays put.
     enabled: false
+  notifications:
+    # Live-stream tests see a keep-alive and the account checks quickly.
+    heartbeat: 300ms
 
 logging:
   level:
