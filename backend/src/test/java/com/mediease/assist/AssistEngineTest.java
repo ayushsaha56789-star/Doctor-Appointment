@@ -187,6 +187,32 @@ class AssistEngineTest {
     }
 
     @Test
+    void longRunsOfCombiningMarksAreCheap() {
+        // Real text has at most two marks in a row; ordinary Hindi is unchanged.
+        assertThat(Rx.normalize("क" + "ु".repeat(10))).isEqualTo(" कुु ");
+        assertThat(Rx.normalize("chest́́ pain")).isEqualTo(" chest pain ");
+        assertThat(Rx.normalize("café naïve")).isEqualTo(" café naïve ");
+        assertThat(Rx.normalize("हुं क्षत्रिय दर्द सीने में")).isEqualTo(" हुं क्षत्रिय दर्द सीने में ");
+        // Before the cap, 500 marks took about ten seconds of CPU per reply.
+        long start = System.nanoTime();
+        for (String marks : List.of("́".repeat(500), "ु".repeat(500), "्".repeat(500), "क" + "ु".repeat(499))) {
+            for (String role : ROLES) {
+                assertThat(reply(role, marks).intent()).isEqualTo("fallback");
+            }
+        }
+        assertThat(System.nanoTime() - start).isLessThan(2_000_000_000L);
+    }
+
+    @Test
+    void lettersBothEnginesReadAlike() {
+        assertThat(Rx.normalize("having a ſeizure")).isEqualTo(" having a seizure ");
+        assertThat(Rx.normalize("hİgh BP")).isEqualTo(" high bp ");
+        assertThat(reply(AssistContext.GUEST, "having a ſeizure").intent()).isEqualTo("safety.emergency");
+        assertThat(reply(AssistContext.GUEST, "hİgh BP").intent()).isEqualTo("symptom.route");
+        assertThat(reply(AssistContext.GUEST, "chest́ pain").intent()).isEqualTo("safety.emergency");
+    }
+
+    @Test
     void safetyRunsBeforeAnyProvider() {
         AssistantProvider careless = new AssistantProvider() {
             @Override

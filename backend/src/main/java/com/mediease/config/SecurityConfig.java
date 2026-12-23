@@ -90,7 +90,7 @@ class SecurityConfig {
      */
     static final String PERMISSIONS_POLICY = "camera=(self), microphone=(self), geolocation=(self), "
             + "clipboard-write=(self), fullscreen=(self), display-capture=(), payment=(), usb=(), serial=(), "
-            + "bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()";
+            + "bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=()";
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper jsonMapper, AccountStatusCache accountStatus,

@@ -110,6 +110,9 @@ const MESSAGES = [
   // Small talk and odd input.
   'hi', 'hello there', 'namaste', 'नमस्ते', 'thanks', 'धन्यवाद', 'bye', 'how are you', 'what can you do', 'help', 'ok', 'हां',
   'who are you', 'are you a real doctor', 'आप कौन हैं', '', '   ', 'asdfgh qwerty', 'hiiii!!!', 'Good morning', '??',
+  // Letters the two regex engines read differently, and runs of combining marks.
+  'having a ſeizure', 'ſtomach pain', 'hİgh BP', 'İ have a fever', '́'.repeat(500), 'ु'.repeat(500),
+  'chest́́́́ pain', 'क' + 'ु'.repeat(80) + ' सिर में दर्द', 'book ' + '́'.repeat(200) + ' a doctor',
 ];
 
 // The server words these replies for itself (its data lives on the server, not in the browser, and

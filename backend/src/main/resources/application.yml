@@ -19,9 +19,11 @@ spring:
       # connections lets it sleep; a request reopens one.
       minimum-idle: 0
       maximum-pool-size: ${DB_POOL_SIZE:5}
-      idle-timeout: 60s
-      max-lifetime: 10m
-      connection-timeout: 20s
+      # In milliseconds: Hikari's own setters take numbers, not "60s". 1 minute, 10 minutes, and
+      # 20 seconds, which covers a sleeping database waking up.
+      idle-timeout: 60000
+      max-lifetime: 600000
+      connection-timeout: 20000
   jpa:
     open-in-view: false
     hibernate:

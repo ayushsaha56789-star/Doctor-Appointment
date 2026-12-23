@@ -11,6 +11,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -166,6 +167,23 @@ public class GlobalExceptionHandler {
             }
         }
         if (EXCLUSION_VIOLATION.equals(state)) {
+            return ErrorResponses.entity(ErrorCode.SLOT_TAKEN, null, Map.of(), request);
+        }
+        return ErrorResponses.entity(ErrorCode.CONFLICT, null, Map.of(), request);
+    }
+
+    /**
+     * Two transactions that each waited for the other: PostgreSQL ends one of them (40P01). Two
+     * bookings of one slot can do this while checking the appointments' exclusion constraint, and
+     * then the other booking wins, so the loser hears that the slot was taken. Other lock failures
+     * (a serialization failure, a lock timeout) are a conflict the client may retry.
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    ResponseEntity<ApiErrorResponse> handleLockFailure(PessimisticLockingFailureException ex, HttpServletRequest request) {
+        String detail = String.valueOf(ex.getMostSpecificCause().getMessage());
+        log.warn("Lock failure on {} {} (SQLSTATE {}): {}", request.getMethod(), request.getRequestURI(), sqlState(ex),
+                detail.replace('\n', ' '));
+        if (detail.contains("exclusion constraint") && detail.contains("\"appointments\"")) {
             return ErrorResponses.entity(ErrorCode.SLOT_TAKEN, null, Map.of(), request);
         }
         return ErrorResponses.entity(ErrorCode.CONFLICT, null, Map.of(), request);

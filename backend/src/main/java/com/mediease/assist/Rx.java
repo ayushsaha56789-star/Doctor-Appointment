@@ -21,6 +21,10 @@ final class Rx {
     private static final Pattern PUNCTUATION = Pattern.compile("[^\\p{L}\\p{M}\\p{N}'\\s]");
     private static final Pattern REPEATS = Pattern.compile("([a-z])\\1{2,}");
     private static final Pattern SPACES = Pattern.compile("\\s+");
+    /** Combining marks left on a plain letter after NFC, such as the dot "İ" keeps in lower case. */
+    private static final Pattern LATIN_MARKS = Pattern.compile("([a-z])\\p{M}+");
+    /** Three or more combining marks in a row; real text has at most two. */
+    private static final Pattern MARK_RUNS = Pattern.compile("(\\p{M}{2})\\p{M}+");
     private static final Pattern DEVANAGARI = Pattern.compile("[\\u0900-\\u097F]");
     private static final int FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
 
@@ -49,9 +53,18 @@ final class Rx {
      * Lower-cases, folds Hindi variants, unifies apostrophes, strips punctuation and squeezes
      * letters repeated 3+ times ("hiii" → "hi"). The result is padded with single spaces so
      * patterns can anchor on " word ".
+     *
+     * <p>Combining marks are where the engines' word boundaries differ: JavaScript ends a word
+     * at a mark, Java counts the mark as part of the word, and at each {@code \b} next to one it
+     * walks back over the whole run of marks, so a long run made one reply take seconds. So marks
+     * still left on a plain letter after NFC are dropped ("chest́ pain", or the dot "İ" keeps in
+     * lower case), other runs are cut to two (real text has at most two), and the long s is
+     * folded (ſ → s), which JavaScript matches as "s". The app does the same.
      */
     static String normalize(String input) {
-        String s = foldHindi(Normalizer.normalize(input, Normalizer.Form.NFC).toLowerCase(Locale.ROOT));
+        String s = Normalizer.normalize(input, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace('ſ', 's');
+        s = LATIN_MARKS.matcher(foldHindi(s)).replaceAll("$1");
+        s = MARK_RUNS.matcher(s).replaceAll("$1");
         s = APOSTROPHES.matcher(s).replaceAll("'");
         s = PUNCTUATION.matcher(s).replaceAll(" ");
         s = REPEATS.matcher(s).replaceAll("$1");

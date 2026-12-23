@@ -27,9 +27,17 @@ const foldHindi = (s: string): string => s.replace(/़/g, '').replace(/ँ/g, '
  * Lower-cases, folds Hindi variants, unifies apostrophes, strips punctuation and
  * squeezes letters repeated 3+ times ("hiii" → "hi", "plzzz" → "plz").
  * The result is padded with single spaces so patterns can anchor on " word ".
+ *
+ * Combining marks are where this engine and the server's differ, so marks
+ * still left on a plain letter after NFC are dropped ("chest́ pain", or the dot
+ * "İ" keeps in lower case), other runs are cut to two (real text has at most
+ * two; the server's regex engine slows down on long runs), and the long s is
+ * folded (ſ → s). Kept in step with the server's Rx.normalize.
  */
 export function normalize(input: string): string {
-  const s = foldHindi(input.normalize('NFC').toLowerCase())
+  const s = foldHindi(input.normalize('NFC').toLowerCase().replace(/ſ/g, 's'))
+    .replace(/([a-z])\p{M}+/gu, '$1')
+    .replace(/(\p{M}{2})\p{M}+/gu, '$1')
     .replace(/[’‘`´]/g, "'")
     .replace(/[^\p{L}\p{M}\p{N}'\s]/gu, ' ')
     .replace(/([a-z])\1{2,}/g, '$1')
