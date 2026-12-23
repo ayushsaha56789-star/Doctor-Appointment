@@ -2,6 +2,8 @@
 mediease:
   jwt:
     allow-generated-secret: true
+  auth:
+    secure-cookie: ${MEDIEASE_SECURE_COOKIE:false}
   cors:
     allowed-origins: ${MEDIEASE_CORS_ORIGINS:http://localhost:4200}
   demo-data:

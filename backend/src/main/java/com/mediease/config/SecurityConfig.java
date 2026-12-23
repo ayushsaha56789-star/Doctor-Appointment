@@ -1,5 +1,7 @@
 package com.mediease.config;
 
+import com.mediease.auth.AccountStatusCache;
+import com.mediease.auth.Role;
 import com.mediease.common.error.ErrorCode;
 import com.mediease.common.error.ErrorResponses;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,6 +15,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -21,9 +24,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -32,19 +41,35 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Stateless security with short-lived bearer access tokens (HS256 JWT, {@code role} claim).
  * <ul>
- *   <li>Public: {@code GET /api/config}, {@code GET /api/content/**}, health and info, API docs,
- *       and the Angular app's own files (everything outside {@code /api}).</li>
- *   <li>Everything else under {@code /api} needs a valid token. Later phases add role rules here.</li>
+ *   <li>Public: {@code GET /api/config}, {@code GET /api/content/**}, register, login, refresh and
+ *       logout under {@code /api/auth}, health and info, API docs, and the Angular app's own files
+ *       (everything outside {@code /api}). A token sent to a public endpoint is ignored, so an
+ *       expired one does not get in the way of signing in again.</li>
+ *   <li>Role areas: {@code /api/patient/**}, {@code /api/doctor/**} and {@code /api/admin/**} need
+ *       that role. Endpoints shared by roles check access per record.</li>
+ *   <li>Everything else under {@code /api} needs a valid token of an account that still exists
+ *       and is not suspended ({@link AccountStatusFilter}).</li>
  * </ul>
  * CSRF protection is off because API calls authenticate with a bearer header, not a cookie. The
- * refresh-token cookie (phase B2) is limited to {@code /api/auth}, is SameSite=Strict and its
- * endpoints check the Origin header.
+ * refresh-token cookie is limited to {@code /api/auth}, is SameSite=Strict, and the endpoints that
+ * act on it alone check the Origin header.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
 class SecurityConfig {
 
+    /** Endpoints anyone may call, signed in or not. */
+    static final RequestMatcher PUBLIC_API = new OrRequestMatcher(
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/config"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/content/**"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/register"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/login"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/refresh"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/logout"));
+
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper jsonMapper) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper jsonMapper, AccountStatusCache accountStatus)
+            throws Exception {
         AuthenticationEntryPoint entryPoint = (request, response, ex) -> {
             boolean badToken = ex instanceof InvalidBearerTokenException;
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, badToken ? "Bearer error=\"invalid_token\"" : "Bearer");
@@ -63,7 +88,10 @@ class SecurityConfig {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/config", "/api/content/**").permitAll()
+                        .requestMatchers(PUBLIC_API).permitAll()
+                        .requestMatchers("/api/patient/**").hasRole(Role.PATIENT.value())
+                        .requestMatchers("/api/doctor/**").hasRole(Role.DOCTOR.value())
+                        .requestMatchers("/api/admin/**").hasRole(Role.ADMIN.value())
                         .requestMatchers("/api", "/api/**").authenticated()
                         .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/actuator/**").denyAll()
@@ -71,11 +99,19 @@ class SecurityConfig {
                         // The Angular app's files and routes, and Spring's /error page.
                         .anyRequest().permitAll())
                 .oauth2ResourceServer(rs -> rs
+                        .bearerTokenResolver(bearerTokenResolver())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(deniedHandler))
-                .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler));
+                .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))
+                .addFilterAfter(new AccountStatusFilter(accountStatus, jsonMapper), BearerTokenAuthenticationFilter.class);
         return http.build();
+    }
+
+    /** Reads the bearer header, except on public endpoints, where a stale token must not cause a 401. */
+    private static BearerTokenResolver bearerTokenResolver() {
+        DefaultBearerTokenResolver header = new DefaultBearerTokenResolver();
+        return request -> PUBLIC_API.matches(request) ? null : header.resolve(request);
     }
 
     /** Maps the {@code role} claim to a single {@code ROLE_<role>} authority, e.g. ROLE_patient. */
@@ -117,8 +153,8 @@ class SecurityConfig {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
-    private static void write(JsonMapper jsonMapper, HttpServletRequest request, HttpServletResponse response,
-                              ErrorCode code) throws IOException {
+    static void write(JsonMapper jsonMapper, HttpServletRequest request, HttpServletResponse response,
+                      ErrorCode code) throws IOException {
         response.setStatus(code.status().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");

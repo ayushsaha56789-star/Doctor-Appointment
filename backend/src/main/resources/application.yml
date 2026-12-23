@@ -55,6 +55,22 @@ mediease:
     issuer: mediease
     # Only the dev profile may fall back to a generated, temporary secret.
     allow-generated-secret: false
+  auth:
+    # "Keep me signed in" lasts 30 days from the last use; otherwise 12 hours, and the cookie
+    # also ends when the browser closes.
+    remember-ttl: 30d
+    session-ttl: 12h
+    reuse-grace: 30s
+    # The refresh cookie travels over HTTPS only. The dev profile turns this off for plain http://localhost.
+    secure-cookie: ${MEDIEASE_SECURE_COOKIE:true}
+    # Five wrong passwords for one email within 10 minutes lock it for 15 minutes.
+    max-failed-logins: 5
+    failure-window: 10m
+    lockout: 15m
+    # Sign-in and registration attempts from one address. X-Forwarded-For can be forged, so this
+    # is a brake, not a wall; the per-email lock is what protects an account.
+    max-attempts-per-ip: 30
+    ip-window: 5m
   cors:
     # Only needed when the app runs on another origin (the Angular dev server). Production serves
     # the app and the API from one origin, so this list is empty there.

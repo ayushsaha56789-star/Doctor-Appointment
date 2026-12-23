@@ -319,10 +319,33 @@ The order follows the development instructions in spec §21.
 - The database itself refuses two overlapping pending or confirmed bookings for one doctor.
 - `./mvnw spring-boot:test-run` starts in about 40 seconds with only Java installed.
 
-### Phase B2: Accounts and roles
+### Phase B2: Accounts and roles ✅
 - Register, sign in, refresh, sign out, current user, change password, finish onboarding.
 - Role rules for patient, doctor and admin endpoints; suspended accounts are refused.
 - Sign-in attempts are rate-limited.
+
+**Result:**
+- Endpoints under `/api/auth`: `register`, `login`, `refresh`, `logout`, `me`, `change-password` and `onboarding`. They follow the app's rules: only patients register, every field is checked as the app's forms check it, and each sign-in, registration, sign-out and password change is written to the activity log.
+- Sign-in sessions:
+  - The access token lasts 15 minutes.
+  - The refresh token is stored only as a hash. It travels in an httpOnly, SameSite=Strict cookie limited to `/api/auth`, and is replaced on every refresh.
+  - "Keep me signed in" lasts 30 days from the last use. Otherwise a sign-in lasts 12 hours and ends when the browser closes.
+- Stolen-token protection:
+  - A refresh token used again after it was replaced ends that whole sign-in and is logged. Two tabs refreshing at the same moment get 30 seconds of grace.
+  - Refresh and sign-out refuse requests from other sites.
+- Changing the password ends the account's other sign-ins.
+- Suspended accounts:
+  - Every request checks that the account still exists with the same role and is not suspended. A suspended account is refused within seconds, not when its token runs out.
+  - Signing in or refreshing as a suspended account is refused.
+- Rate limits:
+  - Five wrong passwords for one email within 10 minutes lock it for 15 minutes (`429` with `Retry-After`), whether or not the account exists.
+  - Each address gets 30 attempts every 5 minutes.
+  - An unknown email takes as long to refuse as a wrong password, so it cannot be used to find accounts.
+- Role areas: `/api/patient/**`, `/api/doctor/**` and `/api/admin/**` are open only to that role.
+- 59 tests pass, and GitHub Actions now builds and tests the backend on every push.
+- Not in B2:
+  - Forgotten-password reset waits for the email outbox (B8). The app's demo reset sets a new password with no proof of identity, which a real server must not do.
+  - Editing name, email and phone is part of profiles (B6).
 
 ### Phase B3: Doctors, hospitals and availability
 - Specializations, hospitals and doctor search, with the app's filters, sorting and paging; doctor profiles.
@@ -349,6 +372,7 @@ The order follows the development instructions in spec §21.
 ### Phase B8: Notifications
 - In-app notifications, unread counts and mark as read, pushed live with Server-Sent Events.
 - An email outbox that records what would be sent. Nothing is actually emailed.
+- Forgotten-password reset with a one-time, short-lived link recorded in the outbox.
 
 ### Phase B9: Reviews and support
 - Reviews only after a completed visit, within 30 days, one per visit; doctor replies, helpful votes and moderation.

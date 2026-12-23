@@ -3,6 +3,9 @@ mediease:
   jwt:
     secret: test-only-secret-that-is-long-enough-for-hs256-signing
     allow-generated-secret: false
+  auth:
+    # All tests share one address; the per-address limit has its own test.
+    max-attempts-per-ip: 1000
   cors:
     allowed-origins: http://localhost:4200
   demo-data:

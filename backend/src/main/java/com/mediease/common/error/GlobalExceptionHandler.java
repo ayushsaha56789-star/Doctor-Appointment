@@ -11,6 +11,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -55,6 +56,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ApiErrorResponse> handleApi(ApiException ex, HttpServletRequest request) {
         return ErrorResponses.entity(ex.errorCode(), ex.localized(), ex.fields(), request);
+    }
+
+    @ExceptionHandler(RateLimitedException.class)
+    ResponseEntity<ApiErrorResponse> handleRateLimited(RateLimitedException ex, HttpServletRequest request) {
+        return ResponseEntity.status(ex.errorCode().status())
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(ex.retryAfterSeconds()))
+                .body(ErrorResponses.body(ex.errorCode(), ex.localized(), ex.fields(), request));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -18,7 +18,12 @@ Only the map tiles (OpenStreetMap) need an internet connection. Everything else 
 
 ## Backend (in progress)
 
-The API server lives in [backend/](backend/). It is being built in phases B1–B13, listed in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md#backend-phases-b1b13-in-progress). Phase B1 (foundation) is done: the database schema, error format, security, configuration and content endpoints, and the DEMO DATA loader.
+The API server lives in [backend/](backend/). It is being built in phases B1–B13, listed in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md#backend-phases-b1b13-in-progress) and explained in [docs/MediEase-Backend-Plan.pdf](docs/MediEase-Backend-Plan.pdf). Done so far:
+
+- **B1, foundation:** the database schema, error format, security, configuration and content endpoints, and the DEMO DATA loader.
+- **B2, accounts and roles:** register, sign in, refresh, sign out, change password and the welcome tour flag. Patient, doctor and admin areas are separated, a suspended account is refused at once, and repeated wrong passwords lock the email for 15 minutes.
+
+Every push that changes `backend/` is built and tested by GitHub Actions ([.github/workflows/backend.yml](.github/workflows/backend.yml)).
 
 Requirements: Java 21. Nothing else: Maven comes with the project and the database is started for you.
 
@@ -32,12 +37,13 @@ cd backend
 - `spring-boot:test-run` starts an embedded PostgreSQL 17 and loads the same sample data as the app, with dates moved to today. Everything is lost when it stops.
 - To use your own PostgreSQL instead, copy `backend/.env.example` to `backend/.env`, set `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`, and run `./mvnw spring-boot:run`.
 - Production needs `SPRING_PROFILES_ACTIVE=prod` and `MEDIEASE_JWT_SECRET` (a random value of at least 32 characters). DEMO DATA is off in production unless `MEDIEASE_DEMO_DATA=true`.
+- The demo accounts sign in with the password `Demo@123`, as in the app. Try it in Swagger UI: `POST /api/auth/login`, then press **Authorize** and paste the `accessToken`.
 
 | Area | Choice |
 |---|---|
 | Framework | Java 21, Spring Boot 4.2 |
 | Database | PostgreSQL 17, schema managed by Flyway |
-| Security | Spring Security, short-lived JWT access tokens, BCrypt passwords |
+| Security | Spring Security, 15-minute JWT access tokens, a rotating refresh token in an httpOnly cookie, BCrypt passwords |
 | API docs | OpenAPI and Swagger UI |
 | Tests | JUnit 5 and MockMvc on an embedded PostgreSQL (no Docker) |
 
@@ -155,5 +161,6 @@ src/app/
 
 - [docs/MediEase-Project-Overview.pdf](docs/MediEase-Project-Overview.pdf): the whole project in plain language, with a summary of every build phase (22 pages).
 - [docs/MediEase-User-Guide.pdf](docs/MediEase-User-Guide.pdf): step-by-step help for patients, doctors and admins, with screenshots (37 pages).
+- [docs/MediEase-Backend-Plan.pdf](docs/MediEase-Backend-Plan.pdf): the backend plan and architecture, phase by phase.
 - [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md): the phased build plan and its status.
 - [docs/BACKEND_INTEGRATION.md](docs/BACKEND_INTEGRATION.md): notes for the backend team (endpoints, data models, what to replace).

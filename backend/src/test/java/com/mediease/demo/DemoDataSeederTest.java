@@ -66,8 +66,12 @@ class DemoDataSeederTest extends IntegrationTest {
                 Map.entry("reviews", "reviews"), Map.entry("notifications", "notifications"),
                 Map.entry("reminders", "reminders"), Map.entry("medicines", "medicine_schedules"),
                 Map.entry("activity", "activity_log"), Map.entry("tickets", "support_tickets"));
-        tables.forEach((collection, table) ->
-                assertThat(count("select count(*) from " + table)).as(table).isEqualTo(seed.get(collection).size()));
+        // Other tests share the database and add rows of their own (accounts, activity), so count the seed's ids.
+        tables.forEach((collection, table) -> {
+            List<String> ids = seed.get(collection).stream().map(row -> (String) row.get("id")).toList();
+            assertThat(jdbc.sql("select count(*) from " + table + " where id in (:ids)").param("ids", ids)
+                    .query(Long.class).single()).as(table).isEqualTo(ids.size());
+        });
 
         assertThat(count("select count(*) from appointment_events")).isEqualTo(nested("appointments", "history"));
         assertThat(count("select count(*) from dose_logs")).isEqualTo(nested("medicines", "log"));
@@ -77,7 +81,9 @@ class DemoDataSeederTest extends IntegrationTest {
 
     @Test
     void everyAccountHasTheDemoPasswordAsABcryptHash() {
-        List<String> hashes = jdbc.sql("select distinct password_hash from users").query(String.class).list();
+        List<String> ids = seed.get("users").stream().map(row -> (String) row.get("id")).toList();
+        List<String> hashes = jdbc.sql("select distinct password_hash from users where id in (:ids)").param("ids", ids)
+                .query(String.class).list();
         assertThat(hashes).hasSize(1);
         assertThat(hashes.getFirst()).startsWith("{bcrypt}");
         assertThat(passwordEncoder.matches(demoPassword, hashes.getFirst())).isTrue();
