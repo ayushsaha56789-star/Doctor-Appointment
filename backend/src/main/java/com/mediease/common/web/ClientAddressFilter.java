@@ -6,6 +6,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -29,6 +32,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * {@code -Host}, {@code -Port}) are still applied afterwards by Spring's {@code ForwardedHeaderFilter}.
  *
  * <p>An entry that is not an IP address is never used: the connection's address stands in.
+ *
+ * <p>An IPv6 client is counted by its /64 network, written {@code 2001:db8:0:1::}. A home line or a
+ * phone usually gets at least a /64 to itself and can pick any address in it, so counting addresses
+ * one by one would let it skip every limit. The same address spelled differently ({@code 2001:DB8::7},
+ * {@code 2001:db8:0:0:0:0:0:7}) counts once, and {@code ::ffff:a.b.c.d} counts as {@code a.b.c.d}.
  */
 public final class ClientAddressFilter extends OncePerRequestFilter {
 
@@ -42,9 +50,12 @@ public final class ClientAddressFilter extends OncePerRequestFilter {
      */
     private static final String OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
     private static final Pattern IPV4 = Pattern.compile("(?:" + OCTET + "\\.){3}" + OCTET);
-    /** Hex groups and colons, with an optional IPv4 tail. Java reads anything with a colon as an address. */
+    /**
+     * Hex groups and colons, with an optional IPv4 tail: only the characters an IPv6 address may
+     * have. Whether they make one ({@code 1::2::3} does not) is settled when it is read.
+     */
     private static final Pattern IPV6 = Pattern.compile(
-            "[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?::(?:" + OCTET + "\\.){3}" + OCTET + ")?");
+            "[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){1,7}(?::(?:" + OCTET + "\\.){3}" + OCTET + ")?");
 
     private final int hops;
     /** The fewest X-Forwarded-For entries any request has carried, for the start-up check in the log. */
@@ -72,6 +83,10 @@ public final class ClientAddressFilter extends OncePerRequestFilter {
 
     String clientAddress(HttpServletRequest request) {
         String connection = request.getRemoteAddr();
+        String own = connection != null ? key(connection) : null;
+        if (own != null) {
+            connection = own;
+        }
         if (hops == 0) {
             return connection;
         }
@@ -88,11 +103,38 @@ public final class ClientAddressFilter extends OncePerRequestFilter {
             // It did not come through every proxy (a health check from inside the host, say).
             return connection;
         }
-        String address = bare(entries.get(entries.size() - hops));
+        String address = key(entries.get(entries.size() - hops));
         return address != null ? address : connection;
     }
 
-    /** The address without IPv6 brackets or a port, or null if it is not an IP address. */
+    /**
+     * What the limits count: an IPv4 address as it is, an IPv6 address as its /64 network. Null if
+     * the entry is not an IP address.
+     */
+    static String key(String entry) {
+        String s = bare(entry);
+        if (s == null || s.indexOf(':') < 0) {
+            return s;
+        }
+        InetAddress address;
+        try {
+            // In brackets Java reads it as an IPv6 literal or refuses it: it never looks up a host name.
+            address = InetAddress.getByName("[" + s + "]");
+        } catch (UnknownHostException e) {
+            return null;
+        }
+        if (address instanceof Inet4Address) {
+            return address.getHostAddress(); // ::ffff:a.b.c.d
+        }
+        byte[] b = address.getAddress();
+        StringBuilder network = new StringBuilder();
+        for (int i = 0; i < 8; i += 2) {
+            network.append(Integer.toHexString((b[i] & 0xff) << 8 | (b[i + 1] & 0xff))).append(':');
+        }
+        return network.append(':').toString();
+    }
+
+    /** The address without IPv6 brackets or a port, or null if it does not look like an IP address. */
     private static String bare(String entry) {
         String s = entry;
         if (s.startsWith("[")) {

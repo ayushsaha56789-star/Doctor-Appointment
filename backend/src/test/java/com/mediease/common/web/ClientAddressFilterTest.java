@@ -75,9 +75,36 @@ class ClientAddressFilterTest {
     @Test
     void portsAndBracketsAreDropped() throws Exception {
         assertThat(pass(request("203.0.113.7:5000"), 1).getRemoteAddr()).isEqualTo("203.0.113.7");
-        assertThat(pass(request("[2001:db8::1]:443"), 1).getRemoteAddr()).isEqualTo("2001:db8::1");
-        assertThat(pass(request("2001:db8::7"), 1).getRemoteAddr()).isEqualTo("2001:db8::7");
-        assertThat(pass(request("::ffff:203.0.113.7"), 1).getRemoteAddr()).isEqualTo("::ffff:203.0.113.7");
+        assertThat(pass(request("[2001:db8:0:1::1]:443"), 1).getRemoteAddr()).isEqualTo("2001:db8:0:1::");
+        assertThat(pass(request("[2001:db8:0:1::1]"), 1).getRemoteAddr()).isEqualTo("2001:db8:0:1::");
+        assertThat(pass(request("::ffff:203.0.113.7"), 1).getRemoteAddr()).isEqualTo("203.0.113.7");
+    }
+
+    @Test
+    void anIpv6ClientIsCountedByItsNetwork() throws Exception {
+        // Any address in one /64, however it is written, is the same client.
+        for (String entry : new String[] {
+            "2001:db8:0:1::7", "2001:db8:0:1:ffff:1:2:3", "2001:DB8:0:1::7", "2001:0db8:0000:0001:0:0:0:7", "2001:db8::1:0:0:0:9"
+        }) {
+            assertThat(pass(request(entry), 1).getRemoteAddr()).as(entry).isEqualTo("2001:db8:0:1::");
+        }
+        assertThat(pass(request("2001:db8:0:2::7"), 1).getRemoteAddr()).isEqualTo("2001:db8:0:2::");
+        assertThat(pass(request("2001:db8::7"), 1).getRemoteAddr()).isEqualTo("2001:db8:0:0::");
+        assertThat(pass(request("::1.2.3.4"), 1).getRemoteAddr()).isEqualTo("0:0:0:0::");
+
+        // The connection's own address is counted the same way.
+        MockHttpServletRequest direct = new MockHttpServletRequest();
+        direct.setRemoteAddr("2001:db8:0:1:0:0:0:9");
+        assertThat(pass(direct, 0).getRemoteAddr()).isEqualTo("2001:db8:0:1::");
+        direct.setRemoteAddr("0:0:0:0:0:0:0:1");
+        assertThat(pass(direct, 0).getRemoteAddr()).isEqualTo("0:0:0:0::");
+    }
+
+    @Test
+    void colonsAndHexThatAreNoAddressFallBackToTheConnection() throws Exception {
+        for (String entry : new String[] {":::::::", "::::", "1::2::3", ":1:", "ffff::ffff::", "fffff::1", "1:2:3:4:5:6:7:8:9", "[2001:db8::1"}) {
+            assertThat(pass(request(entry), 1).getRemoteAddr()).as(entry).isEqualTo(PROXY);
+        }
     }
 
     @Test
