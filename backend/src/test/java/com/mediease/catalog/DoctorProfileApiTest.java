@@ -22,6 +22,8 @@ class DoctorProfileApiTest extends ClinicTest {
 
     private static final String BIO_EN = "Family physician with a calm, practical approach to everyday health.";
     private static final String BIO_HI = "रोज़मर्रा की सेहत के लिए शांत और व्यावहारिक पारिवारिक चिकित्सक।";
+    private static final String LONG_AWARD =
+            "Lifetime Contribution to Heart Health, Western India Cardiac Society (fictional), 2021";
 
     @Test
     void aDoctorReadsTheirProfileWhileAwaitingApproval() throws Exception {
@@ -68,6 +70,10 @@ class DoctorProfileApiTest extends ClinicTest {
                 .andExpect(jsonPath("$.services", contains("Health check-ups")))
                 .andExpect(jsonPath("$.awards", hasSize(0)));
 
+        // Awards may be longer than the other entries, as the seeded ones are.
+        body.put("awards", List.of(LONG_AWARD));
+        putAs(doctor.token(), body).andExpect(status().isOk()).andExpect(jsonPath("$.awards", contains(LONG_AWARD)));
+
         // Search reads the saved profile; the hours' version is left alone.
         mvc.perform(MockMvcRequestBuilders.get("/api/doctors").param("q", "zygomycosis"))
                 .andExpect(jsonPath("$.items[*].id", contains(doctor.id())))
@@ -111,12 +117,13 @@ class DoctorProfileApiTest extends ClinicTest {
             many.add("Service " + i);
         }
         body.put("services", many);
-        body.put("awards", List.of("x".repeat(61)));
+        body.put("expertise", List.of("x".repeat(61)));
+        body.put("awards", List.of("x".repeat(121)));
 
         Map<String, Object> error = read(putAs(doctor.token(), body).andExpect(status().isBadRequest()).andReturn());
         @SuppressWarnings("unchecked")
         Map<String, Object> fields = (Map<String, Object>) ((Map<String, Object>) error.get("error")).get("fields");
-        assertThat(fields).containsKeys("bio.en", "bio.hi", "fee", "languages", "services");
+        assertThat(fields).containsKeys("bio.en", "bio.hi", "fee", "languages", "services", "expertise[0]");
         assertThat(fields.keySet()).anyMatch(k -> k.startsWith("modes"));
         assertThat(fields.keySet()).anyMatch(k -> k.startsWith("awards"));
 

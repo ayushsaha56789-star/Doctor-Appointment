@@ -43,12 +43,14 @@ public record DoctorProfileRequest(
         List<@Size(max = DoctorProfileRequest.ITEM_LENGTH, message = "Use at most 60 characters.") String> services,
 
         @Size(max = DoctorProfileRequest.MAX_ITEMS, message = "List at most 20 awards.")
-        List<@Size(max = DoctorProfileRequest.ITEM_LENGTH, message = "Use at most 60 characters.") String> awards) {
+        List<@Size(max = DoctorProfileRequest.AWARD_LENGTH, message = "Use at most 120 characters.") String> awards) {
 
     static final int FEE_MIN = 100;
     static final int FEE_MAX = 10_000;
     static final int MAX_ITEMS = 20;
     static final int ITEM_LENGTH = 60;
+    /** An award names the body and year as well, as in "Excellence in Primary Care, … Forum, 2022". */
+    static final int AWARD_LENGTH = 120;
 
     public DoctorProfileRequest {
         modes = TextInputs.labels(modes);
