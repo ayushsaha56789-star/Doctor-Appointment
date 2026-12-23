@@ -24,7 +24,13 @@ While the last backend phase is under way, the app uses the server only when ask
 2. In another terminal, run `npm start`. It passes `/api` on to `http://localhost:8080`.
 3. Open http://localhost:4200/?api=1. The browser remembers the choice; http://localhost:4200/?api=0 goes back to the browser-only data.
 
-So far, signing in, registering, signing out and password reset go through the server. A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step.
+So far these go through the server:
+- signing in, registering, signing out and password reset;
+- the doctor catalogue, reviews and support tickets;
+- the patient's profile, family, records and reminders;
+- the doctor's profile, consultation notes, prescriptions, follow-ups and hours.
+
+A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: booking, appointments, payments, notifications, video, MediAssist and admin.
 
 ## Backend (in progress)
 

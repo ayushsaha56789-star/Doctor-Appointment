@@ -62,8 +62,11 @@ export class RecordDocs {
 
   context(record: MedicalRecord): RecordContext {
     const appointment = this.appointments.byId(record.appointmentId);
-    const rx = appointment ? this.appointments.prescription(appointment.prescriptionId) : undefined;
-    const doctor = appointment ? this.doctors.byId(appointment.doctorId) : undefined;
+    // With the server the visit may not be cached, while its prescription is.
+    const rx =
+      (appointment ? this.appointments.prescription(appointment.prescriptionId) : undefined) ??
+      (record.appointmentId ? this.appointments.prescriptions().find((p) => p.appointmentId === record.appointmentId) : undefined);
+    const doctor = this.doctors.byId(appointment?.doctorId ?? rx?.doctorId);
     const hospital = this.doctors.hospital(appointment?.hospitalId ?? doctor?.hospitalId);
     const spec = doctor ? this.doctors.specialization(doctor.specializationId) : undefined;
     const member = record.memberId ? this.patients.member(record.memberId) : undefined;

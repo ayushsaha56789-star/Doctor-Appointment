@@ -664,6 +664,13 @@ The order follows the development instructions in spec §21.
   - Settings: with the server, the demo-data section says the data is kept on the server, and there is no reset button.
   - Checked in headless Chrome against the backend: 18 checks covering sign-in, reload, reset links, sign-out and the browser-only mode.
 - **B13.2, reviews and support tickets through the server ✅**: the patient's and doctor's review pages, a profile's published reviews and helpful votes, and help-center tickets, signed in or as a guest.
+- **B13.2, patient data, consultations and the doctor's hours through the server ✅**
+  - Patient: the profile, family members, health records and reminders. Record files are uploaded to the server and downloaded when opened. Medicine schedules include marking a dose as taken and undoing it, and adding the medicines from a prescription.
+  - Saves send back the version they read. A save over a newer one (from another tab) is refused, and the app reads the data again.
+  - Doctor: a visit's notes and prescription, and follow-up dates, are saved on the server. The consult page reads them when it opens and shows the server's field errors on its forms. The record viewer downloads a patient's file when it is opened.
+  - Doctor: the availability page reads and saves the weekly hours, slot length, days off and booking settings. It counts the bookings still on the saved days off.
+  - The API calls were checked with the demo accounts against the backend: saves, version conflicts, field errors and dose marks.
+  - These wait for the appointments to come from the server: the doctor's patient list, patient details, follow-ups and prescriptions pages, and the visits in the patient's records timeline.
 - **B13.3, the doctor catalogue through the server ✅**
   - Backend: `GET` and `PUT /api/doctor/profile`, the signed-in doctor's own profile with its approval status (readable while pending). Saving replaces the bio, fees, consultation types, languages, expertise, services and awards; text is trimmed and repeated list entries dropped. The video fee is required with video and removed without it.
   - Backend: the fee limit and fee sorting use the fee for the chosen consultation type, or the lowest fee the doctor offers, as the app's cards show. Cards and profiles list the 3 soonest free slots (`nextSlots`).
@@ -672,7 +679,7 @@ The order follows the development instructions in spec §21.
   - A doctor's profile page reads the profile, the month's free days and the chosen day's slots from the server, with loading states on the calendar and slot list. Times now too soon to book are shown as past. A doctor who isn't listed shows "Doctor not found".
   - The doctor's profile page saves through the server and shows its field errors. Awards may be up to 120 characters (the other list entries 60), as the sample awards are.
   - Checked in headless Chrome against the backend (search, pages, the filter count, a profile's days and slots, saving the doctor's profile and its errors) and without the server.
-- Next: each area switched from localStorage to the API: booking, appointments, payments, notifications, video and MediAssist, and the patient, clinical and admin areas.
+- Next: each area switched from localStorage to the API: booking, appointments, payments, notifications, video and MediAssist, the doctor's patient lists and follow-ups, and the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 
