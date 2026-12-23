@@ -24,6 +24,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -49,6 +50,9 @@ public class GlobalExceptionHandler {
 
     /** PostgreSQL's SQLSTATE for an exclusion-constraint violation. Only appointments use one. */
     private static final String EXCLUSION_VIOLATION = "23P01";
+
+    /** PostgreSQL's SQLSTATE class for data exceptions, such as a number out of range. */
+    private static final String DATA_EXCEPTION_CLASS = "22";
 
     private record KnownConstraint(String name, ErrorCode code) {
     }
@@ -145,6 +149,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ApiErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex, HttpServletRequest request) {
+        String state = sqlState(ex);
+        // Spring reports PostgreSQL's data errors (class 22: a value out of range, a negative
+        // OFFSET) as integrity violations too. Those are a value the code should have refused, not
+        // a race with another request, so they must not read "changed in the meantime".
+        if (state != null && state.startsWith(DATA_EXCEPTION_CLASS)) {
+            log.error("Database rejected a value on {} {} (SQLSTATE {})", request.getMethod(), request.getRequestURI(),
+                    state, ex);
+            return ErrorResponses.entity(ErrorCode.INTERNAL, null, Map.of(), request);
+        }
         String detail = String.valueOf(ex.getMostSpecificCause().getMessage());
         log.warn("Data integrity violation on {}: {}", request.getRequestURI(), detail);
         for (KnownConstraint known : KNOWN_CONSTRAINTS) {
@@ -152,10 +165,20 @@ public class GlobalExceptionHandler {
                 return ErrorResponses.entity(known.code(), null, Map.of(), request);
             }
         }
-        if (EXCLUSION_VIOLATION.equals(sqlState(ex))) {
+        if (EXCLUSION_VIOLATION.equals(state)) {
             return ErrorResponses.entity(ErrorCode.SLOT_TAKEN, null, Map.of(), request);
         }
         return ErrorResponses.entity(ErrorCode.CONFLICT, null, Map.of(), request);
+    }
+
+    /**
+     * The client went away while its response was being written, typically a closed tab ending a
+     * live notification stream. Nothing can be sent, so nothing is, and it is not an error.
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    ResponseEntity<ApiErrorResponse> handleClientGone(AsyncRequestNotUsableException ex, HttpServletRequest request) {
+        log.debug("Client went away on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return null;
     }
 
     @ExceptionHandler(Exception.class)
