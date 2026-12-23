@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { ClockService } from '@core/clock.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -10,6 +11,7 @@ import { AppointmentService } from '@services/appointment.service';
 import { AuthService } from '@services/auth.service';
 import { isApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
+import { ScheduleService } from '@services/schedule.service';
 import { DateLabelPipe, Time12Pipe } from '@shared/pipes/format.pipes';
 import { Calendar } from '@shared/ui/calendar';
 import { Icon } from '@shared/ui/icon';
@@ -303,7 +305,16 @@ function sortRanges(ranges: readonly TimeRange[]): TimeRange[] {
 
       <div class="savebar" [class.dirty]="dirty()" role="region" [attr.aria-label]="'common.save' | t">
         <p class="save-state" aria-live="polite">
-          @if (invalid()) {
+          @if (!scheduleRead()) {
+            @if (readFailed()) {
+              <me-icon name="circle-alert" [size]="18" class="bad" />
+              {{ 'drs.av.readFailed' | t }}
+              <button type="button" class="btn btn-ghost btn-sm" (click)="fetchSaved()">{{ 'common.retry' | t }}</button>
+            } @else {
+              <span class="spinner" aria-hidden="true"></span>
+              {{ 'drs.av.reading' | t }}
+            }
+          } @else if (invalid()) {
             <me-icon name="circle-alert" [size]="18" class="bad" />
             {{ 'drs.av.err.summary' | t }}
           } @else if (dirty()) {
@@ -319,7 +330,7 @@ function sortRanges(ranges: readonly TimeRange[]): TimeRange[] {
             <me-icon name="undo" [size]="18" />
             <span class="discard-text">{{ 'drs.av.discard' | t }}</span>
           </button>
-          <button type="button" class="btn btn-primary" [disabled]="!dirty() || saving()" (click)="save()">
+          <button type="button" class="btn btn-primary" [disabled]="!dirty() || saving() || !scheduleRead()" (click)="save()">
             @if (saving()) {
               <span class="spinner" aria-hidden="true"></span>
             } @else {
@@ -631,6 +642,8 @@ function sortRanges(ranges: readonly TimeRange[]): TimeRange[] {
 export class AvailabilityPage {
   private readonly doctors = inject(DoctorService);
   private readonly appts = inject(AppointmentService);
+  private readonly schedules = inject(ScheduleService);
+  private readonly backend = inject(BackendService);
   private readonly toast = inject(ToastService);
   private readonly clock = inject(ClockService);
   private readonly i18n = inject(I18nService);
@@ -653,6 +666,9 @@ export class AvailabilityPage {
 
   protected readonly saving = signal(false);
   protected readonly justSaved = signal(false);
+  /** With the server: saving waits until the saved hours have been read. */
+  protected readonly scheduleRead = this.schedules.read;
+  protected readonly readFailed = signal(false);
 
   // Leave picker
   protected readonly leaveKind = signal<string | null>('single');
@@ -673,7 +689,10 @@ export class AvailabilityPage {
       const d = this.doctor();
       if (!d || d.id === this.loadedId) return;
       this.loadedId = d.id;
-      untracked(() => this.load(d));
+      untracked(() => {
+        this.load(d);
+        void this.fetchSaved();
+      });
     });
     effect(() => {
       if (this.previewDate() === null) this.previewDate.set(this.today());
@@ -760,6 +779,8 @@ export class AvailabilityPage {
     const lang = this.i18n.lang();
     const dates = [...new Set(this.blocked())].filter((d) => d >= today).sort();
     const held = this.appts.doctorMine().filter((a) => a.status === 'pending' || a.status === 'confirmed');
+    // With the server it also counts the bookings on the saved days off.
+    const heldOnSaved = new Map((this.schedules.leave() ?? []).map((r) => [`${r.from}|${r.to}`, r.held]));
     const runs: LeaveRun[] = [];
     for (const date of dates) {
       const last = runs[runs.length - 1];
@@ -768,7 +789,7 @@ export class AvailabilityPage {
     }
     for (const run of runs) {
       run.days = daysBetween(run.from, run.to) + 1;
-      run.booked = held.filter((a) => a.date >= run.from && a.date <= run.to).length;
+      run.booked = Math.max(held.filter((a) => a.date >= run.from && a.date <= run.to).length, heldOnSaved.get(`${run.from}|${run.to}`) ?? 0);
       run.label =
         run.from === run.to
           ? formatDate(run.from, 'medium', lang)
@@ -883,7 +904,7 @@ export class AvailabilityPage {
 
   protected async save(): Promise<void> {
     const d = this.doctor();
-    if (!d || this.saving()) return;
+    if (!d || this.saving() || !this.scheduleRead()) return;
     if (this.invalid()) {
       this.toast.error(this.i18n.t('drs.av.err.summary'));
       return;
@@ -891,16 +912,36 @@ export class AvailabilityPage {
     this.saving.set(true);
     try {
       const draft = this.draft();
-      await this.doctors.update(d.id, draft);
+      if (this.backend.isApi()) await this.schedules.save(draft);
+      else await this.doctors.update(d.id, draft);
       this.week.set({ ...emptyWeek(), ...draft.schedule });
       this.toast.success(this.i18n.t('drs.av.saved'), this.i18n.t('drs.av.savedMsg'));
       this.justSaved.set(true);
       setTimeout(() => this.justSaved.set(false), 1200);
     } catch (err) {
-      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      // The page has no field to mark (the server names them like schedule.mon[0]), so say which one.
+      const field = isApiError(err) ? Object.values(err.fields)[0] : undefined;
+      this.toast.error(field ?? (isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic')));
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** With the server: reads the saved hours, and shows them unless they were changed here meanwhile. */
+  protected async fetchSaved(): Promise<void> {
+    if (!this.backend.isApi()) return;
+    this.readFailed.set(false);
+    const before = JSON.stringify(this.draft());
+    const pristine = !this.dirty();
+    try {
+      await this.schedules.load();
+    } catch (err) {
+      console.warn('[MediEase] Could not load the schedule', err);
+      this.readFailed.set(true);
+      return;
+    }
+    const d = this.doctor();
+    if (d && pristine && JSON.stringify(this.draft()) === before) this.load(d);
   }
 
   // ---- Helpers ----------------------------------------------------------------------

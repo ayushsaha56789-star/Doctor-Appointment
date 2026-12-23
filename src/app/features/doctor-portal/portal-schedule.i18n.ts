@@ -254,6 +254,8 @@ registerDict({
   'drs.av.free': ['Free', 'खाली'],
   'drs.av.unsaved': ['You have unsaved changes', 'आपके बदलाव अभी सेव नहीं हुए'],
   'drs.av.allSaved': ['All changes saved', 'सभी बदलाव सेव हैं'],
+  'drs.av.reading': ['Reading your saved hours…', 'आपके सेव किए घंटे पढ़े जा रहे हैं…'],
+  'drs.av.readFailed': ['Couldn’t read your saved hours.', 'आपके सेव किए घंटे पढ़े नहीं जा सके।'],
   'drs.av.discard': ['Discard', 'छोड़ें'],
   'drs.av.saved': ['Availability saved', 'उपलब्धता सेव हो गई'],
   'drs.av.savedMsg': ['Patients now see your new slots.', 'मरीज़ों को अब आपके नए स्लॉट दिखेंगे।'],
