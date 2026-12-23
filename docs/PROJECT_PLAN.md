@@ -472,9 +472,42 @@ The order follows the development instructions in spec §21.
 - Reminders are shown only in the app. Nothing is sent by SMS or email.
 - 109 tests pass.
 
-### Phase B7: Clinical
+### Phase B7: Clinical ✅
 - A doctor's patients, consultation notes (the private note is never shown to patients), prescriptions and follow-ups.
 - A doctor's schedule, blocked dates and booking settings.
+
+**Result:**
+- Consultations, under `/api/doctor/consultations/{appointmentId}`:
+  - `GET` gives the visit with its notes (private note included) and prescription.
+  - `PUT /note` saves the chief complaint, vitals, observations, plan and private note. Vitals are checked (BP like 120/80).
+  - `PUT /prescription` saves the diagnosis, up to 15 medicines, advice, tests and notes. It needs at least one medicine or one line of advice.
+  - Only the doctor's own confirmed or completed visits can be written. Other doctors' visits are `404`, and visits in other states are refused.
+  - Edits can carry the version they were based on, and an older one is refused with `409`, as in B6.
+- The first prescription for a visit:
+  - is dated today and added to the visit's timeline;
+  - is filed in the patient's medical records, shared with that doctor only;
+  - tells the patient with a notification.
+  - Later edits keep the record in step.
+- Follow-ups:
+  - The doctor suggests one 1 to 365 days ahead, with the prescription or with `PUT /api/doctor/follow-ups/{appointmentId}`.
+  - The patient gets a reminder on that day (B6), and a notification that links to booking it.
+  - `GET /api/doctor/follow-ups?state=` lists them as upcoming, overdue, booked, or unset (recent completed visits with none suggested).
+- A doctor's patients, under `/api/doctor/patients`:
+  - Everyone the doctor has bookings with, family members as their own entries. Search by name, account holder, city, condition, reason or code.
+  - Show all, those with a visit coming up, or family members only. Sort by last visit, name, number of visits or next visit, 12 to a page.
+  - `GET /{patientId}?memberId=` gives one person's details, the rest of their household this doctor has seen, and every booking with its notes and prescription.
+- `GET /api/doctor/prescriptions` searches the doctor's prescriptions by patient, diagnosis, medicine or code, between two dates, with counts for the last 30 days.
+- For patients, under `/api/patient`:
+  - `GET /prescriptions?memberId=` lists everyone's, the account holder's own (`self`) or one family member's.
+  - `GET /visits/{appointmentId}/summary` shows the doctor's notes without the private note, the prescription and the follow-up.
+- Hours and booking settings, `GET` and `PUT /api/doctor/schedule`:
+  - Hours per day (up to 8 ranges a day), 15, 20 or 30 minute slots, days off, instant booking and whether new patients can book.
+  - Every range is checked: valid times, end after start, room for one slot, and no overlaps.
+  - Days off can be up to a year ahead. Past days are dropped and repeats removed.
+  - Days off are shown as runs of days, each with the number of bookings still held on it. Taking days off doesn't cancel those bookings.
+  - Free slots (B3) follow the new hours at once.
+- Migration `V14` adds indexes for a doctor's prescriptions and for booked follow-ups.
+- 161 tests pass.
 
 ### Phase B8: Notifications ✅
 - In-app notifications, unread counts and mark as read, pushed live with Server-Sent Events.
