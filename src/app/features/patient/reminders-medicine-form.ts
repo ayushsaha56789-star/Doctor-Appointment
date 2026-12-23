@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { AbstractControl, FormArray, FormControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ClockService } from '@core/clock.service';
+import { showServerErrors } from '@core/api/form-errors';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
@@ -17,6 +18,9 @@ import './patient-health.i18n';
 export const TIMINGS: readonly MedicineTiming[] = ['before-food', 'after-food', 'with-food', 'bedtime', 'any'];
 
 const DEFAULT_TIMES = ['08:00', '14:00', '21:00', '12:00', '18:00', '06:00'];
+
+/** Fields with a message slot under them, where a server error can show. */
+const INLINE_FIELDS = ['medicine', 'dosage', 'startDate'];
 
 let nextId = 0;
 
@@ -327,7 +331,12 @@ export class RemindersMedicineForm {
       }
       this.open.set(false);
     } catch (err) {
-      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      // A field the server refused shows its reason under it; anything else shows as a message.
+      showServerErrors(this.form, err);
+      const fields = isApiError(err) ? Object.entries(err.fields) : [];
+      const other = fields.find(([f]) => !INLINE_FIELDS.includes(f))?.[1];
+      if (fields.length && !other) return;
+      this.toast.error(other ?? (isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic')));
     } finally {
       this.busy.set(false);
     }

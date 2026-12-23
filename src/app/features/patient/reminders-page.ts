@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { ClockService } from '@core/clock.service';
 import { ConfettiService } from '@core/confetti.service';
 import { ConfirmService } from '@core/confirm.service';
@@ -72,7 +73,9 @@ export class RemindersPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly i18n = inject(I18nService);
 
-  protected readonly ready = this.db.ready;
+  /** With the server, the lists are read when the page opens. */
+  private readonly loaded = signal(!inject(BackendService).isApi());
+  protected readonly ready = computed(() => this.db.ready() && this.loaded());
   protected readonly today = this.clock.today;
   protected readonly groupTones = GROUP_TONES;
   protected readonly groupIcons = GROUP_ICONS;
@@ -239,6 +242,25 @@ export class RemindersPage {
     this.medFormOpen.set(true);
   }
 
+  constructor() {
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    if (this.loaded()) return;
+    try {
+      await this.svc.load();
+    } catch (err) {
+      this.failed(err);
+    } finally {
+      this.loaded.set(true);
+    }
+  }
+
+  private failed(err: unknown): void {
+    this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+  }
+
   // ── Actions ────────────────────────────────────────────────
   protected readonly toggling = signal<string | null>(null);
 
@@ -281,10 +303,11 @@ export class RemindersPage {
   }
 
   protected logDose(d: Dose, status: 'taken' | 'skipped', event?: Event): void {
-    this.svc.logDose(d.schedule.id, d.date, d.time, status);
+    // The mark shows at once; it is taken back (with a message) if the server refuses it.
+    void this.svc.logDose(d.schedule.id, d.date, d.time, status).catch((err) => this.failed(err));
     const wasLast = status === 'taken' && this.doses().every((x) => x.status === 'taken');
     const name = d.schedule.medicine;
-    const undo = { label: this.i18n.t('common.undo'), run: () => this.svc.undoDose(d.schedule.id, d.date, d.time) };
+    const undo = { label: this.i18n.t('common.undo'), run: () => this.undoDose(d) };
     if (status === 'taken') {
       this.toast.success(this.i18n.t('rem.toast.taken'), `${name} · ${formatTime12(d.time, this.i18n.lang())}`, undo);
       if (wasLast) {
@@ -297,7 +320,7 @@ export class RemindersPage {
   }
 
   protected undoDose(d: Dose): void {
-    this.svc.undoDose(d.schedule.id, d.date, d.time);
+    void this.svc.undoDose(d.schedule.id, d.date, d.time).catch((err) => this.failed(err));
   }
 
   protected async toggleActive(m: MedicineSchedule): Promise<void> {

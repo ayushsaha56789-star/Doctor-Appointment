@@ -8,7 +8,7 @@ import { ToastService } from '@core/toast.service';
 import { DoctorCard } from '@features/doctors/doctor-card';
 import type { Appointment, Doctor, NotificationType, ReminderType, Tone } from '@models';
 import { AppointmentService } from '@services/appointment.service';
-import { DbService } from '@services/db.service';
+import { DbService, isApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
 import { NotificationService } from '@services/notification.service';
 import { PatientService } from '@services/patient.service';
@@ -251,7 +251,7 @@ export class PatientDashboardPage {
 
   // ── Actions ────────────────────────────────────────────────
   protected take(d: Dose): void {
-    this.reminders.logDose(d.schedule.id, d.date, d.time, 'taken');
+    void this.reminders.logDose(d.schedule.id, d.date, d.time, 'taken').catch((err) => this.doseFailed(err));
     this.toast.show({
       kind: 'success',
       title: this.i18n.t('pdash.doses.taken', { name: d.schedule.medicine }),
@@ -261,8 +261,13 @@ export class PatientDashboardPage {
   }
 
   protected undo(d: Dose, notify = true): void {
-    this.reminders.undoDose(d.schedule.id, d.date, d.time);
+    void this.reminders.undoDose(d.schedule.id, d.date, d.time).catch((err) => this.doseFailed(err));
     if (notify) this.toast.info(this.i18n.t('pdash.doses.undone'));
+  }
+
+  /** A dose mark the server refused (it has been taken back). */
+  private doseFailed(err: unknown): void {
+    this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
   }
 
   protected openNotification(id: string): void {

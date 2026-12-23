@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ClockService } from '@core/clock.service';
+import { showServerErrors } from '@core/api/form-errors';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
@@ -23,6 +24,9 @@ export const REMINDER_TYPES: readonly { id: ReminderType; icon: string }[] = [
 ];
 
 const REPEATS: Reminder['repeat'][] = ['none', 'weekly', 'monthly', 'yearly'];
+
+/** Fields with a message slot under them, where a server error can show. */
+const INLINE_FIELDS = ['title', 'date'];
 
 let nextId = 0;
 
@@ -227,7 +231,12 @@ export class RemindersForm {
       }
       this.open.set(false);
     } catch (err) {
-      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      // A field the server refused shows its reason under it; anything else shows as a message.
+      showServerErrors(this.form, err);
+      const fields = isApiError(err) ? Object.entries(err.fields) : [];
+      const other = fields.find(([f]) => !INLINE_FIELDS.includes(f))?.[1];
+      if (fields.length && !other) return;
+      this.toast.error(other ?? (isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic')));
     } finally {
       this.busy.set(false);
     }

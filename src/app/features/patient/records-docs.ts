@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { BackendService } from '@core/api/backend.service';
 import { I18nService } from '@core/i18n/i18n.service';
 import type { Appointment, Doctor, Hospital, MedicalRecord, Prescription, RecordType, Tone } from '@models';
 import { AppointmentService } from '@services/appointment.service';
@@ -57,6 +58,7 @@ export class RecordDocs {
   private readonly appointments = inject(AppointmentService);
   private readonly doctors = inject(DoctorService);
   private readonly patients = inject(PatientService);
+  private readonly backend = inject(BackendService);
 
   context(record: MedicalRecord): RecordContext {
     const appointment = this.appointments.byId(record.appointmentId);
@@ -108,6 +110,7 @@ export class RecordDocs {
   document(ctx: RecordContext): string {
     const t = (k: string, p?: Record<string, string | number>) => esc(this.i18n.t(k, p));
     const lang = this.i18n.lang();
+    const demo = t(this.backend.isApi() ? 'records.demoTitleApi' : 'records.demoTitle');
     const date = (d: string) => esc(formatDate(d, 'long', lang));
     const r = ctx.record;
     const rx = r.type === 'prescription' ? ctx.rx : undefined;
@@ -235,9 +238,9 @@ export class RecordDocs {
 </style>
 </head>
 <body>
-  <div class="brand">MediEase <span>${t('records.demoTitle')}</span></div>
+  <div class="brand">MediEase <span>${demo}</span></div>
   ${body}
-  <footer><span>${t('records.viewer.generatedBy', { date: formatDate(new Date(), 'long', lang) })}</span><span>${t('records.demoTitle')}</span></footer>
+  <footer><span>${t('records.viewer.generatedBy', { date: formatDate(new Date(), 'long', lang) })}</span><span>${demo}</span></footer>
 </body>
 </html>`;
   }

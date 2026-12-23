@@ -8,11 +8,11 @@
   <div class="alert warning demo" role="note" animate.enter="anim-fade-up">
     <me-icon name="triangle-alert" />
     <div>
-      <strong>{{ 'records.demoTitle' | t }}</strong>
+      <strong>{{ (onServer() ? 'records.demoTitleApi' : 'records.demoTitle') | t }}</strong>
       <p class="small">
-        {{ 'records.demoBody' | t }}
+        {{ (onServer() ? 'records.demoBodyApi' : 'records.demoBody') | t }}
         @if (storageUsed(); as used) {
-          {{ 'records.storageUsed' | t: { size: used } }}
+          {{ (onServer() ? 'records.storageUsedApi' : 'records.storageUsed') | t: { size: used } }}
         }
       </p>
     </div>
@@ -147,9 +147,9 @@
                     <span class="badge info"><me-icon name="sparkles" [size]="13" /> {{ 'records.generated' | t }}</span>
                   }
                   @if (v.r.file; as f) {
-                    <span class="badge" [class.success]="!!f.dataUrl">
-                      <me-icon [name]="f.dataUrl ? 'eye' : 'paperclip'" [size]="13" />
-                      {{ f.dataUrl ? ('records.preview' | t) : ('records.detailsOnly' | t) }}
+                    <span class="badge" [class.success]="!!(f.dataUrl || f.stored)">
+                      <me-icon [name]="f.dataUrl || f.stored ? 'eye' : 'paperclip'" [size]="13" />
+                      {{ f.dataUrl || f.stored ? ('records.preview' | t) : ('records.detailsOnly' | t) }}
                     </span>
                   }
                   <span class="badge" [class.purple]="v.r.sharedWithDoctorIds.length > 0">

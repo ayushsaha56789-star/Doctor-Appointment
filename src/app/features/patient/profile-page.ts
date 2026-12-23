@@ -11,6 +11,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { BackendService } from '@core/api/backend.service';
+import { showServerErrors } from '@core/api/form-errors';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
@@ -43,6 +45,29 @@ import {
   strengthOf,
 } from './profile-validators';
 
+/** The server's names for the profile's fields, as paths in the form. */
+const SERVER_FIELDS: Record<string, string> = {
+  name: 'personal.name',
+  email: 'personal.email',
+  phone: 'personal.phone',
+  gender: 'personal.gender',
+  dob: 'personal.dob',
+  city: 'personal.city',
+  address: 'personal.address',
+  bloodGroup: 'health.bloodGroup',
+  heightCm: 'health.heightCm',
+  weightKg: 'health.weightKg',
+  allergies: 'health.allergies',
+  conditions: 'health.conditions',
+  currentMedications: 'health.currentMedications',
+  'emergencyContact.name': 'emergency.name',
+  'emergencyContact.relation': 'emergency.relation',
+  'emergencyContact.phone': 'emergency.phone',
+  'insurance.provider': 'insurance.provider',
+  'insurance.policyNo': 'insurance.policyNo',
+  'insurance.validTill': 'insurance.validTill',
+};
+
 interface Check {
   key: string;
   label: string;
@@ -64,6 +89,7 @@ export class ProfilePage {
   private readonly db = inject(DbService);
   private readonly auth = inject(AuthService);
   private readonly patients = inject(PatientService);
+  private readonly backend = inject(BackendService);
   private readonly toast = inject(ToastService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly i18n = inject(I18nService);
@@ -212,6 +238,11 @@ export class ProfilePage {
       this.loadedFor = me.id;
     });
 
+    // With the server: read the profile if signing in could not.
+    if (this.backend.isApi() && !this.me()) {
+      this.patients.loadProfile().catch((err) => this.toast.error(this.i18n.t('error.generic'), isApiError(err) ? this.i18n.l(err.text) : undefined));
+    }
+
     // Warn before closing the tab with unsaved edits.
     const onUnload = (e: BeforeUnloadEvent) => {
       if (this.form.dirty && !this.saving()) e.preventDefault();
@@ -280,6 +311,10 @@ export class ProfilePage {
       this.submitted.set(false);
       this.toast.success(this.i18n.t('profile.saved'), this.i18n.t('profile.savedBody'));
     } catch (err) {
+      if (showServerErrors(this.form, err, SERVER_FIELDS)) {
+        this.tick.update((n) => n + 1);
+        this.focusFirstInvalid();
+      }
       if (isApiError(err) && err.code === 'email-taken') {
         const email = this.c.personal.email;
         email.setErrors({ ...(email.errors ?? {}), taken: { message: this.i18n.t('profile.email.taken') } });

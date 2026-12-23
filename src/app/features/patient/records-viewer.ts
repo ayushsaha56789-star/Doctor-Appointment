@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { DomSanitizer, SafeHtml, SafeResourceUrl } from '@angular/platform-browser';
+import { BackendService } from '@core/api/backend.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
-import type { MedicalRecord } from '@models';
-import { MAX_PREVIEW_BYTES } from '@services/record.service';
+import type { ID, MedicalRecord } from '@models';
+import { isApiError } from '@services/db.service';
+import { MAX_PREVIEW_BYTES, RecordService } from '@services/record.service';
 import { FORMAT_PIPES } from '@shared/pipes/format.pipes';
 import { Icon } from '@shared/ui/icon';
 import { Modal } from '@shared/ui/modal';
@@ -39,6 +41,9 @@ function dataUrlToBlob(dataUrl: string): Blob {
         <div class="viewer">
           <div class="preview" [class.paper]="kind() === 'doc'">
             @switch (kind()) {
+              @case ('loading') {
+                <p class="loading muted" role="status"><span class="spinner" aria-hidden="true"></span> {{ 'records.viewer.loadingFile' | t }}</p>
+              }
               @case ('image') {
                 <img [src]="c.record.file!.dataUrl" [alt]="'records.viewer.imgAlt' | t: { name: c.record.file!.name }" />
               }
@@ -66,7 +71,11 @@ function dataUrlToBlob(dataUrl: string): Blob {
               <p class="alert neutral small">
                 <me-icon name="info" [size]="18" />
                 <span>
-                  {{ c.record.file.size > previewMax ? ('records.viewer.tooBig' | t: { size: size(previewMax) }) : ('records.viewer.noPreview' | t) }}
+                  @if (fileFailed()) {
+                    {{ 'records.fileFailed' | t }}
+                  } @else {
+                    {{ !onServer() && c.record.file.size > previewMax ? ('records.viewer.tooBig' | t: { size: size(previewMax) }) : ('records.viewer.noPreview' | t) }}
+                  }
                   {{ 'records.viewer.summaryHint' | t }}
                 </span>
               </p>
@@ -101,7 +110,7 @@ function dataUrlToBlob(dataUrl: string): Blob {
                   <dt>{{ 'records.viewer.file' | t }}</dt>
                   <dd class="file">
                     <span class="truncate">{{ f.name }}</span>
-                    <span class="muted tiny">{{ size(f.size) }} · {{ f.dataUrl ? ('records.preview' | t) : ('records.detailsOnly' | t) }}</span>
+                    <span class="muted tiny">{{ size(f.size) }} · {{ f.dataUrl || f.stored ? ('records.preview' | t) : ('records.detailsOnly' | t) }}</span>
                   </dd>
                 </div>
               }
@@ -145,7 +154,7 @@ function dataUrlToBlob(dataUrl: string): Blob {
                 <me-icon name="external-link" [size]="16" /> {{ 'records.viewer.openPdf' | t }}
               </a>
             }
-            <p class="tiny muted demo"><me-icon name="triangle-alert" [size]="14" /> {{ 'records.demoTitle' | t }}</p>
+            <p class="tiny muted demo"><me-icon name="triangle-alert" [size]="14" /> {{ (onServer() ? 'records.demoTitleApi' : 'records.demoTitle') | t }}</p>
           </aside>
         </div>
       }
@@ -194,6 +203,11 @@ function dataUrlToBlob(dataUrl: string): Blob {
     }
     .preview.paper {
       background: #fff;
+    }
+    .loading {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.6rem;
     }
     .preview img {
       max-width: 100%;
@@ -295,6 +309,7 @@ function dataUrlToBlob(dataUrl: string): Blob {
 })
 export class RecordsViewer {
   private readonly docs = inject(RecordDocs);
+  private readonly records = inject(RecordService);
   private readonly i18n = inject(I18nService);
   private readonly toast = inject(ToastService);
   private readonly sanitizer = inject(DomSanitizer);
@@ -307,6 +322,10 @@ export class RecordsViewer {
   readonly remove = output<MedicalRecord>();
 
   protected readonly previewMax = MAX_PREVIEW_BYTES;
+  protected readonly onServer = inject(BackendService).isApi;
+  /** With the server: the record whose file could not be downloaded (it shows the summary instead). */
+  private readonly failedId = signal<ID | null>(null);
+  protected readonly fileFailed = computed(() => !!this.failedId() && this.failedId() === this.record()?.id);
   protected readonly ctx = computed(() => {
     const r = this.record();
     return r ? this.docs.context(r) : null;
@@ -317,8 +336,9 @@ export class RecordsViewer {
     const r = this.record();
     return !!r && !r.id.startsWith('rx-');
   });
-  protected readonly kind = computed<'image' | 'pdf' | 'doc'>(() => {
+  protected readonly kind = computed<'loading' | 'image' | 'pdf' | 'doc'>(() => {
     const f = this.record()?.file;
+    if (f?.stored && !f.dataUrl && !this.fileFailed()) return 'loading';
     if (!f?.dataUrl) return 'doc';
     if (f.mime.startsWith('image/')) return 'image';
     if (f.mime === 'application/pdf') return 'pdf';
@@ -336,6 +356,18 @@ export class RecordsViewer {
   protected readonly pdfUrl = signal<SafeResourceUrl | null>(null);
 
   constructor() {
+    // With the server: the file is downloaded when the record is opened.
+    effect(() => {
+      const r = this.record();
+      if (!this.open() || !r?.file?.stored || r.file.dataUrl) return;
+      untracked(() => {
+        this.failedId.set(null);
+        this.records.loadFile(r.id).catch((err) => {
+          console.warn('[MediEase] Could not download the record file', err);
+          this.failedId.set(r.id);
+        });
+      });
+    });
     effect((onCleanup) => {
       const f = this.record()?.file;
       if (this.kind() !== 'pdf' || !f?.dataUrl || !this.open()) {
@@ -359,15 +391,27 @@ export class RecordsViewer {
     return this.docs.size(bytes);
   }
 
-  protected download(): void {
-    const c = this.ctx();
-    if (!c) return;
-    this.docs.download(c);
-    this.toast.success(this.i18n.t('records.toast.downloaded'), c.record.file?.dataUrl ? c.record.file.name : undefined);
+  protected async download(): Promise<void> {
+    const r = await this.withFile();
+    if (!r) return;
+    this.docs.download(this.docs.context(r));
+    this.toast.success(this.i18n.t('records.toast.downloaded'), r.file?.dataUrl ? r.file.name : undefined);
   }
 
-  protected print(): void {
-    const c = this.ctx();
-    if (c) this.docs.print(c);
+  protected async print(): Promise<void> {
+    const r = await this.withFile();
+    if (r) this.docs.print(this.docs.context(r));
+  }
+
+  /** The record with its file, downloaded from the server first when it keeps one; null if that failed. */
+  private async withFile(): Promise<MedicalRecord | null> {
+    const r = this.record();
+    if (!r) return null;
+    try {
+      return (await this.records.loadFile(r.id)) ?? r;
+    } catch (err) {
+      this.toast.error(this.i18n.t('records.fileFailed'), isApiError(err) ? this.i18n.l(err.text) : undefined);
+      return null;
+    }
   }
 }

@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, model, output, signal, untracked, viewChild } from '@angular/core';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { BackendService } from '@core/api/backend.service';
+import { showServerErrors } from '@core/api/form-errors';
 import { ClockService } from '@core/clock.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -14,6 +16,9 @@ import { Modal } from '@shared/ui/modal';
 import { formatBytes } from '@shared/utils/format';
 import { RECORD_TYPES } from './records-docs';
 import './patient-health.i18n';
+
+/** The server checks each tag on its own (`tags[2]`); the form has one field for them all. */
+const SERVER_FIELDS: Record<string, string> = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`tags[${i}]`, 'tags']));
 
 /** Best guess of the category from a file name. */
 function guessType(name: string): RecordType | null {
@@ -72,8 +77,12 @@ let nextId = 0;
               <div class="file-meta">
                 <strong class="truncate">{{ f.name }}</strong>
                 <span class="tiny muted">{{ size(f.size) }}</span>
-                @if (f.dataUrl) {
+                @if (onServer() && f.stored !== false) {
+                  <span class="tiny ok"><me-icon name="circle-check" [size]="14" /> {{ 'records.up.serverKept' | t }}</span>
+                } @else if (f.dataUrl) {
                   <span class="tiny ok"><me-icon name="circle-check" [size]="14" /> {{ 'records.up.previewKept' | t }}</span>
+                } @else if (onServer()) {
+                  <span class="tiny warn"><me-icon name="info" [size]="14" /> {{ 'records.detailsOnly' | t }}</span>
                 } @else {
                   <span class="tiny warn"><me-icon name="info" [size]="14" /> {{ 'records.up.detailsKept' | t: { size: previewLimit } }}</span>
                 }
@@ -96,7 +105,7 @@ let nextId = 0;
               <me-icon name="paperclip" [size]="16" /> {{ 'records.up.browse' | t }}
             </button>
           }
-          <p class="tiny muted limits">{{ 'records.up.limits' | t: { max: uploadLimit, preview: previewLimit } }}</p>
+          <p class="tiny muted limits">{{ (onServer() ? 'records.up.limitsApi' : 'records.up.limits') | t: { max: uploadLimit, preview: previewLimit } }}</p>
           <input
             #picker
             type="file"
@@ -112,12 +121,12 @@ let nextId = 0;
             <me-icon name="circle-alert" [size]="15" /> {{ err }}
           </p>
         }
-        @if (storageError()) {
+        @if (storageError(); as message) {
           <div class="alert danger" role="alert">
             <me-icon name="database" />
             <div>
               <strong>{{ 'records.up.storageFull' | t }}</strong>
-              <p class="small">{{ 'error.storageFull' | t }}</p>
+              <p class="small">{{ message }}</p>
             </div>
           </div>
         }
@@ -189,7 +198,7 @@ let nextId = 0;
             ></textarea>
           </div>
         </div>
-        <p class="tiny muted demo"><me-icon name="triangle-alert" [size]="14" /> {{ 'records.demoBody' | t }}</p>
+        <p class="tiny muted demo"><me-icon name="triangle-alert" [size]="14" /> {{ (onServer() ? 'records.demoBodyApi' : 'records.demoBody') | t }}</p>
       </form>
 
       <button modal-footer type="button" class="btn btn-ghost" [disabled]="busy()" (click)="open.set(false)">{{ 'common.cancel' | t }}</button>
@@ -325,12 +334,14 @@ export class RecordsUpload {
   protected readonly accept = ACCEPTED_TYPES.join(',');
   protected readonly uploadLimit = formatBytes(MAX_UPLOAD_BYTES);
   protected readonly previewLimit = formatBytes(MAX_PREVIEW_BYTES);
+  protected readonly onServer = inject(BackendService).isApi;
   protected readonly today = this.clock.today;
   protected readonly people = this.patients.people;
 
   protected readonly file = signal<RecordFile | null>(null);
   protected readonly fileError = signal('');
-  protected readonly storageError = signal(false);
+  /** Why the file could not be kept: no room left in this browser or (with the server) on the account. */
+  protected readonly storageError = signal('');
   protected readonly reading = signal(false);
   protected readonly dragging = signal(false);
   protected readonly busy = signal(false);
@@ -368,7 +379,7 @@ export class RecordsUpload {
   private reset(r: MedicalRecord | null): void {
     this.submitted.set(false);
     this.fileError.set('');
-    this.storageError.set(false);
+    this.storageError.set('');
     this.dragging.set(false);
     this.busy.set(false);
     this.fileChanged = false;
@@ -420,7 +431,7 @@ export class RecordsUpload {
 
   private async take(f: File): Promise<void> {
     this.fileError.set('');
-    this.storageError.set(false);
+    this.storageError.set('');
     this.reading.set(true);
     try {
       const read = await this.records.readFile(f);
@@ -458,7 +469,7 @@ export class RecordsUpload {
       notes: v.notes.trim() || undefined,
     };
     this.busy.set(true);
-    this.storageError.set(false);
+    this.storageError.set('');
     try {
       if (r) {
         await this.records.update(r.id, this.fileChanged ? { ...input, file: this.file() ?? undefined } : input);
@@ -472,9 +483,12 @@ export class RecordsUpload {
       this.open.set(false);
     } catch (err) {
       if (isApiError(err) && err.code === 'storage-full') {
-        this.storageError.set(true);
+        this.storageError.set(this.onServer() ? this.i18n.l(err.text) : this.i18n.t('error.storageFull'));
         this.toast.error(this.i18n.t('records.up.storageFull'), this.i18n.l(err.text));
+      } else if (isApiError(err) && (err.code === 'too-large' || err.code === 'bad-type')) {
+        this.fileError.set(this.i18n.l(err.text));
       } else {
+        showServerErrors(this.form, err, SERVER_FIELDS);
         this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
       }
     } finally {

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { ConfirmService } from '@core/confirm.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -96,7 +97,10 @@ export class RecordsPage {
   private readonly router = inject(Router);
   protected readonly i18n = inject(I18nService);
 
-  protected readonly ready = this.db.ready;
+  /** With the server, files are kept there rather than in this browser. */
+  protected readonly onServer = inject(BackendService).isApi;
+  private readonly loaded = signal(!this.onServer());
+  protected readonly ready = computed(() => this.db.ready() && this.loaded());
   protected readonly types = RECORD_TYPES;
   protected readonly people = this.patients.people;
 
@@ -186,10 +190,12 @@ export class RecordsPage {
     };
   });
 
-  /** Rough size of the files kept in localStorage. */
+  /** Rough size of the files kept in localStorage, or (with the server) the size of those kept there. */
   protected readonly storageUsed = computed(() => {
-    const chars = this.all().reduce((sum, r) => sum + (r.file?.dataUrl?.length ?? 0), 0);
-    return chars ? formatBytes(chars) : null;
+    const used = this.onServer()
+      ? this.all().reduce((sum, r) => sum + (r.file?.stored ? r.file.size : 0), 0)
+      : this.all().reduce((sum, r) => sum + (r.file?.dataUrl?.length ?? 0), 0);
+    return used ? formatBytes(used) : null;
   });
 
   // ── Timeline ───────────────────────────────────────────────
@@ -255,14 +261,22 @@ export class RecordsPage {
   });
 
   constructor() {
+    void this.load();
+  }
+
+  /** With the server: a fresh read of the records (shown as empty if they can't be read). */
+  private async load(): Promise<void> {
+    try {
+      await this.recordsSvc.loadMine();
+    } catch (err) {
+      this.toast.error(this.i18n.t('error.generic'), isApiError(err) ? this.i18n.l(err.text) : undefined);
+    } finally {
+      this.loaded.set(true);
+    }
     // `?view=<recordId>` opens a record directly (used by links from other screens).
     const id = this.route.snapshot.queryParamMap.get('view');
-    if (id) {
-      queueMicrotask(() => {
-        const r = this.recordsSvc.byId(id);
-        if (r) this.open(r);
-      });
-    }
+    const r = id ? this.recordsSvc.byId(id) : undefined;
+    if (r) this.open(r);
   }
 
   protected setView(v: string | null): void {
@@ -304,13 +318,26 @@ export class RecordsPage {
     if (r) this.open(r);
   }
 
-  protected download(r: MedicalRecord): void {
-    this.docs.download(this.docs.context(r));
-    this.toast.success(this.i18n.t('records.toast.downloaded'), r.file?.dataUrl ? r.file.name : undefined);
+  protected async download(r: MedicalRecord): Promise<void> {
+    const full = await this.withFile(r);
+    if (!full) return;
+    this.docs.download(this.docs.context(full));
+    this.toast.success(this.i18n.t('records.toast.downloaded'), full.file?.dataUrl ? full.file.name : undefined);
   }
 
-  protected print(r: MedicalRecord): void {
-    this.docs.print(this.docs.context(r));
+  protected async print(r: MedicalRecord): Promise<void> {
+    const full = await this.withFile(r);
+    if (full) this.docs.print(this.docs.context(full));
+  }
+
+  /** The record with its file, downloaded from the server first when it keeps one; null if that failed. */
+  private async withFile(r: MedicalRecord): Promise<MedicalRecord | null> {
+    try {
+      return (await this.recordsSvc.loadFile(r.id)) ?? r;
+    } catch (err) {
+      this.toast.error(this.i18n.t('records.fileFailed'), isApiError(err) ? this.i18n.l(err.text) : undefined);
+      return null;
+    }
   }
 
   protected edit(r: MedicalRecord): void {

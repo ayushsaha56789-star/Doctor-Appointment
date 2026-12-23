@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
+import { showServerErrors } from '@core/api/form-errors';
 import { ConfirmService } from '@core/confirm.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -98,7 +100,9 @@ export class FamilyPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly i18n = inject(I18nService);
 
-  protected readonly ready = this.db.ready;
+  /** With the server: false until the family list has been read. */
+  private readonly loaded = signal(!inject(BackendService).isApi());
+  protected readonly ready = computed(() => this.db.ready() && this.loaded());
   protected readonly relations = RELATIONS;
   protected readonly bloodGroups = BLOOD_GROUPS;
   protected readonly preview = HISTORY_PREVIEW;
@@ -186,6 +190,22 @@ export class FamilyPage {
     ['asthma', 'diabetes', 'bp', 'thyroid', 'migraine', 'arthritis'].map((k) => this.i18n.t(`profile.sug.${k}`)),
   );
 
+  constructor() {
+    void this.load();
+  }
+
+  /** With the server: a fresh read of the family list (shown as empty if it can't be read). */
+  private async load(): Promise<void> {
+    if (this.loaded()) return;
+    try {
+      await this.patients.loadFamily();
+    } catch (err) {
+      this.toast.error(this.i18n.t('error.generic'), isApiError(err) ? this.i18n.l(err.text) : undefined);
+    } finally {
+      this.loaded.set(true);
+    }
+  }
+
   protected openAdd(): void {
     this.editing.set(null);
     this.submitted.set(false);
@@ -242,6 +262,7 @@ export class FamilyPage {
       }
       this.modalOpen.set(false);
     } catch (err) {
+      if (showServerErrors(this.form, err)) queueMicrotask(() => document.querySelector<HTMLElement>('.family-form .ng-invalid:is(input, select)')?.focus());
       this.toast.error(this.i18n.t('family.saveFailed'), isApiError(err) ? this.i18n.l(err.text) : undefined);
     } finally {
       this.saving.set(false);

@@ -14,8 +14,10 @@ export interface RecordFile {
   /** Bytes. */
   size: number;
   mime: string;
-  /** Small uploads are kept as a data URL so they can be previewed offline. */
+  /** Small uploads are kept as a data URL so they can be previewed offline. With the server: the downloaded file, kept in memory. */
   dataUrl?: string;
+  /** With the server: whether it holds the file itself (sample records list a file but hold none). */
+  stored?: boolean;
 }
 
 export interface LabValue {
