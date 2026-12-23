@@ -539,6 +539,11 @@ export class DoctorDashboardPage {
   protected readonly hours = POLICIES.requestResponseHours;
   protected readonly today = this.clock.today;
 
+  constructor() {
+    // With the server: the reviews for the recent-reviews card (it shows none if they can't be read).
+    void this.reviews.loadAboutMe().catch(() => undefined);
+  }
+
   protected readonly greetingKey = computed(() => {
     const h = new Date(this.clock.now()).getHours();
     return h < 12 ? 'drs.dash.morning' : h < 17 ? 'drs.dash.afternoon' : 'drs.dash.evening';

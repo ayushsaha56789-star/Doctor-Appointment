@@ -4,12 +4,11 @@ import { ConfettiService } from '@core/confetti.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
-import type { Appointment, Review } from '@models';
-import { AppointmentService } from '@services/appointment.service';
+import { showServerErrors } from '@core/api/form-errors';
+import type { Review } from '@models';
 import { AuthService } from '@services/auth.service';
 import { isApiError } from '@services/db.service';
-import { DoctorService } from '@services/doctor.service';
-import { REVIEW_TAGS, ReviewInput, ReviewService } from '@services/review.service';
+import { REVIEW_TAGS, ReviewInput, ReviewService, type ReviewTarget } from '@services/review.service';
 import { FORMAT_PIPES } from '@shared/pipes/format.pipes';
 import { DoctorPortrait } from '@shared/ui/doctor-portrait';
 import { FieldError } from '@shared/ui/field-error';
@@ -207,15 +206,13 @@ function minTrimmed(n: number) {
 export class ReviewsForm {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly reviews = inject(ReviewService);
-  private readonly appts = inject(AppointmentService);
-  private readonly doctors = inject(DoctorService);
   private readonly auth = inject(AuthService);
   private readonly i18n = inject(I18nService);
   private readonly toast = inject(ToastService);
   private readonly confetti = inject(ConfettiService);
 
   /** The visit to review (new review). */
-  readonly appointment = input<Appointment | null>(null);
+  readonly target = input<ReviewTarget | null>(null);
   /** The review to edit. */
   readonly review = input<Review | null>(null);
   readonly open = model(false);
@@ -242,15 +239,15 @@ export class ReviewsForm {
 
   protected readonly ctx = computed(() => {
     const r = this.review();
-    const a = r?.appointmentId ? this.appts.byId(r.appointmentId) : this.appointment();
-    const doctor = this.doctors.byId(r?.doctorId ?? a?.doctorId);
+    const about = r ? this.reviews.myReviews().find((m) => m.review.id === r.id) : this.target();
+    const doctor = about?.doctor;
     if (!doctor) return null;
-    const spec = this.doctors.specialization(doctor.specializationId);
+    const visit = about.visit;
     return {
       doctor,
-      specialty: spec ? this.i18n.l(spec.specialist) : '',
-      date: a?.date ?? null,
-      member: a?.memberId ? a.patientName : '',
+      specialty: doctor.specialist ? this.i18n.l(doctor.specialist) : '',
+      date: visit?.date ?? null,
+      member: visit?.forMember ? visit.patientName : '',
     };
   });
 
@@ -308,19 +305,21 @@ export class ReviewsForm {
         this.toast.success(this.i18n.t('myrev.toast.updated'));
         this.saved.emit(this.reviews.byId(existing.id) ?? null);
       } else {
-        const a = this.appointment();
-        if (!a) return;
-        const created = await this.reviews.add(a.id, input);
-        const doctor = this.doctors.byId(created.doctorId);
+        const t = this.target();
+        if (!t) return;
+        const created = await this.reviews.add(t.visit.appointmentId, input);
+        const name = this.ctx()?.doctor.name;
+        const rating = this.reviews.ratingOf(created.doctorId);
         this.confetti.fromElement(this.submitBtn()?.nativeElement, 70);
         this.toast.success(
           this.i18n.t('myrev.toast.added'),
-          doctor ? this.i18n.t('myrev.toast.addedBody', { doctor: doctor.name, rating: doctor.rating.toFixed(1) }) : undefined,
+          name && rating !== undefined ? this.i18n.t('myrev.toast.addedBody', { doctor: name, rating: rating.toFixed(1) }) : undefined,
         );
         this.saved.emit(created);
       }
       this.open.set(false);
     } catch (err) {
+      showServerErrors(this.form, err);
       this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
     } finally {
       this.busy.set(false);

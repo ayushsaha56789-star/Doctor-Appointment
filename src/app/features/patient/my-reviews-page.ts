@@ -1,17 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ClockService } from '@core/clock.service';
 import { ConfirmService } from '@core/confirm.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
-import type { Appointment, Review } from '@models';
+import { BackendService } from '@core/api/backend.service';
+import type { Review } from '@models';
 import { AppointmentService } from '@services/appointment.service';
 import { DbService, isApiError } from '@services/db.service';
-import { DoctorService } from '@services/doctor.service';
-import { ReviewService } from '@services/review.service';
+import { ReviewService, type ReviewDoctorInfo, type ReviewTarget } from '@services/review.service';
 import { Reveal } from '@shared/directives/reveal';
 import { FORMAT_PIPES } from '@shared/pipes/format.pipes';
 import { DoctorPortrait } from '@shared/ui/doctor-portrait';
@@ -22,7 +21,6 @@ import { PageHeader } from '@shared/ui/page-header';
 import { Rating } from '@shared/ui/rating';
 import { Skeleton } from '@shared/ui/skeleton';
 import { StatusBadge } from '@shared/ui/status-badge';
-import { daysBetween } from '@shared/utils/dates';
 import { map } from 'rxjs';
 import { reviewTagLabel } from './patient-health.i18n';
 import { ReviewsForm } from './reviews-form';
@@ -67,19 +65,19 @@ import { ReviewsForm } from './reviews-form';
           </h2>
           @if (awaiting().length) {
             <ul class="list-plain awaiting" role="list">
-              @for (w of awaiting(); track w.a.id; let i = $index) {
+              @for (w of awaiting(); track w.visit.appointmentId; let i = $index) {
                 <li class="card await" meReveal [revealIndex]="i" animate.leave="anim-fade-out">
                   @if (w.doctor; as d) {
                     <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="56" />
                   }
                   <div class="await-body">
                     <strong>{{ w.doctor?.name }}</strong>
-                    <span class="small muted">{{ w.specialty }}</span>
+                    <span class="small muted">{{ specialty(w.doctor) }}</span>
                     <span class="small meta">
-                      <span><me-icon name="calendar-check" [size]="14" /> {{ 'myrev.visited' | t: { date: (w.a.date | dateLabel) } }}</span>
-                      <span><me-icon [name]="w.a.mode === 'video' ? 'video' : 'hospital'" [size]="14" /> {{ 'mode.' + w.a.mode | t }}</span>
-                      @if (w.a.memberId) {
-                        <span class="badge primary">{{ 'myrev.forMember' | t: { name: w.a.patientName } }}</span>
+                      <span><me-icon name="calendar-check" [size]="14" /> {{ 'myrev.visited' | t: { date: (w.visit.date | dateLabel) } }}</span>
+                      <span><me-icon [name]="w.visit.mode === 'video' ? 'video' : 'hospital'" [size]="14" /> {{ 'mode.' + w.visit.mode | t }}</span>
+                      @if (w.visit.forMember) {
+                        <span class="badge primary">{{ 'myrev.forMember' | t: { name: w.visit.patientName } }}</span>
                       }
                     </span>
                     <span class="tiny left" [class.urgent]="w.daysLeft <= 3">
@@ -93,7 +91,7 @@ import { ReviewsForm } from './reviews-form';
                       }}
                     </span>
                   </div>
-                  <button type="button" class="btn btn-primary" (click)="write(w.a)" [attr.aria-label]="'myrev.writeFor' | t: { name: w.doctor?.name ?? '' }">
+                  <button type="button" class="btn btn-primary" (click)="write(w)" [attr.aria-label]="'myrev.writeFor' | t: { name: w.doctor?.name ?? '' }">
                     <me-icon name="pencil" [size]="17" /> {{ 'myrev.write' | t }}
                   </button>
                 </li>
@@ -128,7 +126,7 @@ import { ReviewsForm } from './reviews-form';
                       @if (v.doctor; as d) {
                         <a class="doc-link" [routerLink]="['/doctors', d.id]">{{ d.name }}</a>
                       }
-                      <span class="small muted">{{ v.specialty }}</span>
+                      <span class="small muted">{{ specialty(v.doctor) }}</span>
                     </div>
                     <me-menu [label]="'common.actions' | t" icon="more-vertical" align="end">
                       <button type="button" class="me-menu-item" (click)="edit(v.r)" [attr.aria-label]="'myrev.editAria' | t: { name: v.doctor?.name ?? '' }">
@@ -179,7 +177,7 @@ import { ReviewsForm } from './reviews-form';
                     <span>{{ 'myrev.written' | t: { date: (v.r.date | dateLabel) } }}</span>
                     @if (v.visit) {
                       <span>· {{ 'myrev.forVisit' | t: { date: (v.visit.date | dateLabel) } }}</span>
-                      @if (v.visit.memberId) {
+                      @if (v.visit.forMember) {
                         <span>· {{ 'myrev.forMember' | t: { name: v.visit.patientName } }}</span>
                       }
                     }
@@ -202,7 +200,7 @@ import { ReviewsForm } from './reviews-form';
       }
     </div>
 
-    <me-reviews-form [open]="formOpen()" (openChange)="onFormOpen($event)" [appointment]="target()" [review]="editing()" (saved)="onSaved($event)" />
+    <me-reviews-form [open]="formOpen()" (openChange)="onFormOpen($event)" [target]="target()" [review]="editing()" (saved)="onSaved($event)" />
   `,
   styles: `
     :host {
@@ -437,62 +435,34 @@ export class MyReviewsPage {
   private readonly db = inject(DbService);
   private readonly svc = inject(ReviewService);
   private readonly appts = inject(AppointmentService);
-  private readonly doctors = inject(DoctorService);
-  private readonly clock = inject(ClockService);
+  private readonly backend = inject(BackendService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  protected readonly ready = this.db.ready;
-  protected readonly windowDays = POLICIES.reviewWindowDays;
+  /** With the server, until the reviews have been read. */
+  private readonly loaded = signal(!this.backend.isApi());
+  protected readonly ready = computed(() => this.db.ready() && this.loaded());
+  protected readonly windowDays = this.backend.config()?.policies.reviewWindowDays ?? POLICIES.reviewWindowDays;
 
   protected tagLabel(tag: string): string {
     return reviewTagLabel(this.i18n, tag);
   }
 
-  private specialtyOf(doctorId: string): string {
-    const d = this.doctors.byId(doctorId);
-    const s = d ? this.doctors.specialization(d.specializationId) : undefined;
-    return s ? this.i18n.l(s.specialist) : '';
+  protected specialty(d: ReviewDoctorInfo | undefined): string {
+    return d?.specialist ? this.i18n.l(d.specialist) : '';
   }
 
-  protected readonly awaiting = computed(() => {
-    const today = this.clock.today();
-    return this.appts
-      .mine()
-      .filter((a) => this.appts.canReview(a))
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .map((a) => ({
-        a,
-        doctor: this.doctors.byId(a.doctorId),
-        specialty: this.specialtyOf(a.doctorId),
-        daysLeft: this.windowDays - daysBetween(a.date, today),
-      }));
-  });
-
-  protected readonly expired = computed(
-    () => this.appts.mine().filter((a) => a.status === 'completed' && !a.reviewId && !this.appts.canReview(a)).length,
-  );
-
-  protected readonly reviews = computed(() =>
-    this.svc.mine().map((r) => ({
-      r,
-      doctor: this.doctors.byId(r.doctorId),
-      specialty: this.specialtyOf(r.doctorId),
-      visit: r.appointmentId ? this.appts.byId(r.appointmentId) : undefined,
-    })),
-  );
-
-  protected readonly average = computed(() => {
-    const list = this.svc.mine();
-    return list.length ? Math.round((list.reduce((s, r) => s + r.rating, 0) / list.length) * 10) / 10 : null;
-  });
+  protected readonly awaiting = this.svc.awaiting;
+  protected readonly expired = this.svc.expired;
+  protected readonly average = this.svc.myAverage;
+  protected readonly reviews = computed(() => this.svc.myReviews().map((m) => ({ r: m.review, doctor: m.doctor, visit: m.visit })));
 
   // ── Form ───────────────────────────────────────────────────
   protected readonly formOpen = signal(false);
-  protected readonly target = signal<Appointment | null>(null);
+  protected readonly target = signal<ReviewTarget | null>(null);
   protected readonly editing = signal<Review | null>(null);
   protected readonly fresh = signal<string | null>(null);
 
@@ -501,6 +471,7 @@ export class MyReviewsPage {
   });
 
   constructor() {
+    void this.load();
     effect(() => {
       const id = this.writeParam();
       if (!id || !this.ready()) return;
@@ -508,31 +479,40 @@ export class MyReviewsPage {
     });
   }
 
+  private async load(): Promise<void> {
+    if (this.loaded()) return;
+    try {
+      await this.svc.loadMine();
+    } catch (err) {
+      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+    } finally {
+      this.loaded.set(true);
+    }
+  }
+
   /** `?write=<appointmentId>` from a visit or notification. */
   private openFromLink(id: string): void {
     if (this.formOpen()) return;
+    const existing = this.svc.myReviews().find((m) => (m.visit?.appointmentId ?? m.review.appointmentId) === id);
+    if (existing) {
+      this.edit(existing.review);
+      return;
+    }
+    const target = this.awaiting().find((w) => w.visit.appointmentId === id);
+    if (target) {
+      this.write(target);
+      return;
+    }
+    // Why it can't be reviewed, when the visit is at hand (the server only lists those that can).
     const a = this.appts.mine().find((x) => x.id === id);
     if (!a) {
-      this.toast.error(this.i18n.t('myrev.invalid.notFound'));
-      this.clearParam();
-      return;
-    }
-    const existing = a.reviewId ? this.svc.byId(a.reviewId) : undefined;
-    if (existing) {
-      this.edit(existing);
-      return;
-    }
-    if (a.status !== 'completed') {
+      this.toast.error(this.i18n.t(this.backend.isApi() ? 'myrev.invalid.unavailable' : 'myrev.invalid.notFound', { n: this.windowDays }));
+    } else if (a.status !== 'completed') {
       this.toast.warning(this.i18n.t('myrev.invalid.notCompleted'));
-      this.clearParam();
-      return;
-    }
-    if (!this.appts.canReview(a)) {
+    } else {
       this.toast.warning(this.i18n.t('myrev.invalid.expired', { n: this.windowDays }));
-      this.clearParam();
-      return;
     }
-    this.write(a);
+    this.clearParam();
   }
 
   private clearParam(): void {
@@ -540,9 +520,9 @@ export class MyReviewsPage {
     void this.router.navigate([], { relativeTo: this.route, queryParams: { write: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
-  protected write(a: Appointment): void {
+  protected write(t: ReviewTarget): void {
     this.editing.set(null);
-    this.target.set(a);
+    this.target.set(t);
     this.formOpen.set(true);
   }
 
@@ -563,7 +543,7 @@ export class MyReviewsPage {
     setTimeout(() => this.fresh.set(null), 1800);
   }
 
-  protected async remove(v: { r: Review; doctor?: { name: string } }): Promise<void> {
+  protected async remove(v: { r: Review; doctor?: ReviewDoctorInfo }): Promise<void> {
     const ok = await this.confirm.confirm({
       title: this.i18n.t('myrev.del.title'),
       message: this.i18n.t('myrev.del.body', { doctor: v.doctor?.name ?? '' }),

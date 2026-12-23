@@ -3,6 +3,7 @@ import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
+import { BackendService } from '@core/api/backend.service';
 import { ID, Review } from '@models';
 import { AuthService } from '@services/auth.service';
 import { isApiError } from '@services/db.service';
@@ -31,7 +32,7 @@ const REPLY_MAX = 600;
     <div class="container">
       <me-page-header [title]="'drs.rv.title' | t" [description]="'drs.rv.desc' | t" icon="star" />
 
-      @if (doctor(); as d) {
+      @if (shown(); as d) {
         <div class="summary">
           <section class="card avg" aria-labelledby="rv-avg" animate.enter="anim-fade-up">
             <h2 id="rv-avg" class="label">{{ 'drs.rv.average' | t }}</h2>
@@ -434,8 +435,12 @@ export class DoctorReviewsPage {
   private readonly reviews = inject(ReviewService);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
+  private readonly backend = inject(BackendService);
   protected readonly doctor = inject(AuthService).doctor;
-  protected readonly windowDays = POLICIES.reviewWindowDays;
+  /** With the server, until the reviews have been read. */
+  private readonly loaded = signal(!this.backend.isApi());
+  protected readonly shown = computed(() => (this.loaded() ? this.doctor() : undefined));
+  protected readonly windowDays = this.backend.config()?.policies.reviewWindowDays ?? POLICIES.reviewWindowDays;
   protected readonly pageSize = PAGE_SIZE;
   protected readonly replyMax = REPLY_MAX;
 
@@ -445,6 +450,21 @@ export class DoctorReviewsPage {
   protected readonly editing = signal<ID | null>(null);
   protected readonly draft = signal('');
   protected readonly busy = signal<ID | null>(null);
+
+  constructor() {
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    if (this.loaded()) return;
+    try {
+      await this.reviews.loadAboutMe();
+    } catch (err) {
+      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+    } finally {
+      this.loaded.set(true);
+    }
+  }
 
   protected readonly needsReply = computed(() => this.all().filter((r) => !r.doctorReply));
   protected readonly replyRate = computed(() => {

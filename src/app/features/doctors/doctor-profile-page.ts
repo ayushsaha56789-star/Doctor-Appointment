@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ClockService } from '@core/clock.service';
@@ -9,7 +9,7 @@ import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
 import type { ConsultMode, DayKey, Doctor, ISODate, Review, TimeHM } from '@models';
 import { AuthService } from '@services/auth.service';
-import { DbService } from '@services/db.service';
+import { DbService, isApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
 import { ReviewService } from '@services/review.service';
 import { CountUp } from '@shared/directives/count-up';
@@ -265,6 +265,11 @@ export class DoctorProfilePage {
 
   // ---- Reviews ----------------------------------------------------------------------
 
+  /** With the server: reads the doctor's reviews, and the account's helpful votes, for each doctor shown. */
+  private readonly reviewsRead = effect(() => {
+    const id = this.doctor()?.id;
+    if (id) untracked(() => void this.reviewService.loadForDoctor(id).catch(() => undefined));
+  });
   protected readonly reviews = computed<Review[]>(() => {
     const d = this.doctor();
     return d ? this.reviewService.forDoctor(d.id) : [];
@@ -293,8 +298,8 @@ export class DoctorProfilePage {
     { value: 'highest', label: this.i18n.t('doctors.reviews.highest') },
     { value: 'lowest', label: this.i18n.t('doctors.reviews.lowest') },
   ]);
-  /** Reviews marked helpful in this visit (one vote each). */
-  protected readonly helpful = signal<ReadonlySet<string>>(new Set());
+  /** Reviews this account marked as helpful (one vote each). */
+  protected readonly helpful = this.reviewService.voted;
 
   protected setReviewSort(value: string | null): void {
     if (value === 'newest' || value === 'highest' || value === 'lowest') {
@@ -303,11 +308,15 @@ export class DoctorProfilePage {
     }
   }
 
-  protected markHelpful(review: Review): void {
+  protected async markHelpful(review: Review): Promise<void> {
     if (this.helpful().has(review.id)) return;
-    this.reviewService.markHelpful(review.id);
-    this.helpful.update((s) => new Set([...s, review.id]));
-    this.toast.success(this.i18n.t('doctors.reviews.thanks'));
+    try {
+      await this.reviewService.markHelpful(review.id);
+      this.toast.success(this.i18n.t('doctors.reviews.thanks'));
+    } catch (err) {
+      // Such as signed out, or the account's own review.
+      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+    }
   }
 
   protected showMoreReviews(): void {

@@ -395,6 +395,10 @@ registerDict({
   'myrev.invalid.notFound': ['We couldn’t find that visit.', 'वह विज़िट नहीं मिली।'],
   'myrev.invalid.notCompleted': ['You can review a visit once it is completed.', 'विज़िट पूरी होने के बाद ही उसकी समीक्षा कर सकते हैं।'],
   'myrev.invalid.expired': ['The {n}-day review window for this visit has closed.', 'इस विज़िट की {n} दिन की समीक्षा अवधि खत्म हो गई है।'],
+  'myrev.invalid.unavailable': [
+    'That visit can’t be reviewed: it isn’t completed yet, or its {n}-day review window has closed.',
+    'उस विज़िट की समीक्षा नहीं हो सकती: वह अभी पूरी नहीं हुई है, या उसकी {n} दिन की समीक्षा अवधि खत्म हो गई है।',
+  ],
   'myrev.tag.explains-clearly': ['Explains clearly', 'साफ़ समझाते हैं'],
   'myrev.tag.on-time': ['On time', 'समय के पाबंद'],
   'myrev.tag.friendly': ['Friendly', 'मिलनसार'],

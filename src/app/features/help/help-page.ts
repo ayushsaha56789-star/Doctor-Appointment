@@ -2,12 +2,14 @@ import { ChangeDetectionStrategy, Component, DOCUMENT, Injector, computed, effec
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { showServerErrors } from '@core/api/form-errors';
 import { I18nParams, I18nService } from '@core/i18n/i18n.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
 import type { FaqCategory, FaqItem, SupportTicket, TicketCategory, Tone } from '@models';
 import { AuthService } from '@services/auth.service';
+import { isApiError } from '@services/db.service';
 import { SupportService } from '@services/support.service';
 import { DateTimePipe } from '@shared/pipes/format.pipes';
 import { Accordion, AccordionItem } from '@shared/ui/accordion';
@@ -302,6 +304,10 @@ export class HelpPage {
         if (u && !c.email.dirty) c.email.setValue(u.email);
       });
     });
+    // With the server: the signed-in account's earlier tickets (the list stays hidden if they can't be read).
+    effect(() => {
+      if (this.auth.user()?.id) untracked(() => void this.support.loadMine().catch(() => undefined));
+    });
   }
 
   // ---- FAQ actions ---------------------------------------------------------------------------
@@ -375,8 +381,10 @@ export class HelpPage {
       this.form.controls.message.reset('');
       this.submitted.set(false);
       setTimeout(() => this.doc.getElementById('help-sent-title')?.focus(), 50);
-    } catch {
-      this.toast.error(this.i18n.t('help.f.failed'));
+    } catch (err) {
+      showServerErrors(this.form, err);
+      // The server says why (a guest past the limit, a field it refused, or no connection).
+      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('help.f.failed'));
     } finally {
       this.busy.set(false);
     }
