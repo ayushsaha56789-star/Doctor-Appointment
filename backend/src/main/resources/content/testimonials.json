@@ -1,0 +1,68 @@
+[
+ {
+  "id": "tm1",
+  "name": "Aditi S.",
+  "city": "Bengaluru",
+  "role": "patient",
+  "rating": 5,
+  "text": {
+   "en": "Booked a pediatrician for my son in two minutes, and the reminder made sure we didn’t miss his vaccine.",
+   "hi": "बेटे के लिए दो मिनट में बाल रोग विशेषज्ञ बुक हो गया, और रिमाइंडर की वजह से उसका टीका नहीं छूटा।"
+  }
+ },
+ {
+  "id": "tm2",
+  "name": "Farooq A.",
+  "city": "Hyderabad",
+  "role": "patient",
+  "rating": 5,
+  "text": {
+   "en": "The video consult saved me a long trip across the city. All my reports were in one place.",
+   "hi": "वीडियो परामर्श से शहर के उस पार जाने की लंबी यात्रा बच गई। मेरी सारी रिपोर्ट एक ही जगह थीं।"
+  }
+ },
+ {
+  "id": "tm3",
+  "name": "Dr. Meghna P.",
+  "city": "Pune",
+  "role": "doctor",
+  "rating": 5,
+  "text": {
+   "en": "Managing requests and follow-ups from one dashboard keeps my clinic days calm.",
+   "hi": "एक ही डैशबोर्ड से अनुरोध और फ़ॉलो-अप संभालने से क्लिनिक के दिन आराम से निकलते हैं।"
+  }
+ },
+ {
+  "id": "tm4",
+  "name": "Ramesh K.",
+  "city": "Chennai",
+  "role": "patient",
+  "rating": 4,
+  "text": {
+   "en": "Simple enough for my parents to use. The Hindi option is a big help.",
+   "hi": "मेरे माता-पिता भी आसानी से चला लेते हैं। हिंदी का विकल्प बहुत काम आता है।"
+  }
+ },
+ {
+  "id": "tm5",
+  "name": "Shreya M.",
+  "city": "Mumbai",
+  "role": "patient",
+  "rating": 5,
+  "text": {
+   "en": "I could compare fees, timings and reviews before choosing a dermatologist.",
+   "hi": "त्वचा विशेषज्ञ चुनने से पहले मैं फ़ीस, समय और समीक्षाओं की तुलना कर पाई।"
+  }
+ },
+ {
+  "id": "tm6",
+  "name": "Dr. Arun V.",
+  "city": "New Delhi",
+  "role": "doctor",
+  "rating": 4,
+  "text": {
+   "en": "Writing prescriptions and notes right after the consult saves me time every evening.",
+   "hi": "परामर्श के तुरंत बाद पर्चा और नोट्स लिखने से हर शाम मेरा समय बचता है।"
+  }
+ }
+]

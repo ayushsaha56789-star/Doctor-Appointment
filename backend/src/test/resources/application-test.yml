@@ -1,0 +1,13 @@
+# Integration tests run against a throwaway embedded PostgreSQL 17 (zonky embedded-postgres; no Docker needed).
+mediease:
+  jwt:
+    secret: test-only-secret-that-is-long-enough-for-hs256-signing
+    allow-generated-secret: false
+  cors:
+    allowed-origins: http://localhost:4200
+  demo-data:
+    enabled: true
+
+logging:
+  level:
+    com.mediease: INFO

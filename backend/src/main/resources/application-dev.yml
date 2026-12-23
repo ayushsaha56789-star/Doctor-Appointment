@@ -1,0 +1,12 @@
+# Local development profile (the default).
+mediease:
+  jwt:
+    allow-generated-secret: true
+  cors:
+    allowed-origins: ${MEDIEASE_CORS_ORIGINS:http://localhost:4200}
+  demo-data:
+    enabled: ${MEDIEASE_DEMO_DATA:true}
+
+logging:
+  level:
+    com.mediease: DEBUG

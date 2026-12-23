@@ -1,0 +1,85 @@
+[
+ {
+  "id": "tip1",
+  "icon": "droplet",
+  "tone": "blue",
+  "title": {
+   "en": "Stay hydrated",
+   "hi": "पानी भरपूर पिएँ"
+  },
+  "body": {
+   "en": "Aim for 8 glasses of water a day, and more in hot weather or after exercise.",
+   "hi": "दिन में लगभग 8 गिलास पानी पिएँ, गर्मी में या व्यायाम के बाद और ज़्यादा।"
+  }
+ },
+ {
+  "id": "tip2",
+  "icon": "moon",
+  "tone": "purple",
+  "specializationId": "psychiatry",
+  "title": {
+   "en": "Protect your sleep",
+   "hi": "अपनी नींद का ध्यान रखें"
+  },
+  "body": {
+   "en": "Keep regular sleep times and put screens away an hour before bed.",
+   "hi": "सोने-जागने का समय तय रखें और सोने से एक घंटा पहले स्क्रीन दूर रख दें।"
+  }
+ },
+ {
+  "id": "tip3",
+  "icon": "footprints",
+  "tone": "green",
+  "specializationId": "cardiology",
+  "title": {
+   "en": "Walk every day",
+   "hi": "रोज़ टहलें"
+  },
+  "body": {
+   "en": "A brisk 30-minute walk most days is good for your heart and mood.",
+   "hi": "ज़्यादातर दिनों में 30 मिनट तेज़ चलना दिल और मन दोनों के लिए अच्छा है।"
+  }
+ },
+ {
+  "id": "tip4",
+  "icon": "apple",
+  "tone": "red",
+  "specializationId": "gastroenterology",
+  "title": {
+   "en": "Fill half your plate with vegetables",
+   "hi": "आधी थाली सब्ज़ियों से भरें"
+  },
+  "body": {
+   "en": "Fibre from vegetables, fruit and whole grains keeps digestion regular.",
+   "hi": "सब्ज़ियों, फलों और साबुत अनाज का फ़ाइबर पाचन को ठीक रखता है।"
+  }
+ },
+ {
+  "id": "tip5",
+  "icon": "sun",
+  "tone": "amber",
+  "specializationId": "dermatology",
+  "title": {
+   "en": "Use sunscreen",
+   "hi": "सनस्क्रीन लगाएँ"
+  },
+  "body": {
+   "en": "Apply SPF 30 or higher when outdoors, even on cloudy days.",
+   "hi": "बाहर जाते समय SPF 30 या उससे ज़्यादा वाली सनस्क्रीन लगाएँ, बादल वाले दिन भी।"
+  }
+ },
+ {
+  "id": "tip6",
+  "icon": "brain",
+  "tone": "teal",
+  "specializationId": "neurology",
+  "title": {
+   "en": "Take screen breaks",
+   "hi": "स्क्रीन से ब्रेक लें"
+  },
+  "body": {
+   "en": "Every 20 minutes, look at something 20 feet away for 20 seconds.",
+   "hi": "हर 20 मिनट में, 20 फ़ुट दूर किसी चीज़ को 20 सेकंड तक देखें।"
+  }
+ }
+]

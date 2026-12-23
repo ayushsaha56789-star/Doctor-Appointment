@@ -4,7 +4,7 @@ Version 1.0 · 16 Dec 2026
 
 **Goal:** A complete, premium, fully responsive doctor-appointment and healthcare frontend in Angular, with three role experiences (Patient, Doctor, Admin).
 **Scope now:** frontend only. All data is mock data plus localStorage. No paid services, no API keys, no sign-ups.
-**Later:** the backend and real integrations are a separate phase, started only when asked.
+**Backend:** frontend phases 0–14 are done. The backend is being built in phases B1–B13 (see [Backend phases](#backend-phases-b1b13-in-progress)).
 
 ---
 
@@ -278,8 +278,98 @@ The order follows the development instructions in spec §21.
   - focus is no longer hidden under the MediAssist button.
 - **Docs.** The README covers running the app, demo accounts, features and resetting demo data. [BACKEND_INTEGRATION.md](BACKEND_INTEGRATION.md) maps services to endpoints and models, and lists what to replace.
 
-### Later: Backend phase (not started until asked)
-Real authentication and authorization, a database, doctor and patient APIs, real-time availability, secure medical records, real AI, video consultation (WebRTC), payment gateway, email and SMS notifications.
+---
+
+## Backend phases (B1–B13, in progress)
+
+**Goal:** a real server for the same app. Accounts, bookings, records and everything else move from the browser's localStorage into a database behind a secure API. The app keeps working the same way.
+**Still free:** no paid services, API keys or card sign-ups. Payments stay simulated, and email and SMS are logged but never sent. MediAssist stays rule-based.
+**Code:** `backend/` in this repository. Run it with `cd backend && ./mvnw spring-boot:test-run` (needs only Java 21, no database setup).
+
+### Backend stack (all free and open source)
+
+| Area | Choice | Why |
+|---|---|---|
+| Language and framework | Java 21, Spring Boot 4.2 | Mature security, validation and transactions; long-term support |
+| Database | PostgreSQL 17, schema versioned with Flyway | A database rule makes double booking impossible; free hosting (Neon) |
+| Sign-in | Spring Security, 15-minute access tokens (JWT) and a refresh token in an httpOnly cookie; BCrypt passwords | No sessions to store; stolen access tokens expire quickly |
+| API docs | OpenAPI with Swagger UI at `/swagger-ui.html` | Every endpoint is documented and can be tried in the browser |
+| Tests | JUnit 5 and MockMvc against a real embedded PostgreSQL | Tests the real SQL without Docker |
+| Live updates | Server-Sent Events | New notifications and booking changes appear without reloading |
+| Video | WebRTC between the two browsers; the server only relays the connection setup (WebSocket) | No paid video service |
+| Hosting | One Render web service that serves both the API and the Angular app, plus Neon's free PostgreSQL | One address, no cross-site cookies |
+
+### Phase B1: Foundation ✅
+- Project setup, configuration through environment variables (`backend/.env.example`), and profiles for development, tests and production.
+- The database schema for every part of the app: accounts, patients, family, doctors, hospitals, appointments, payments, prescriptions, notes, records, reviews, notifications, reminders, medicines, activity and support.
+- One error format for every failure, in English and Hindi, with a request id that also appears in the server log.
+- Security skeleton: every `/api` endpoint needs a valid token unless it is public.
+- Public endpoints: `GET /api/config` (booking rules, demo coupons, demo accounts) and `GET /api/content/*` (FAQs, tips, testimonials).
+- DEMO DATA loader: on an empty database it loads the app's sample data, moving every date so the samples' "today" is the real today.
+- Health checks for hosting (liveness never wakes the database), API docs, and tests.
+
+**Done when:** `./mvnw verify` passes and the server starts with no database setup.
+
+**Result:**
+- 36 tests pass against a real PostgreSQL 17.
+- The DEMO DATA loads every sample row:
+  - 39 accounts, 26 doctors, 175 appointments with their timelines, 170 simulated payments, and everything else.
+  - The dates move to today. No timestamp ends up in the future.
+  - Each appointment's start time is the clinic's local time.
+- The database itself refuses two overlapping pending or confirmed bookings for one doctor.
+- `./mvnw spring-boot:test-run` starts in about 40 seconds with only Java installed.
+
+### Phase B2: Accounts and roles
+- Register, sign in, refresh, sign out, current user, change password, finish onboarding.
+- Role rules for patient, doctor and admin endpoints; suspended accounts are refused.
+- Sign-in attempts are rate-limited.
+
+### Phase B3: Doctors, hospitals and availability
+- Specializations, hospitals and doctor search, with the app's filters, sorting and paging; doctor profiles.
+- Free slots calculated on the server from the weekly schedule, blocked dates, existing bookings, the 15-minute lead time and the 30-day booking window.
+
+### Phase B4: Appointments
+- Book for yourself or a family member, in person or by video. The server checks the slot and computes the price, including coupons.
+- Lists, details and timelines; reschedule (at most twice, up to 2 hours before) and cancel (refund rules).
+- Doctors accept, reject, complete or mark no-show. A database rule stops two bookings for the same time.
+
+### Phase B5: Simulated payments and timers
+- Simulated UPI, card, net banking, wallet and pay-later, including a simulated failure; refunds and receipts. Every payment is marked as simulated.
+- Background jobs: expire requests a doctor has not answered in 24 hours, mark missed visits, send appointment reminders.
+
+### Phase B6: Patient data
+- Profile and family members.
+- Medical records with file upload (type and size checks), shared only with the doctors the patient chooses.
+- Health reminders, medicine schedules and the dose log.
+
+### Phase B7: Clinical
+- A doctor's patients, consultation notes (the private note is never shown to patients), prescriptions and follow-ups.
+- A doctor's schedule, blocked dates and booking settings.
+
+### Phase B8: Notifications
+- In-app notifications, unread counts and mark as read, pushed live with Server-Sent Events.
+- An email outbox that records what would be sent. Nothing is actually emailed.
+
+### Phase B9: Reviews and support
+- Reviews only after a completed visit, within 30 days, one per visit; doctor replies, helpful votes and moderation.
+- Support tickets with a reference number.
+
+### Phase B10: Admin
+- Dashboard figures, users (suspend and reactivate), doctor approval, appointments, payments and refunds, review moderation, the activity log and CSV exports.
+
+### Phase B11: Video consultation
+- Join only in the allowed window (from 10 minutes before), with a short-lived room token.
+- The server relays the WebRTC connection setup between doctor and patient over a WebSocket.
+
+### Phase B12: MediAssist on the server
+- The same rule-based assistant and emergency guidance as the app, plus answers from the user's own data (next appointment, today's medicines).
+- No diagnosis, no prescribing; a clear "not a doctor" notice. There is a plug-in point for a free or self-hosted AI later.
+
+### Phase B13: Connect the app and deploy
+- The app's services call the API instead of localStorage, keeping the same screens.
+- Deployment to Render and Neon, security headers, and updated README, FAQ and help text.
+
+**Each backend phase:** tests pass, then it is committed and pushed to `main`.
 
 ---
 

@@ -1,0 +1,11 @@
+# Production profile: a real JWT secret is mandatory and API docs are off. DEMO DATA loads only when
+# MEDIEASE_DEMO_DATA=true (for a public demo deployment) and the database is empty.
+mediease:
+  jwt:
+    allow-generated-secret: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

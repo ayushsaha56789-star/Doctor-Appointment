@@ -1,0 +1,19 @@
+target/
+.mvn/wrapper/maven-wrapper.jar
+
+# Local secrets and settings (copy .env.example to .env)
+.env
+
+### IDEs ###
+.idea
+*.iws
+*.iml
+*.ipr
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+.vscode/

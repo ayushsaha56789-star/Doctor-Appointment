@@ -1,0 +1,91 @@
+# MediEase backend configuration.
+# Every value can be overridden by an environment variable or by the git-ignored `.env` file in
+# the backend folder (see `.env.example`).
+spring:
+  application:
+    name: mediease-backend
+  config:
+    import:
+      - optional:file:.env[.properties]
+  profiles:
+    # Local development by default. Deployments set SPRING_PROFILES_ACTIVE=prod.
+    default: dev
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/mediease}
+    username: ${DB_USERNAME:mediease}
+    password: ${DB_PASSWORD:mediease}
+    hikari:
+      # Free hosted PostgreSQL (for example Neon) suspends after a few idle minutes. Keeping no idle
+      # connections lets it sleep; a request reopens one.
+      minimum-idle: 0
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      idle-timeout: 60s
+      max-lifetime: 10m
+      connection-timeout: 20s
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks that the mappings match it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        default_batch_fetch_size: 50
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+  # Behind a proxy (Render, nginx) the original scheme and host come from X-Forwarded-* headers.
+  forward-headers-strategy: framework
+
+mediease:
+  # Wall-clock dates and times (slots, cut-offs, refunds) use each hospital's time zone
+  # (hospitals.time_zone). Every seeded hospital is in India (Asia/Kolkata).
+  jwt:
+    secret: ${MEDIEASE_JWT_SECRET:}
+    access-token-ttl: 15m
+    issuer: mediease
+    # Only the dev profile may fall back to a generated, temporary secret.
+    allow-generated-secret: false
+  cors:
+    # Only needed when the app runs on another origin (the Angular dev server). Production serves
+    # the app and the API from one origin, so this list is empty there.
+    allowed-origins: ${MEDIEASE_CORS_ORIGINS:}
+  demo-data:
+    enabled: ${MEDIEASE_DEMO_DATA:false}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        # Liveness never touches the database, so a keep-awake ping does not wake it.
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
+
+logging:
+  pattern:
+    level: "%5p [%X{requestId:-}]"

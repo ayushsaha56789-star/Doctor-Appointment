@@ -2,7 +2,7 @@
 
 MediEase is a doctor-appointment and healthcare management web app with three role experiences: **Patient**, **Doctor** and **Admin**.
 
-This repository is the **frontend** (Angular). It runs entirely in the browser with sample data and `localStorage`. There is no backend, no paid service and no API key. The backend comes in a later phase. See [docs/BACKEND_INTEGRATION.md](docs/BACKEND_INTEGRATION.md).
+The **frontend** (Angular) is complete. It runs entirely in the browser with sample data and `localStorage`, with no paid service and no API key. The **backend** (Spring Boot and PostgreSQL, in [backend/](backend/)) is being built in phases. The app does not use it yet: that switch comes in the last backend phase. See [Backend](#backend-in-progress).
 
 ## Run locally
 
@@ -15,6 +15,33 @@ npm run build      # production build in dist/mediease
 ```
 
 Only the map tiles (OpenStreetMap) need an internet connection. Everything else works offline.
+
+## Backend (in progress)
+
+The API server lives in [backend/](backend/). It is being built in phases B1–B13, listed in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md#backend-phases-b1b13-in-progress). Phase B1 (foundation) is done: the database schema, error format, security, configuration and content endpoints, and the DEMO DATA loader.
+
+Requirements: Java 21. Nothing else: Maven comes with the project and the database is started for you.
+
+```bash
+cd backend
+./mvnw spring-boot:test-run   # http://localhost:8080 with a throwaway PostgreSQL and the DEMO DATA
+./mvnw verify                 # build and run all tests
+```
+
+- API docs: http://localhost:8080/swagger-ui.html
+- `spring-boot:test-run` starts an embedded PostgreSQL 17 and loads the same sample data as the app, with dates moved to today. Everything is lost when it stops.
+- To use your own PostgreSQL instead, copy `backend/.env.example` to `backend/.env`, set `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`, and run `./mvnw spring-boot:run`.
+- Production needs `SPRING_PROFILES_ACTIVE=prod` and `MEDIEASE_JWT_SECRET` (a random value of at least 32 characters). DEMO DATA is off in production unless `MEDIEASE_DEMO_DATA=true`.
+
+| Area | Choice |
+|---|---|
+| Framework | Java 21, Spring Boot 4.2 |
+| Database | PostgreSQL 17, schema managed by Flyway |
+| Security | Spring Security, short-lived JWT access tokens, BCrypt passwords |
+| API docs | OpenAPI and Swagger UI |
+| Tests | JUnit 5 and MockMvc on an embedded PostgreSQL (no Docker) |
+
+Payments stay simulated on the server too. Every payment row is marked as simulated, and no payment gateway is connected.
 
 ## Deploy to Render (free)
 
