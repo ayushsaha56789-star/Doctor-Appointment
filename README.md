@@ -44,7 +44,7 @@ cd backend
 
 - API docs: http://localhost:8080/swagger-ui.html
 - `spring-boot:test-run` starts an embedded PostgreSQL 17 and loads the same sample data as the app, with dates moved to today. Everything is lost when it stops.
-- To use your own PostgreSQL instead, copy `backend/.env.example` to `backend/.env`, set `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`, and run `./mvnw spring-boot:run`.
+- To use your own PostgreSQL instead, copy `backend/.env.example` to `backend/.env`, set `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`, and run `./mvnw spring-boot:run`. If PostgreSQL refuses the time zone at start-up (Windows reports India as `Asia/Calcutta`, a name newer PostgreSQL versions may not know), run `./mvnw spring-boot:run -Dspring-boot.run.jvmArguments=-Duser.timezone=UTC`.
 - Production needs `SPRING_PROFILES_ACTIVE=prod` and `MEDIEASE_JWT_SECRET` (a random value of at least 32 characters). DEMO DATA is off in production unless `MEDIEASE_DEMO_DATA=true`.
 - The demo accounts sign in with the password `Demo@123`, as in the app. Try it in Swagger UI: `POST /api/auth/login`, then press **Authorize** and paste the `accessToken`.
 
@@ -78,6 +78,7 @@ Good to know:
 - A free Render service sleeps after 15 minutes without visits, and the next visit waits about a minute for it to start. Neon sleeps after 5 idle minutes and wakes on the next query.
 - Render's health check uses `/actuator/health/liveness`, which never touches the database, so it doesn't keep Neon awake.
 - Password-reset links point at the service's own address. With your own domain, set `MEDIEASE_APP_URL`. Other optional settings, such as a TURN server for video calls, are in [backend/.env.example](backend/.env.example).
+- Limits per visitor address (sign-in, registration, password resets, MediAssist and guest support requests) use the address Render's proxy adds to `X-Forwarded-For`, the rightmost entry. Entries the visitor sends are ignored. The log shows the fewest entries a request has arrived with; if that number stays above 1, more than one proxy adds an entry, so set `MEDIEASE_PROXY_HOPS` to it.
 - Every response has security headers:
   - a Content-Security-Policy that runs scripts from this site only;
   - no framing by other sites;

@@ -100,6 +100,16 @@ jobs:
           curl -fsS -X POST "$APP/api/auth/login" -H 'Content-Type: application/json' \
             -d '{"email":"patient@mediease.demo","password":"Demo@123"}' | grep -q '"accessToken"' || fail "demo sign-in"
 
+          # Render's proxy passes the browser's HTTPS request on as plain HTTP with X-Forwarded-*
+          # headers. The app must still see its own origin (sign-out checks it) and send HSTS.
+          site='https://mediease-ci.example'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "Origin: $site" "$APP/api/auth/logout")" = 403 \
+            || fail "sign-out from another site"
+          test "$(curl -s -D proxied.h -o /dev/null -w '%{http_code}' -X POST -H "Origin: $site" \
+            -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-Host: mediease-ci.example' -H 'X-Forwarded-For: 203.0.113.9' \
+            "$APP/api/auth/logout")" = 204 || fail "sign-out through the proxy"
+          grep -qi '^strict-transport-security:' proxied.h || fail "no HSTS over HTTPS"
+
           test "$(curl -s -o /dev/null -w '%{http_code}' "$APP/swagger-ui.html")" = 404 || fail "API docs are on in production"
           test "$(curl -s -o /dev/null -w '%{http_code}' "$APP/api/nothing-here")" = 401 || fail "an unknown API path"
           echo "All checks passed"

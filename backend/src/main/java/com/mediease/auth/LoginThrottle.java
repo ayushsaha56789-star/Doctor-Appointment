@@ -16,8 +16,9 @@ import org.springframework.stereotype.Component;
  *       email is locked for {@code lockout}, even for the right password. This applies whether or
  *       not an account uses the email, so the answer does not reveal which emails are registered.</li>
  *   <li>Per client address: at most {@code maxAttemptsPerIp} sign-in and registration attempts per
- *       {@code ipWindow}. Behind a proxy the address comes from {@code X-Forwarded-For}, which a
- *       client can set, so this limit is a brake; the per-email lock is the real protection.</li>
+ *       {@code ipWindow}. Behind a proxy the address is the one the proxy saw (see
+ *       {@code ClientAddressFilter}). Addresses are cheap to change, so this limit is a brake; the
+ *       per-email lock is the real protection.</li>
  * </ul>
  */
 @Component

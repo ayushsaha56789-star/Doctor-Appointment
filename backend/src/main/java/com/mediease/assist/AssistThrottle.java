@@ -11,8 +11,8 @@ import org.springframework.stereotype.Component;
 /**
  * Limits MediAssist messages to {@value #MAX_PER_MINUTE} a minute per account, or per client
  * address for guests, in memory (one backend instance). Plenty for a person typing; it stops a
- * script from using the endpoint as a free text service. Behind a proxy the address comes from
- * {@code X-Forwarded-For}, which a client can set, so for guests this is a brake.
+ * script from using the endpoint as a free text service. Behind a proxy the address is the one the
+ * proxy saw (see {@code ClientAddressFilter}).
  */
 @Component
 class AssistThrottle {

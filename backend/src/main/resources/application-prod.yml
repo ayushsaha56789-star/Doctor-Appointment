@@ -3,6 +3,9 @@
 mediease:
   jwt:
     allow-generated-secret: false
+  proxy:
+    # Render's proxy adds one X-Forwarded-For entry, the address it saw the request come from.
+    hops: ${MEDIEASE_PROXY_HOPS:1}
   mail:
     # Links in the recorded emails (password reset) point at the deployment. Render sets
     # RENDER_EXTERNAL_URL to the service's own address, so it needs no setting there.

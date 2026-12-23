@@ -51,8 +51,10 @@ server:
   error:
     include-message: never
     include-stacktrace: never
-  # Behind a proxy (Render, nginx) the original scheme and host come from X-Forwarded-* headers.
-  forward-headers-strategy: framework
+  # Off on purpose: behind a proxy the app's own filters read the X-Forwarded-* headers instead
+  # (ForwardedHeadersConfig), because this setting would take the client's address from the
+  # leftmost X-Forwarded-For entry, which the client itself can write.
+  forward-headers-strategy: none
   # The app's scripts and styles, and JSON, are sent compressed. Live updates (text/event-stream)
   # are not in the list, so they are never held back for compression.
   compression:
@@ -81,10 +83,15 @@ mediease:
     max-failed-logins: 5
     failure-window: 10m
     lockout: 15m
-    # Sign-in and registration attempts from one address. X-Forwarded-For can be forged, so this
+    # Sign-in and registration attempts from one address. Addresses are cheap to change, so this
     # is a brake, not a wall; the per-email lock is what protects an account.
     max-attempts-per-ip: 30
     ip-window: 5m
+  proxy:
+    # How many proxies in front of the server add an entry to X-Forwarded-For. The client's address
+    # (for the per-address limits) is the entry this many places from the right; entries further
+    # left are the client's own and are ignored. 0 means no proxy: the connection's address is used.
+    hops: ${MEDIEASE_PROXY_HOPS:0}
   cors:
     # Only needed when the app runs on another origin (the Angular dev server). Production serves
     # the app and the API from one origin, so this list is empty there.
