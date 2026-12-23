@@ -651,7 +651,19 @@ The order follows the development instructions in spec §21.
   - Caching: build files named after their content (`main-…js`, `chunk-…js`, `media/`) are cached for a year as `immutable`. `index.html` and the app's routes get `no-cache`. A file from an older build is a plain 404, never the app's page.
   - Text responses (scripts, styles, JSON) are gzip-compressed; live updates are not.
   - CI: [image.yml](../.github/workflows/image.yml) builds the image and starts it as Render would (production profile, 512 MB, PostgreSQL 17). It then checks an app route, the headers, caching and compression of the bundle, the DEMO DATA, a demo sign-in, and that API docs are off.
-- Next: the app's API layer (an HTTP client, errors mapped to the app's `ApiError`, the access token kept in memory and renewed through the cookie), then each area switched from localStorage to the API.
+- **B13.2, the app's API layer and sign-in through the server ✅**
+  - Opt-in while B13 is under way: open the app with `?api=1` (remembered in that browser; `?api=0` goes back). At start-up the app asks `GET /api/config` and uses the server only if it answers. Otherwise it runs on its browser-only sample data, as before.
+  - `ng serve` passes `/api` and `/ws` on to `http://localhost:8080` ([proxy.conf.json](../proxy.conf.json)), so the app and the API share one address, as they do when deployed.
+  - An API client in [src/app/core/api/](../src/app/core/api/):
+    - It uses `fetch`. Failures become the app's `ApiError`, with the server's code, its message in English and Hindi, and its field errors; `offline` when the server can't be reached.
+    - The access token is kept in memory only. It is renewed through the refresh cookie 30 seconds before it expires, or once when the server refuses it, with one renewal at a time for every waiting request.
+  - With the server, the app's data store is an empty in-memory cache of the server's answers. Nothing is saved to localStorage, and the browser-only sample data is neither loaded nor created.
+  - Sign-in, registration, sign-out (in every open tab), change password, the welcome tour flag, and resuming the sign-in after a reload. The demo cards on the login page come from the server's demo accounts and are hidden when it has none.
+  - Password reset with the server: the forgot-password page asks for a link, and a new `/reset-password` page reads the token after `#token=`, removes it from the address and sets the new password. Every sign-in of the account ends.
+  - The server's field errors are shown on the register and reset forms.
+  - Settings: with the server, the demo-data section says the data is kept on the server, and there is no reset button.
+  - Checked in headless Chrome against the backend: 18 checks covering sign-in, reload, reset links, sign-out and the browser-only mode.
+- Next: each area switched from localStorage to the API: the catalogue, booking, appointments, payments, notifications, video and MediAssist, and the patient, clinical, review, support and admin areas.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

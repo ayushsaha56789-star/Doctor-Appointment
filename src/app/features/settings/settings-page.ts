@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { ConfirmService } from '@core/confirm.service';
 import { I18nService } from '@core/i18n/i18n.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
@@ -37,6 +38,10 @@ export class SettingsPage {
   protected readonly s = this.prefs.settings;
   protected readonly reducedMotion = this.prefs.reducedMotion;
   protected readonly seededAt = this.db.seededAt;
+  private readonly backend = inject(BackendService);
+  /** With the server, the data is the server's: it is not kept in, or reset from, this browser. */
+  protected readonly onServer = this.backend.isApi;
+  protected readonly serverDemo = computed(() => this.backend.config()?.demo ?? null);
   protected readonly helpLink = computed(() => {
     const role = this.auth.role();
     return role ? `/${role}/help` : '/help';

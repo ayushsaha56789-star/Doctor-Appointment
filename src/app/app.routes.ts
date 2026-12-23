@@ -30,6 +30,12 @@ export const routes: Routes = [
         canMatch: [guestGuard],
         loadComponent: () => import('@features/auth/forgot-password-page').then((m) => m.ForgotPasswordPage),
       },
+      // Opened from a reset link, possibly while signed in: the reset ends that sign-in too.
+      {
+        path: 'reset-password',
+        title: 'Choose a new password',
+        loadComponent: () => import('@features/auth/reset-password-page').then((m) => m.ResetPasswordPage),
+      },
     ],
   },
   // Role areas

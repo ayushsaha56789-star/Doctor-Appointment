@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnInit, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
 import type { L10n, Role, User } from '@models';
-import { AuthService, DEMO_ACCOUNTS, DEMO_PASSWORD } from '@services/auth.service';
+import { AuthService, DEMO_PASSWORD } from '@services/auth.service';
 import { isApiError } from '@services/db.service';
 import { FieldError } from '@shared/ui/field-error';
 import { Icon } from '@shared/ui/icon';
@@ -112,41 +112,43 @@ const DEMO_META: Record<Role, { icon: string; tone: string; hint: string }> = {
       </button>
     </form>
 
-    <p class="af-divider">{{ 'auth.demo.title' | t }}</p>
-    <ul class="demo-list list-plain">
-      @for (d of demos; track d.role; let i = $index) {
-        <li [style.--i]="i">
-          <button
-            type="button"
-            class="demo-card"
-            [class.busy]="busy() === d.role"
-            [attr.data-role]="d.role"
-            [disabled]="busy() !== null"
-            [attr.aria-label]="demoLabel(d)"
-            (click)="demo(d.role)"
-          >
-            <span class="icon-tile" [class]="d.tone"><me-icon [name]="d.icon" [size]="20" /></span>
-            <span class="dc-text">
-              <span class="dc-role">
-                {{ 'role.' + d.role | t }}
-                <small>{{ d.hint | t }}</small>
+    @if (demos().length) {
+      <p class="af-divider">{{ 'auth.demo.title' | t }}</p>
+      <ul class="demo-list list-plain">
+        @for (d of demos(); track d.role; let i = $index) {
+          <li [style.--i]="i">
+            <button
+              type="button"
+              class="demo-card"
+              [class.busy]="busy() === d.role"
+              [attr.data-role]="d.role"
+              [disabled]="busy() !== null"
+              [attr.aria-label]="demoLabel(d)"
+              (click)="demo(d.role)"
+            >
+              <span class="icon-tile" [class]="d.tone"><me-icon [name]="d.icon" [size]="20" /></span>
+              <span class="dc-text">
+                <span class="dc-role">
+                  {{ 'role.' + d.role | t }}
+                  <small>{{ d.hint | t }}</small>
+                </span>
+                <span class="dc-cred">
+                  <code>{{ d.email }}</code>
+                  <span aria-hidden="true">·</span>
+                  <code>{{ password }}</code>
+                </span>
               </span>
-              <span class="dc-cred">
-                <code>{{ d.email }}</code>
-                <span aria-hidden="true">·</span>
-                <code>{{ password }}</code>
-              </span>
-            </span>
-            @if (busy() === d.role) {
-              <span class="spinner dc-spin" aria-hidden="true"></span>
-            } @else {
-              <me-icon class="dc-go" name="arrow-right" [size]="18" />
-            }
-          </button>
-        </li>
-      }
-    </ul>
-    <p class="demo-hint"><me-icon name="info" [size]="14" />{{ 'auth.demo.hint' | t }}</p>
+              @if (busy() === d.role) {
+                <span class="spinner dc-spin" aria-hidden="true"></span>
+              } @else {
+                <me-icon class="dc-go" name="arrow-right" [size]="18" />
+              }
+            </button>
+          </li>
+        }
+      </ul>
+      <p class="demo-hint"><me-icon name="info" [size]="14" />{{ 'auth.demo.hint' | t }}</p>
+    }
 
     <p class="af-alt">
       {{ 'auth.login.noAccount' | t }}
@@ -281,7 +283,10 @@ export class LoginPage implements OnInit {
   protected readonly error = signal<L10n | 'generic' | null>(null);
   protected readonly showPw = signal(false);
   protected readonly password = DEMO_PASSWORD;
-  protected readonly demos: DemoCard[] = DEMO_ACCOUNTS.map((a) => ({ role: a.role, email: a.email, ...DEMO_META[a.role] }));
+  /** The server's demo sign-ins when it has DEMO DATA (none otherwise), or the browser demo's. */
+  protected readonly demos = computed<DemoCard[]>(() =>
+    this.auth.demoAccounts().map((a) => ({ role: a.role, email: a.email, ...DEMO_META[a.role] })),
+  );
 
   ngOnInit(): void {
     const email = this.email();

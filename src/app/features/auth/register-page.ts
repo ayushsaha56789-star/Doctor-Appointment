@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { showServerErrors } from '@core/api/form-errors';
 import { ConfettiService } from '@core/confetti.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -307,6 +308,9 @@ export class RegisterPage {
         this.c.email.setErrors({ taken: { message: this.i18n.l(text) } });
         this.c.email.markAsTouched();
         this.host.nativeElement.querySelector<HTMLElement>('#reg-email')?.focus();
+      } else if (showServerErrors(this.form, err)) {
+        // The server's own checks (with the server only): shown on the fields they name.
+        this.focusFirstInvalid();
       }
     } finally {
       this.busy.set(false);

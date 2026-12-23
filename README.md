@@ -2,7 +2,7 @@
 
 MediEase is a doctor-appointment and healthcare management web app with three role experiences: **Patient**, **Doctor** and **Admin**.
 
-The **frontend** (Angular) is complete. It runs entirely in the browser with sample data and `localStorage`, with no paid service and no API key. The **backend** (Spring Boot and PostgreSQL, in [backend/](backend/)) is being built in phases. The app does not use it yet: that switch comes in the last backend phase. See [Backend](#backend-in-progress).
+The **frontend** (Angular) is complete. It runs entirely in the browser with sample data and `localStorage`, with no paid service and no API key. The **backend** (Spring Boot and PostgreSQL, in [backend/](backend/)) is being built in phases. The app can already sign in through it if you ask it to (see [Run the app with the backend](#run-the-app-with-the-backend)); the other areas switch over in the last backend phase. See [Backend](#backend-in-progress).
 
 ## Run locally
 
@@ -15,6 +15,16 @@ npm run build      # production build in dist/mediease
 ```
 
 Only the map tiles (OpenStreetMap) need an internet connection. Everything else works offline.
+
+### Run the app with the backend
+
+While the last backend phase is under way, the app uses the server only when asked:
+
+1. Start the backend (see [Backend](#backend-in-progress)): `cd backend && ./mvnw spring-boot:test-run`.
+2. In another terminal, run `npm start`. It passes `/api` on to `http://localhost:8080`.
+3. Open http://localhost:4200/?api=1. The browser remembers the choice; http://localhost:4200/?api=0 goes back to the browser-only data.
+
+So far, signing in, registering, signing out and password reset go through the server. A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step.
 
 ## Backend (in progress)
 

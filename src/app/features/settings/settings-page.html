@@ -99,9 +99,16 @@
       <!-- Demo data -->
       <section class="panel" aria-labelledby="set-data">
         <h2 id="set-data" class="panel-title"><span class="icon-tile sm amber" aria-hidden="true"><me-icon name="database" [size]="18" /></span>{{ 'settings.data.title' | t }}</h2>
-        <p class="row-hint">{{ 'settings.data.desc' | t }}</p>
-        <p class="row-hint tiny">{{ 'settings.data.seeded' | t: { when: seededAt() | dateTime } }}</p>
-        <button type="button" class="btn btn-danger data-btn" (click)="resetData()"><me-icon name="trash" [size]="17" />{{ 'settings.data.reset' | t }}</button>
+        @if (onServer()) {
+          <p class="row-hint">{{ 'settings.data.serverDesc' | t }}</p>
+          @if (serverDemo()?.seededAt; as when) {
+            <p class="row-hint tiny">{{ 'settings.data.serverSeeded' | t: { when: when | dateTime } }}</p>
+          }
+        } @else {
+          <p class="row-hint">{{ 'settings.data.desc' | t }}</p>
+          <p class="row-hint tiny">{{ 'settings.data.seeded' | t: { when: seededAt() | dateTime } }}</p>
+          <button type="button" class="btn btn-danger data-btn" (click)="resetData()"><me-icon name="trash" [size]="17" />{{ 'settings.data.reset' | t }}</button>
+        }
       </section>
 
       <!-- Accessibility statement -->

@@ -2,9 +2,12 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, after
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { TPipe } from '@core/i18n/i18n.pipes';
+import { BackendService } from '@core/api/backend.service';
+import { showServerErrors } from '@core/api/form-errors';
+import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
+import type { L10n } from '@models';
 import { AuthService } from '@services/auth.service';
 import { isApiError } from '@services/db.service';
 import { FieldError } from '@shared/ui/field-error';
@@ -14,11 +17,12 @@ import { matchOther, strongPassword } from './auth-validators';
 import './auth.i18n';
 import { PasswordMeter } from './password-meter';
 
-type Step = 'email' | 'reset' | 'done';
+/** `sent` is the server's step: the link is in its log, and the reset page takes it from there. */
+type Step = 'email' | 'reset' | 'done' | 'sent';
 
 @Component({
   selector: 'me-forgot-password-page',
-  imports: [ReactiveFormsModule, RouterLink, Icon, FieldError, SuccessCheck, PasswordMeter, TPipe],
+  imports: [ReactiveFormsModule, RouterLink, Icon, FieldError, SuccessCheck, PasswordMeter, TPipe, L10nPipe],
   template: `
     @if (step() === 'done') {
       <div class="fp-done" animate.enter="anim-fade-up">
@@ -29,9 +33,23 @@ type Step = 'email' | 'reset' | 'done';
           <me-icon name="log-in" [size]="18" />{{ 'auth.fp.toLogin' | t }}
         </a>
       </div>
+    } @else if (step() === 'sent') {
+      <div class="fp-done" animate.enter="anim-fade-up">
+        <me-success-check [size]="84" />
+        <h1 class="af-title fp-heading" tabindex="-1">{{ 'auth.fp.sentTitle' | t }}</h1>
+        <p class="af-sub">{{ sent() | l10n }}</p>
+        <a class="btn btn-primary btn-lg af-submit" routerLink="/login" [queryParams]="{ email: account() }">
+          <me-icon name="log-in" [size]="18" />{{ 'auth.fp.backToLogin' | t }}
+        </a>
+        <button type="button" class="btn btn-ghost" (click)="changeEmail()">
+          <me-icon name="arrow-left" [size]="16" />{{ 'auth.fp.changeEmail' | t }}
+        </button>
+      </div>
     } @else {
       <div class="af-head">
-        <p class="eyebrow fp-step">{{ 'auth.fp.step' | t: { n: step() === 'email' ? 1 : 2 } }}</p>
+        @if (!api()) {
+          <p class="eyebrow fp-step">{{ 'auth.fp.step' | t: { n: step() === 'email' ? 1 : 2 } }}</p>
+        }
         <h1 class="af-title fp-heading" tabindex="-1">{{ (step() === 'email' ? 'auth.fp.title' : 'auth.fp.resetTitle') | t }}</h1>
         <p class="af-sub">
           @if (step() === 'email') {
@@ -46,7 +64,7 @@ type Step = 'email' | 'reset' | 'done';
         <me-icon name="info" [size]="20" />
         <div>
           <strong>{{ 'auth.fp.demoTitle' | t }}</strong>
-          <div>{{ 'auth.fp.demoBody' | t }}</div>
+          <div>{{ (api() ? 'auth.fp.demoBodyApi' : 'auth.fp.demoBody') | t }}</div>
         </div>
       </div>
 
@@ -81,7 +99,9 @@ type Step = 'email' | 'reset' | 'done';
           </div>
           <button type="submit" class="btn btn-primary btn-lg af-submit" [disabled]="busy()" [attr.aria-busy]="busy()">
             @if (busy()) {
-              <span class="spinner" aria-hidden="true"></span>{{ 'auth.fp.finding' | t }}
+              <span class="spinner" aria-hidden="true"></span>{{ (api() ? 'auth.fp.requesting' : 'auth.fp.finding') | t }}
+            } @else if (api()) {
+              <me-icon name="key-round" [size]="18" />{{ 'auth.fp.request' | t }}
             } @else {
               <me-icon name="search" [size]="18" />{{ 'auth.fp.find' | t }}
             }
@@ -188,6 +208,8 @@ export class ForgotPasswordPage implements OnInit {
   readonly email = input<string | undefined>();
 
   private readonly auth = inject(AuthService);
+  /** With the server, a reset link is requested instead of a password set on this page. */
+  protected readonly api = inject(BackendService).isApi;
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -204,6 +226,8 @@ export class ForgotPasswordPage implements OnInit {
   protected readonly account = signal('');
   protected readonly busy = signal(false);
   protected readonly notFound = signal(false);
+  /** The server's answer to a reset-link request. */
+  protected readonly sent = signal<L10n | null>(null);
   protected readonly showPw = signal(false);
   protected readonly password = toSignal(this.resetForm.controls.password.valueChanges, { initialValue: '' });
 
@@ -228,6 +252,10 @@ export class ForgotPasswordPage implements OnInit {
     }
     const email = this.emailForm.controls.email.value.trim();
     this.busy.set(true);
+    if (this.api()) {
+      await this.request(email);
+      return;
+    }
     try {
       const exists = await this.auth.requestPasswordReset(email);
       if (!exists) {
@@ -258,6 +286,20 @@ export class ForgotPasswordPage implements OnInit {
       this.toast.success(this.i18n.t('auth.fp.doneTitle'));
       this.go('done', '.fp-heading');
     } catch (err) {
+      this.toast.error(this.i18n.t('auth.fp.errorTitle'), isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Asks the server for a reset link; its answer is the same whether or not the account exists. */
+  private async request(email: string): Promise<void> {
+    try {
+      this.sent.set(await this.auth.requestResetLink(email));
+      this.account.set(email.toLowerCase());
+      this.go('sent', '.fp-heading');
+    } catch (err) {
+      if (showServerErrors(this.emailForm, err)) this.focus('#fp-email');
       this.toast.error(this.i18n.t('auth.fp.errorTitle'), isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
     } finally {
       this.busy.set(false);

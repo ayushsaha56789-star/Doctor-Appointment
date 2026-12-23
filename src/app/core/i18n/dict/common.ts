@@ -250,6 +250,9 @@ export const COMMON_DICT = {
     "Your browser's storage is full, so this change couldn't be saved.",
     'ब्राउज़र की स्टोरेज भर गई है, इसलिए यह बदलाव सहेजा नहीं जा सका।',
   ],
+  'session.ended': ['You’ve been logged out', 'आप लॉग आउट हो गए हैं'],
+  'session.endedHint': ['Please log in again to continue.', 'जारी रखने के लिए फिर से लॉग इन करें।'],
+  'session.otherTab': ['You logged out in another tab.', 'आपने दूसरे टैब में लॉग आउट किया।'],
 
   // Honest prototype notices
   'sim.payment': ['Simulated payment. No real money is charged.', 'सिम्युलेटेड भुगतान। कोई असली पैसा नहीं कटता।'],

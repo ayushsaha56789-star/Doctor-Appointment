@@ -56,6 +56,11 @@ registerDict({
     'इस डेमो का सब कुछ (डॉक्टर, अपॉइंटमेंट, रिकॉर्ड, टिकट) केवल इसी ब्राउज़र में रहता है। मूल सैंपल डेटा से फिर शुरू करने के लिए इसे रीसेट करें।',
   ],
   'settings.data.seeded': ['Current data created {when}.', 'मौजूदा डेटा {when} बनाया गया।'],
+  'settings.data.serverDesc': [
+    'This demo’s data (doctors, appointments, records, tickets) is kept on the MediEase server, not in this browser. Whoever runs the server can load the sample data again.',
+    'इस डेमो का डेटा (डॉक्टर, अपॉइंटमेंट, रिकॉर्ड, टिकट) इस ब्राउज़र में नहीं, MediEase सर्वर पर रखा जाता है। जो सर्वर चलाते हैं, वे सैंपल डेटा फिर से लोड कर सकते हैं।',
+  ],
+  'settings.data.serverSeeded': ['Sample data loaded {when}.', 'सैंपल डेटा {when} लोड किया गया।'],
   'settings.data.reset': ['Reset demo data', 'डेमो डेटा रीसेट करें'],
   'settings.data.confirmTitle': ['Reset all demo data?', 'सारा डेमो डेटा रीसेट करें?'],
   'settings.data.confirmMsg': [

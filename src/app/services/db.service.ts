@@ -1,7 +1,8 @@
 import { Injectable, Signal, computed, inject, signal, untracked } from '@angular/core';
+import { BackendService } from '@core/api/backend.service';
 import { StorageService } from '@core/storage.service';
 import { createSeed } from '@mock-data/index';
-import type { ActivityLog, CollectionName, DbCollections, ID, L10n, Role } from '@models';
+import type { ActivityLog, CollectionName, DbCollections, ID, Role } from '@models';
 import { uid } from '@shared/utils/ids';
 
 /** Bump when the stored shape changes; older data is replaced by a fresh seed. */
@@ -16,23 +17,30 @@ interface StoredDb {
 
 export type Item<K extends CollectionName> = DbCollections[K][number];
 
-/**
- * A business-rule failure from a service call (slot taken, wrong password …).
- * `message` is bilingual so pages can show it directly with `i18n.l(err.text)`.
- */
-export class ApiError extends Error {
-  constructor(
-    readonly code: string,
-    readonly text: L10n,
-  ) {
-    super(text.en);
-    this.name = 'ApiError';
-  }
+function emptyCollections(): DbCollections {
+  return {
+    users: [],
+    patients: [],
+    family: [],
+    doctors: [],
+    specializations: [],
+    hospitals: [],
+    appointments: [],
+    prescriptions: [],
+    consultationNotes: [],
+    records: [],
+    reviews: [],
+    notifications: [],
+    reminders: [],
+    medicines: [],
+    payments: [],
+    activity: [],
+    tickets: [],
+  };
 }
 
-export function isApiError(err: unknown): err is ApiError {
-  return err instanceof ApiError;
-}
+export { ApiError, isApiError } from '@core/api/api-error';
+export type { ApiErrorDetails } from '@core/api/api-error';
 
 /**
  * Simulated network round-trip, so loading and error states are real.
@@ -48,11 +56,21 @@ export function latency(min = 250, max = 650): Promise<void> {
  * The mock database: every collection lives in one signal and is saved to
  * localStorage (namespaced, versioned). Reads are signals; writes go through
  * `update`, `insert`, `patch` and `remove`.
+ *
+ * When the app runs with the server (`BackendService`), it becomes a cache
+ * instead (`useCache`): it starts empty, services fill it with what the API
+ * returns (`upsert`, `replace`), and nothing is saved to localStorage, so the
+ * browser-only demo data is left as it was.
  */
 @Injectable({ providedIn: 'root' })
 export class DbService {
   private readonly storage = inject(StorageService);
-  private readonly state = signal<DbCollections>(this.load());
+  /**
+   * With the server (known before this service is first used: see app.config), the
+   * browser-only demo data is neither loaded nor created.
+   */
+  private cache = inject(BackendService).isApi();
+  private readonly state = signal<DbCollections>(this.cache ? emptyCollections() : this.load());
   private readonly selectors = new Map<CollectionName, Signal<unknown>>();
   private saveQueued = false;
 
@@ -64,7 +82,7 @@ export class DbService {
     setTimeout(() => this.ready.set(true), 500);
     // Keep several open tabs in step.
     window.addEventListener('storage', (e) => {
-      if (e.key === `mediease:${DB_KEY}` && e.newValue) this.state.set(this.load());
+      if (!this.cache && e.key === `mediease:${DB_KEY}` && e.newValue) this.state.set(this.load());
     });
   }
 
@@ -117,6 +135,48 @@ export class DbService {
     this.update(name, (items) => (items as Item<K>[]).filter((x) => (x as { id: ID }).id !== id) as DbCollections[K]);
   }
 
+  /** Replaces the item with the same id, or adds it to the front. */
+  upsert<K extends CollectionName>(name: K, item: Item<K>): Item<K> {
+    this.upsertMany(name, [item]);
+    return item;
+  }
+
+  /** `upsert` for several items in one change; new ones go to the front in the given order. */
+  upsertMany<K extends CollectionName>(name: K, items: readonly Item<K>[]): void {
+    if (!items.length) return;
+    const byId = new Map(items.map((x) => [(x as { id: ID }).id, x]));
+    this.update(name, (current) => {
+      const kept = (current as Item<K>[]).map((x) => {
+        const id = (x as { id: ID }).id;
+        const next = byId.get(id);
+        if (next === undefined) return x;
+        byId.delete(id);
+        return next;
+      });
+      return [...byId.values(), ...kept] as DbCollections[K];
+    });
+  }
+
+  /** Replaces a whole collection, such as a list just loaded from the API. */
+  replace<K extends CollectionName>(name: K, items: DbCollections[K]): void {
+    this.update(name, () => items);
+  }
+
+  /** True when the data comes from the server and is not saved in the browser. */
+  get isCache(): boolean {
+    return this.cache;
+  }
+
+  /**
+   * From now on, a cache of the server's data: empty to begin with and never
+   * saved. Also empties it on every sign-in and sign-out, so no account sees
+   * what the one before it loaded.
+   */
+  useCache(): void {
+    this.cache = true;
+    this.state.set(emptyCollections());
+  }
+
   /** Writes an entry to the activity log (shown to admins). */
   log(entry: {
     actor?: { id: ID; name: string; role: Role } | null;
@@ -125,6 +185,8 @@ export class DbService {
     details?: string;
     level?: ActivityLog['level'];
   }): void {
+    // The server keeps its own activity log.
+    if (this.cache) return;
     const actor = entry.actor;
     this.insert('activity', {
       id: uid('act'),
@@ -141,6 +203,7 @@ export class DbService {
 
   /** "Reset demo data": a fresh seed, with every date relative to today. */
   reset(): void {
+    if (this.cache) return;
     this.state.set(createSeed());
     this.seededAt.set(new Date().toISOString());
     this.save();
@@ -173,6 +236,7 @@ export class DbService {
   }
 
   private save(): boolean {
+    if (this.cache) return true;
     return this.storage.set(DB_KEY, { v: DB_VERSION, seededAt: this.seededAt(), data: untracked(this.state) } satisfies StoredDb);
   }
 }

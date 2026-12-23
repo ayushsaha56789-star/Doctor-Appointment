@@ -118,7 +118,14 @@ registerDict({
     'A real app would email you a reset link. Here, once we find your account, you set a new password right on this page.',
     'असली ऐप में आपको रीसेट लिंक ईमेल किया जाता। यहाँ खाता मिलते ही आप इसी पेज पर नया पासवर्ड बना सकते हैं।',
   ],
+  'auth.fp.demoBodyApi': [
+    'This demo sends no email. The reset link is written to the MediEase server’s log, for whoever runs it; opening that link lets you choose a new password.',
+    'यह डेमो कोई ईमेल नहीं भेजता। रीसेट लिंक MediEase सर्वर के लॉग में लिखा जाता है, जो सर्वर चलाते हैं उनके लिए; वह लिंक खोलकर आप नया पासवर्ड चुन सकते हैं।',
+  ],
   'auth.fp.find': ['Find my account', 'मेरा खाता ढूँढें'],
+  'auth.fp.request': ['Get a reset link', 'रीसेट लिंक पाएँ'],
+  'auth.fp.requesting': ['Requesting…', 'अनुरोध भेजा जा रहा है…'],
+  'auth.fp.sentTitle': ['Reset link requested', 'रीसेट लिंक का अनुरोध हो गया'],
   'auth.fp.finding': ['Checking…', 'जाँच हो रही है…'],
   'auth.fp.notFound': ['We couldn’t find an account with that email. Check it or create a new account.', 'इस ईमेल से कोई खाता नहीं मिला। ईमेल जाँचें या नया खाता बनाएँ।'],
   'auth.fp.resetTitle': ['Set a new password', 'नया पासवर्ड बनाएँ'],
@@ -134,4 +141,28 @@ registerDict({
   'auth.fp.backToLogin': ['Back to log in', 'लॉग इन पर वापस'],
   'auth.fp.errorTitle': ['Couldn’t reset the password', 'पासवर्ड रीसेट नहीं हो सका'],
   'auth.fp.remembered': ['Remembered it?', 'याद आ गया?'],
+
+  // Reset password (the page a reset link opens; needs the server)
+  'auth.rp.title': ['Choose a new password', 'नया पासवर्ड चुनें'],
+  'auth.rp.subtitle': [
+    'For your MediEase account. Every device signed in to it will be logged out.',
+    'आपके MediEase खाते के लिए। जिन डिवाइसों पर यह खाता खुला है, वे सब लॉग आउट हो जाएँगे।',
+  ],
+  'auth.rp.errorTitle': ['Couldn’t change the password', 'पासवर्ड नहीं बदला जा सका'],
+  'auth.rp.doneTitle': ['Password changed', 'पासवर्ड बदल गया'],
+  'auth.rp.doneBody': [
+    'Every sign-in to this account has ended, on all devices. Log in with your new password.',
+    'इस खाते के सभी साइन-इन, हर डिवाइस पर, समाप्त हो गए हैं। नए पासवर्ड से लॉग इन करें।',
+  ],
+  'auth.rp.missingTitle': ['This reset link is incomplete', 'यह रीसेट लिंक अधूरा है'],
+  'auth.rp.missingBody': ['Open the whole link, or ask for a new one.', 'पूरा लिंक खोलें, या नया लिंक मँगवाएँ।'],
+  'auth.rp.invalidTitle': ['This reset link can’t be used', 'यह रीसेट लिंक इस्तेमाल नहीं हो सकता'],
+  'auth.rp.invalidBody': ['It has expired or was already used. Ask for a new one.', 'यह पुराना हो गया है या पहले ही इस्तेमाल हो चुका है। नया लिंक मँगवाएँ।'],
+  'auth.rp.newLink': ['Get a new reset link', 'नया रीसेट लिंक पाएँ'],
+  'auth.rp.localTitle': ['Reset links need the MediEase server', 'रीसेट लिंक के लिए MediEase सर्वर चाहिए'],
+  'auth.rp.localBody': [
+    'This browser-only demo has no reset links. You can set a new password on the reset page instead.',
+    'इस ब्राउज़र-ओनली डेमो में रीसेट लिंक नहीं होते। आप रीसेट पेज पर ही नया पासवर्ड बना सकते हैं।',
+  ],
+  'auth.rp.toForgot': ['Go to password reset', 'पासवर्ड रीसेट पर जाएँ'],
 });

@@ -7,10 +7,11 @@ export interface User {
   email: string;
   phone: string;
   /**
-   * Prototype only: kept in plain text in the browser's localStorage so the demo
-   * works without a server. A real backend must hash passwords server-side.
+   * Browser-only demo: kept in plain text in localStorage so the demo works
+   * without a server. With the server, accounts never carry a password here:
+   * the server stores only a hash of it.
    */
-  password: string;
+  password?: string;
   status: 'active' | 'suspended';
   createdAt: ISODateTime;
   lastLoginAt?: ISODateTime;
