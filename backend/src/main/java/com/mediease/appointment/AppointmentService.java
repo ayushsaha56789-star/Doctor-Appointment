@@ -1,0 +1,593 @@
+package com.mediease.appointment;
+
+import com.mediease.activity.ActivityLog;
+import com.mediease.activity.ActivityLog.Actor;
+import com.mediease.activity.ActivityLog.Level;
+import com.mediease.appointment.AppointmentRepository.BookingDoctor;
+import com.mediease.appointment.AppointmentRepository.ListFilter;
+import com.mediease.appointment.AppointmentRepository.NewAppointment;
+import com.mediease.appointment.AppointmentRepository.Owner;
+import com.mediease.availability.AvailabilityService;
+import com.mediease.availability.DoctorCalendar;
+import com.mediease.availability.DoctorCalendars;
+import com.mediease.availability.Slot;
+import com.mediease.common.api.L10n;
+import com.mediease.common.error.ApiException;
+import com.mediease.common.error.ErrorCode;
+import com.mediease.common.id.Ids;
+import com.mediease.common.text.TextInputs;
+import com.mediease.common.time.ClinicTime;
+import com.mediease.doctor.DoctorRef;
+import com.mediease.health.AppointmentReminders;
+import com.mediease.notification.Notifications;
+import com.mediease.notification.Notifications.Type;
+import com.mediease.patient.FamilyMembers;
+import com.mediease.patient.PatientRef;
+import com.mediease.payment.SimulatedPayments;
+import com.mediease.payment.SimulatedPayments.Party;
+import com.mediease.policy.Policies;
+import com.mediease.policy.Policies.Price;
+import com.mediease.records.RecordShares;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Booking and the appointment lifecycle, with the prototype's rules ({@code AppointmentService} in
+ * the app): the price and status are worked out here, payments and refunds are simulated, and each
+ * change adds a timeline step, in-app notifications and an activity entry. Changes lock the
+ * appointment's row, and the database refuses overlapping bookings even when two requests race.
+ */
+@Service
+public class AppointmentService {
+
+    /** What an {@code Idempotency-Key} header may hold. */
+    static final Pattern BOOKING_KEY = Pattern.compile("[A-Za-z0-9_-]{8,64}");
+
+    /** Reminder preferences the booking flow offers, in minutes before the visit. */
+    static final Set<Integer> REMINDER_CHOICES = Set.of(30, 60, 1440);
+    static final int DEFAULT_REMINDER_MINUTES = 60;
+
+    /** Nine or more digits in a row look like a card or account number. */
+    private static final Pattern LONG_NUMBER = Pattern.compile("\\d{9,}");
+
+    private static final Map<String, String> METHOD_LABELS = Map.of("upi", "UPI", "card", "Card",
+            "netbanking", "Net banking", "wallet", "Wallet", "pay-later", "Pay at clinic");
+
+    /** Minutes before the start from which a doctor may complete a visit. */
+    private static final int COMPLETE_EARLY_MINUTES = 15;
+
+    static final String BAD_COUPON = "This coupon code isn't valid.";
+
+    private static final L10n ONLY_UPCOMING = L10n.of("Only upcoming appointments can be rescheduled.",
+            "केवल आने वाले अपॉइंटमेंट ही बदले जा सकते हैं।");
+    private static final L10n TOO_MANY_RESCHEDULES = L10n.of(
+            "This appointment has already been rescheduled " + Policies.MAX_RESCHEDULES + " times, the maximum.",
+            "यह अपॉइंटमेंट पहले ही " + Policies.MAX_RESCHEDULES + " बार बदला जा चुका है, जो अधिकतम सीमा है।");
+    private static final L10n TOO_LATE_TO_MOVE = L10n.of(
+            "Appointments can't be moved less than " + Policies.RESCHEDULE_CUTOFF_HOURS + " hours before they start.",
+            "शुरू होने से " + Policies.RESCHEDULE_CUTOFF_HOURS + " घंटे से कम पहले अपॉइंटमेंट नहीं बदले जा सकते।");
+    private static final L10n NO_LONGER_FREE = L10n.of("That time is no longer free. Please pick another slot.",
+            "यह समय अब खाली नहीं है। कृपया दूसरा स्लॉट चुनें।");
+    private static final L10n ALREADY_STARTED = L10n.of("This appointment has already started, so it can't be cancelled.",
+            "यह अपॉइंटमेंट शुरू हो चुका है, इसलिए रद्द नहीं किया जा सकता।");
+    private static final L10n REQUEST_PASSED = L10n.of("The time of this request has passed.",
+            "इस अनुरोध का समय निकल चुका है।");
+    private static final L10n ACCEPT_FIRST = L10n.of("Accept this request before completing the visit.",
+            "विज़िट पूरी करने से पहले यह अनुरोध स्वीकार करें।");
+    private static final L10n TOO_EARLY_TO_COMPLETE = L10n.of(
+            "You can complete a visit from " + COMPLETE_EARLY_MINUTES + " minutes before it starts.",
+            "विज़िट शुरू होने से " + COMPLETE_EARLY_MINUTES + " मिनट पहले से ही पूरी की जा सकती है।");
+    private static final L10n NOT_STARTED = L10n.of("You can mark a visit as missed once its time has started.",
+            "विज़िट का समय शुरू होने के बाद ही उसे छूटा हुआ दर्ज किया जा सकता है।");
+
+    /**
+     * Who is acting.
+     *
+     * @param role {@code patient} or {@code doctor}, as timelines and {@code cancelled_by} record it
+     * @param id   their patient or doctor id
+     */
+    record Caller(String role, String id, Actor actor) {
+
+        static Caller of(PatientRef patient) {
+            return new Caller("patient", patient.id(), patient.actor());
+        }
+
+        static Caller of(DoctorRef doctor) {
+            return new Caller("doctor", doctor.id(), doctor.actor());
+        }
+
+        boolean isPatient() {
+            return "patient".equals(role);
+        }
+
+        Owner owner() {
+            return isPatient() ? Owner.PATIENT : Owner.DOCTOR;
+        }
+    }
+
+    /** A booking, and whether an earlier request with the same {@code Idempotency-Key} made it. */
+    record Booked(AppointmentView appointment, boolean replay) {
+    }
+
+    private final AppointmentRepository repository;
+    private final AvailabilityService availability;
+    private final DoctorCalendars calendars;
+    private final FamilyMembers familyMembers;
+    private final RecordShares recordShares;
+    private final AppointmentReminders reminders;
+    private final Notifications notifications;
+    private final SimulatedPayments payments;
+    private final ActivityLog activity;
+    private final Clock clock;
+    private final TransactionTemplate transaction;
+
+    AppointmentService(AppointmentRepository repository, AvailabilityService availability, DoctorCalendars calendars,
+                       FamilyMembers familyMembers, RecordShares recordShares, AppointmentReminders reminders,
+                       Notifications notifications, SimulatedPayments payments, ActivityLog activity, Clock clock,
+                       PlatformTransactionManager transactionManager) {
+        this.repository = repository;
+        this.availability = availability;
+        this.calendars = calendars;
+        this.familyMembers = familyMembers;
+        this.recordShares = recordShares;
+        this.reminders = reminders;
+        this.notifications = notifications;
+        this.payments = payments;
+        this.activity = activity;
+        this.clock = clock;
+        this.transaction = new TransactionTemplate(transactionManager);
+    }
+
+    // ---- Price and booking -------------------------------------------------------
+
+    /** What a visit would cost, as the payment step shows it. */
+    public Price quote(String doctorId, String mode, String coupon) {
+        BookingDoctor doctor = repository.doctor(doctorId).filter(BookingDoctor::active)
+                .orElseThrow(() -> ApiException.notFound("Doctor not found.", "डॉक्टर नहीं मिले।"));
+        if (!doctor.modes().contains(mode)) {
+            throw new ApiException(ErrorCode.MODE_UNAVAILABLE);
+        }
+        String code = TextInputs.optional(coupon);
+        if (code != null && Policies.coupon(code).isEmpty()) {
+            throw ApiException.invalidFields(Map.of("coupon", BAD_COUPON));
+        }
+        return Policies.price(doctor.feeFor(mode), code);
+    }
+
+    /**
+     * Books a visit. With an {@code idempotencyKey}, a retry of the same booking (after a timeout,
+     * say) returns the appointment the first request made instead of booking twice.
+     */
+    public Booked book(PatientRef patient, BookingRequest request, String idempotencyKey) {
+        String key = bookingKey(idempotencyKey);
+        if (key != null) {
+            Optional<String> earlier = repository.idForBookingKey(patient.id(), key);
+            if (earlier.isPresent()) {
+                return new Booked(viewOf(earlier.get()), true);
+            }
+        }
+        String id;
+        try {
+            id = transaction.execute(status -> insertBooking(patient, request, key));
+        } catch (DataIntegrityViolationException e) {
+            // Two requests with the same key raced: the other one booked it.
+            String raced = key == null ? null : repository.idForBookingKey(patient.id(), key).orElse(null);
+            if (raced == null) {
+                throw e;
+            }
+            return new Booked(viewOf(raced), true);
+        }
+        return new Booked(viewOf(id), false);
+    }
+
+    private String insertBooking(PatientRef patient, BookingRequest r, String key) {
+        BookingDoctor doctor = repository.doctor(r.doctorId()).filter(BookingDoctor::active)
+                .orElseThrow(() -> new ApiException(ErrorCode.DOCTOR_UNAVAILABLE));
+        if (!doctor.modes().contains(r.mode())) {
+            throw new ApiException(ErrorCode.MODE_UNAVAILABLE);
+        }
+        int reminderMinutes = r.reminderMinutesBefore() == null ? DEFAULT_REMINDER_MINUTES : r.reminderMinutesBefore();
+        Map<String, String> fields = new LinkedHashMap<>();
+        if (r.coupon() != null && Policies.coupon(r.coupon()).isEmpty()) {
+            fields.put("coupon", BAD_COUPON);
+        }
+        if (!REMINDER_CHOICES.contains(reminderMinutes)) {
+            fields.put("reminderMinutesBefore", "Choose 30 minutes, 1 hour or 1 day before.");
+        }
+        if (r.methodLabel() != null && LONG_NUMBER.matcher(r.methodLabel().replaceAll("[\\s-]", "")).find()) {
+            fields.put("methodLabel", "Don't enter full card or account numbers.");
+        }
+        if (!fields.isEmpty()) {
+            throw ApiException.invalidFields(fields);
+        }
+        String memberName = familyMembers.requireActive(patient.id(), r.memberId());
+        if (r.followUpOf() != null && !repository.belongsTo(r.followUpOf(), patient.id())) {
+            throw ApiException.invalidFields(Map.of("followUpOf", "Choose one of your own appointments."));
+        }
+        DoctorCalendar calendar = calendars.find(doctor.id())
+                .orElseThrow(() -> new ApiException(ErrorCode.DOCTOR_UNAVAILABLE));
+        requireFree(doctor.id(), r.date(), r.time(), null, null);
+        if (Boolean.TRUE.equals(r.simulateFailure())) {
+            throw new ApiException(ErrorCode.PAYMENT_FAILED);
+        }
+
+        Instant now = clock.instant();
+        LocalTime time = LocalTime.parse(r.time());
+        Price price = Policies.price(doctor.feeFor(r.mode()), r.coupon());
+        boolean payLater = "pay-later".equals(r.method());
+        boolean confirmed = doctor.instantBooking();
+        Instant startsAt = ClinicTime.at(r.date(), time, calendar.zone());
+        String id = Ids.newId("a");
+        String code = Ids.appointmentCode();
+        String patientName = memberName != null ? memberName : patient.name();
+        repository.insert(new NewAppointment(id, code, patient.id(), r.memberId(), patientName, doctor.id(),
+                doctor.hospitalId(), r.date(), time, calendar.slotMinutes(), startsAt,
+                startsAt.plus(Duration.ofMinutes(calendar.slotMinutes())), r.mode(), confirmed ? "confirmed" : "pending",
+                r.reason(), r.symptoms(), r.notes(), r.sharedRecordIds(), price, payLater ? "pay-later" : "paid",
+                r.followUpOf(), reminderMinutes, key, now));
+
+        repository.event(id, now, "booked", "patient", null);
+        if (!payLater) {
+            String label = r.methodLabel() != null ? r.methodLabel() : METHOD_LABELS.get(r.method());
+            payments.charge(new Party(id, patient.id(), doctor.id()), price, r.method(), label, now);
+            repository.event(id, now, "payment", "patient", "Simulated payment of " + SlotText.rupees(price.total()));
+        }
+        if (confirmed) {
+            repository.event(id, now, "confirmed", "system", "Instant booking");
+        }
+        recordShares.grant(patient.id(), doctor.id(), r.sharedRecordIds());
+        boolean video = "video".equals(r.mode());
+        reminders.booked(patient.id(), r.memberId(), id, (video ? "Video consultation" : "Visit") + " with " + doctor.name(),
+                r.date(), time, "Booking " + code);
+
+        L10n when = SlotText.of(r.date(), time);
+        String patientLink = "/patient/appointments/" + id;
+        if (confirmed) {
+            notifications.push(patient.userId(), Type.APPOINTMENT,
+                    L10n.of("Appointment confirmed", "अपॉइंटमेंट कन्फ़र्म हो गया"),
+                    L10n.of(doctor.name() + " · " + when.en() + " · " + code, doctor.name() + " · " + when.hi() + " · " + code),
+                    patientLink);
+        } else {
+            int hours = Policies.REQUEST_RESPONSE_HOURS;
+            notifications.push(patient.userId(), Type.APPOINTMENT,
+                    L10n.of("Request sent to the doctor", "डॉक्टर को अनुरोध भेजा गया"),
+                    L10n.of(doctor.name() + " will respond within " + hours + " hours. Booking " + code + ".",
+                            doctor.name() + " " + hours + " घंटे में जवाब देंगे। बुकिंग " + code + "।"),
+                    patientLink);
+        }
+        if (doctor.userId() != null) {
+            notifications.push(doctor.userId(), confirmed ? Type.APPOINTMENT : Type.REQUEST,
+                    confirmed ? L10n.of("New appointment", "नया अपॉइंटमेंट")
+                            : L10n.of("New appointment request", "नया अपॉइंटमेंट अनुरोध"),
+                    L10n.of(patientName + " · " + when.en() + " · " + (video ? "Video" : "In-person"),
+                            patientName + " · " + when.hi() + " · " + (video ? "वीडियो" : "क्लिनिक")),
+                    confirmed ? "/doctor/appointments" : "/doctor/requests", !confirmed);
+        }
+        activity.record(patient.actor(), "appointment.booked", "Appointment " + code,
+                doctor.name() + " · " + when.en(), Level.INFO);
+        return id;
+    }
+
+    /** The header's key, or null when there is none; a malformed key is refused rather than ignored. */
+    private static String bookingKey(String header) {
+        String key = TextInputs.optional(header);
+        if (key != null && !BOOKING_KEY.matcher(key).matches()) {
+            throw ApiException.invalidFields(Map.of("idempotencyKey",
+                    "Use 8 to 64 letters, digits, dashes or underscores."));
+        }
+        return key;
+    }
+
+    // ---- Reading -----------------------------------------------------------------
+
+    public AppointmentView view(Caller caller, String id) {
+        return repository.view(id)
+                .filter(v -> caller.id().equals(caller.isPatient() ? v.patientId() : v.doctorId()))
+                .orElseThrow(AppointmentService::notFound);
+    }
+
+    public AppointmentPage list(Caller caller, ListFilter filter) {
+        return repository.page(caller.owner(), caller.id(), filter, clock.instant());
+    }
+
+    /** The doctor's slots on a date for moving this appointment, its own time counted as free. */
+    public List<Slot> rescheduleSlots(Caller caller, String id, LocalDate date) {
+        AppointmentView appointment = view(caller, id);
+        return availability.slots(appointment.doctorId(), date, appointment.id());
+    }
+
+    // ---- Lifecycle ---------------------------------------------------------------
+
+    /**
+     * Moves an active appointment. Patients may move one at most {@value Policies#MAX_RESCHEDULES}
+     * times and not within {@value Policies#RESCHEDULE_CUTOFF_HOURS} hours of the start; doctors
+     * may move any active appointment, and their moves are not counted.
+     */
+    @Transactional
+    public AppointmentView reschedule(Caller caller, String id, RescheduleRequest request) {
+        Appointment a = lock(caller, id);
+        Instant now = clock.instant();
+        L10n block = caller.isPatient() ? rescheduleBlock(a, now) : a.active() ? null : ONLY_UPCOMING;
+        if (block != null) {
+            throw new ApiException(ErrorCode.RESCHEDULE_BLOCKED, block);
+        }
+        LocalTime time = LocalTime.parse(request.time());
+        if (request.date().equals(a.date()) && time.equals(a.time())) {
+            throw ApiException.invalidFields(Map.of("time", "Pick a different time."));
+        }
+        DoctorCalendar calendar = calendars.find(a.doctorId())
+                .orElseThrow(() -> new ApiException(ErrorCode.DOCTOR_UNAVAILABLE));
+        requireFree(a.doctorId(), request.date(), request.time(), a.id(), NO_LONGER_FREE);
+
+        Instant startsAt = ClinicTime.at(request.date(), time, calendar.zone());
+        repository.move(id, request.date(), time, calendar.slotMinutes(), startsAt,
+                startsAt.plus(Duration.ofMinutes(calendar.slotMinutes())), caller.isPatient(), now);
+        L10n from = a.when();
+        L10n to = SlotText.of(request.date(), time);
+        String change = from.en() + " → " + to.en();
+        repository.event(id, now, "rescheduled", caller.role(), change);
+        reminders.moved(id, request.date(), time);
+
+        L10n title = L10n.of("Appointment rescheduled", "अपॉइंटमेंट का समय बदला");
+        L10n body = L10n.of(a.code() + ": " + change, a.code() + ": " + from.hi() + " → " + to.hi());
+        if (caller.isPatient()) {
+            notifyDoctor(a, Type.APPOINTMENT, title, body, false);
+        } else {
+            notifications.push(a.patientUserId(), Type.APPOINTMENT, title,
+                    L10n.of(a.doctorName() + ": " + body.en(), a.doctorName() + ": " + body.hi()), a.patientLink());
+        }
+        activity.record(caller.actor(), "appointment.rescheduled", a.target(), change, Level.INFO);
+        return viewOf(id);
+    }
+
+    /**
+     * Cancels an appointment that has not started. A patient gets a full simulated refund for a
+     * request or at least {@value Policies#FREE_CANCEL_HOURS} hours ahead; a doctor's cancellation
+     * always refunds in full.
+     */
+    @Transactional
+    public CancelResult cancel(Caller caller, String id, String reason) {
+        Appointment a = lock(caller, id);
+        Instant now = clock.instant();
+        if (!a.active()) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE);
+        }
+        if (a.started(now)) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE, ALREADY_STARTED);
+        }
+        int due = caller.isPatient() ? patientRefund(a, now) : paid(a) ? a.total() : 0;
+        repository.cancel(id, reason, caller.role(), now);
+        repository.event(id, now, "cancelled", caller.role(), reason);
+        int refund = refund(a, due, now);
+        reminders.cancelled(id);
+
+        if (caller.isPatient()) {
+            L10n when = a.when();
+            notifyDoctor(a, Type.APPOINTMENT, L10n.of("Appointment cancelled by patient", "मरीज़ ने अपॉइंटमेंट रद्द किया"),
+                    L10n.of(a.patientName() + " · " + when.en() + " (" + a.code() + ")",
+                            a.patientName() + " · " + when.hi() + " (" + a.code() + ")"), false);
+        }
+        String amount = SlotText.rupees(refund);
+        notifications.push(a.patientUserId(), Type.APPOINTMENT, L10n.of("Appointment cancelled", "अपॉइंटमेंट रद्द हुआ"),
+                L10n.of(a.doctorName() + " · " + a.code() + "." + (refund > 0 ? " A simulated refund of " + amount + " was issued." : ""),
+                        a.doctorName() + " · " + a.code() + "।" + (refund > 0 ? " " + amount + " का सिम्युलेटेड रिफ़ंड जारी किया गया।" : "")),
+                a.patientLink(), !caller.isPatient());
+        activity.record(caller.actor(), "appointment.cancelled", a.target(), reason, Level.INFO);
+        return new CancelResult(refund, viewOf(id));
+    }
+
+    /** A doctor accepts a request. Accepting an accepted one changes nothing. */
+    @Transactional
+    public AppointmentView accept(Caller doctor, String id) {
+        Appointment a = lock(doctor, id);
+        Instant now = clock.instant();
+        if ("confirmed".equals(a.status())) {
+            return viewOf(id);
+        }
+        if (!"pending".equals(a.status())) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE);
+        }
+        if (a.started(now)) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE, REQUEST_PASSED);
+        }
+        repository.setStatus(id, "confirmed", now);
+        repository.event(id, now, "confirmed", "doctor", null);
+        L10n when = a.when();
+        notifications.push(a.patientUserId(), Type.APPOINTMENT,
+                L10n.of("Your appointment is confirmed", "आपका अपॉइंटमेंट कन्फ़र्म हो गया"),
+                L10n.of(a.doctorName() + " accepted your request for " + when.en() + ".",
+                        a.doctorName() + " ने " + when.hi() + " का आपका अनुरोध स्वीकार किया।"),
+                a.patientLink());
+        activity.record(doctor.actor(), "appointment.accepted", a.target());
+        return viewOf(id);
+    }
+
+    /** A doctor declines a request; anything paid is refunded in full (simulated). */
+    @Transactional
+    public AppointmentView reject(Caller doctor, String id, String reason) {
+        Appointment a = lock(doctor, id);
+        Instant now = clock.instant();
+        if ("rejected".equals(a.status())) {
+            return viewOf(id);
+        }
+        if (!"pending".equals(a.status())) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE);
+        }
+        repository.reject(id, reason, now);
+        repository.event(id, now, "rejected", "doctor", reason);
+        int refund = refund(a, paid(a) ? a.total() : 0, now);
+        reminders.cancelled(id);
+
+        String why = withoutFinalStop(reason);
+        String amount = SlotText.rupees(refund);
+        notifications.push(a.patientUserId(), Type.APPOINTMENT,
+                L10n.of("Appointment request declined", "अपॉइंटमेंट अनुरोध अस्वीकार"),
+                L10n.of(a.doctorName() + " couldn't take this booking: " + why + "."
+                                + (refund > 0 ? " A full simulated refund of " + amount + " was issued." : ""),
+                        a.doctorName() + " यह बुकिंग नहीं ले सके: " + why + "।"
+                                + (refund > 0 ? " " + amount + " का पूरा सिम्युलेटेड रिफ़ंड जारी किया गया।" : "")),
+                a.patientLink(), true);
+        activity.record(doctor.actor(), "appointment.rejected", a.target(), reason, Level.INFO);
+        return viewOf(id);
+    }
+
+    /**
+     * A doctor completes a confirmed visit, from {@value #COMPLETE_EARLY_MINUTES} minutes before it
+     * starts. A visit paid at the clinic gets its simulated payment now.
+     */
+    @Transactional
+    public AppointmentView complete(Caller doctor, String id) {
+        Appointment a = lock(doctor, id);
+        Instant now = clock.instant();
+        if ("completed".equals(a.status())) {
+            return viewOf(id);
+        }
+        if ("pending".equals(a.status())) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE, ACCEPT_FIRST);
+        }
+        if (!"confirmed".equals(a.status())) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE);
+        }
+        if (now.isBefore(a.startsAt().minus(Duration.ofMinutes(COMPLETE_EARLY_MINUTES)))) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE, TOO_EARLY_TO_COMPLETE);
+        }
+        if ("pay-later".equals(a.paymentStatus())) {
+            payments.charge(a.party(), a.price(), "pay-later", SimulatedPayments.PAID_AT_CLINIC, now);
+            repository.setPaymentStatus(id, "paid", now);
+            repository.event(id, now, "payment", "doctor",
+                    "Simulated payment of " + SlotText.rupees(a.total()) + " at the clinic");
+        }
+        repository.setStatus(id, "completed", now);
+        repository.event(id, now, "completed", "doctor", null);
+        repository.countPatientServed(a.doctorId());
+        reminders.completed(id);
+        notifications.push(a.patientUserId(), Type.REVIEW, L10n.of("How was your visit?", "आपकी विज़िट कैसी रही?"),
+                L10n.of("Rate your consultation with " + a.doctorName() + ". It helps other patients.",
+                        a.doctorName() + " के साथ अपने परामर्श को रेटिंग दें। इससे दूसरे मरीज़ों को मदद मिलती है।"),
+                a.patientLink());
+        activity.record(doctor.actor(), "appointment.completed", a.target());
+        return viewOf(id);
+    }
+
+    /** A doctor marks a confirmed visit as missed, once its time has started. */
+    @Transactional
+    public AppointmentView noShow(Caller doctor, String id) {
+        Appointment a = lock(doctor, id);
+        Instant now = clock.instant();
+        if ("no-show".equals(a.status())) {
+            return viewOf(id);
+        }
+        if (!"confirmed".equals(a.status())) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE);
+        }
+        if (!a.started(now)) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE, NOT_STARTED);
+        }
+        repository.setStatus(id, "no-show", now);
+        repository.event(id, now, "no-show", "doctor", "Marked as missed");
+        notifications.push(a.patientUserId(), Type.APPOINTMENT, L10n.of("Missed appointment", "छूटा हुआ अपॉइंटमेंट"),
+                L10n.of("Your appointment " + a.code() + " was marked as missed. You can book a new time any time.",
+                        "आपका अपॉइंटमेंट " + a.code() + " छूटा हुआ दर्ज हुआ। आप कभी भी नया समय बुक कर सकते हैं।"),
+                a.patientLink());
+        activity.record(doctor.actor(), "appointment.no-show", a.target());
+        return viewOf(id);
+    }
+
+    // ---- Rules -------------------------------------------------------------------
+
+    /** Why a patient may not move the appointment now, or null when they may. */
+    static L10n rescheduleBlock(Appointment a, Instant now) {
+        if (!a.active()) {
+            return ONLY_UPCOMING;
+        }
+        if (a.rescheduleCount() >= Policies.MAX_RESCHEDULES) {
+            return TOO_MANY_RESCHEDULES;
+        }
+        if (Duration.between(now, a.startsAt()).compareTo(Duration.ofHours(Policies.RESCHEDULE_CUTOFF_HOURS)) < 0) {
+            return TOO_LATE_TO_MOVE;
+        }
+        return null;
+    }
+
+    /** The simulated refund when the patient cancels now. */
+    static int patientRefund(Appointment a, Instant now) {
+        if (!paid(a)) {
+            return 0;
+        }
+        if ("pending".equals(a.status())
+                || Duration.between(now, a.startsAt()).compareTo(Duration.ofHours(Policies.FREE_CANCEL_HOURS)) >= 0) {
+            return a.total();
+        }
+        return (int) Math.round(a.fee() * Policies.LATE_CANCEL_REFUND_PERCENT / 100.0);
+    }
+
+    private static boolean paid(Appointment a) {
+        return "paid".equals(a.paymentStatus());
+    }
+
+    /** Refunds the online payment (simulated); returns what was refunded. */
+    private int refund(Appointment a, int amount, Instant now) {
+        if (amount <= 0 || !payments.refund(a.id(), amount, now)) {
+            return 0;
+        }
+        repository.setPaymentStatus(a.id(), "refunded", now);
+        repository.event(a.id(), now, "refund", "system", "Simulated refund of " + SlotText.rupees(amount));
+        return amount;
+    }
+
+    /** Throws unless the slot exists and is free; {@code takenMessage} null keeps the default. */
+    private void requireFree(String doctorId, LocalDate date, String time, String ignoreAppointmentId, L10n takenMessage) {
+        Slot slot = availability.slots(doctorId, date, ignoreAppointmentId).stream()
+                .filter(s -> s.time().equals(time))
+                .findFirst()
+                .orElseThrow(() -> ApiException.invalidFields(Map.of("time", "Pick one of the doctor's open times.")));
+        if (slot.available()) {
+            return;
+        }
+        if ("booked".equals(slot.reason())) {
+            throw new ApiException(ErrorCode.SLOT_TAKEN, takenMessage);
+        }
+        throw ApiException.invalidFields(Map.of("time",
+                "Pick a time at least " + Policies.MIN_LEAD_MINUTES + " minutes from now."));
+    }
+
+    private void notifyDoctor(Appointment a, Type type, L10n title, L10n body, boolean high) {
+        if (a.doctorUserId() != null) {
+            notifications.push(a.doctorUserId(), type, title, body, "/doctor/appointments", high);
+        }
+    }
+
+    private Appointment lock(Caller caller, String id) {
+        return repository.lock(id, caller.owner(), caller.id()).orElseThrow(AppointmentService::notFound);
+    }
+
+    private AppointmentView viewOf(String id) {
+        return repository.view(id).orElseThrow(AppointmentService::notFound);
+    }
+
+    private static String withoutFinalStop(String text) {
+        String out = text.strip();
+        while (!out.isEmpty() && ".।!".indexOf(out.charAt(out.length() - 1)) >= 0) {
+            out = out.substring(0, out.length() - 1).strip();
+        }
+        return out.isEmpty() ? text.strip() : out;
+    }
+
+    static ApiException notFound() {
+        return ApiException.notFound("Appointment not found.", "अपॉइंटमेंट नहीं मिला।");
+    }
+}

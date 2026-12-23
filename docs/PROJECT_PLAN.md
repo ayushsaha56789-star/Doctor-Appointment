@@ -370,10 +370,47 @@ The order follows the development instructions in spec §21.
 - Ids made by the server now have 8 evenly random characters. Before, ids made in the same millisecond could collide.
 - 90 tests pass.
 
-### Phase B4: Appointments
+### Phase B4: Appointments ✅
 - Book for yourself or a family member, in person or by video. The server checks the slot and computes the price, including coupons.
 - Lists, details and timelines; reschedule (at most twice, up to 2 hours before) and cancel (refund rules).
 - Doctors accept, reject, complete or mark no-show. A database rule stops two bookings for the same time.
+
+**Result:**
+- Booking, `POST /api/patient/appointments`:
+  - For the patient or one of their family members (not a removed one), in person or by video if the doctor offers it.
+  - The time must be one of the doctor's open slots, at least 15 minutes away and within the 30-day window.
+  - The price is worked out on the server: the doctor's fee (or video fee), the ₹49 platform fee and the coupon (WELCOME50 or CARE10). The app sends no price, so it can't change one.
+  - Doctors with instant booking are confirmed at once. Otherwise the booking is a request that the doctor accepts or declines.
+  - The visit reminder is added and the records the patient picked are shared with the doctor. Both sides get a notification, and the booking is written to the activity log.
+  - If two people book the same time at once, the database lets only one through. The other gets `409` "Sorry, someone just booked that time".
+  - A retry with the same `Idempotency-Key` header returns the first booking (`200`) instead of booking twice.
+- Payments are simulated and marked so, with a `SIM-` reference:
+  - UPI, card, net banking and wallet are charged at booking. Pay-later is charged when the doctor completes the visit, as paid at the clinic.
+  - A payment label that looks like a full card or account number is refused.
+  - `simulateFailure: true` makes the payment fail with `402`, and nothing is booked.
+- `GET /api/doctors/{id}/price?mode=&coupon=` gives the same price before booking, without signing in.
+- Lists and details:
+  - `GET /api/patient/appointments?scope=` shows upcoming visits (soonest first), past ones (latest first) or all, in pages.
+  - `GET /api/doctor/appointments` also filters by status and date.
+  - Each appointment carries its timeline: booked, payment, confirmed, rescheduled, cancelled, refund and so on.
+- Rescheduling, `POST /{id}/reschedule`:
+  - `GET /{id}/slots?date=` shows the doctor's slots with the appointment's own time free.
+  - Patients can move a visit at most twice, and not less than 2 hours before it starts.
+  - Doctors can move any pending or confirmed visit, and their moves don't count towards the patient's two. The reminder moves too, and the other side is told.
+- Cancelling, `POST /{id}/cancel`, needs a reason:
+  - When the patient cancels 4 hours or more before the visit, the refund is in full. Closer than that, there is no refund. A request the doctor hasn't accepted is always refunded in full.
+  - When the doctor cancels, the refund is always in full.
+  - A visit that has started can't be cancelled.
+  - Refunds are simulated. The visit reminders are removed.
+- The doctor's other actions, under `/api/doctor/appointments/{id}`:
+  - `accept`. `reject`, which needs a reason and refunds a paid request in full.
+  - `complete`, from 15 minutes before the start. It counts the patient as served and asks the patient for a review.
+  - `no-show`, once the start time has passed.
+  - Repeating an action that is already done returns the appointment unchanged.
+- Notifications are saved for each side. Showing them in the app comes with B8, and nothing is sent by SMS or email.
+- The DEMO DATA checks now count only the samples' own rows, so bookings made by tests don't upset them.
+- 121 tests pass.
+- Not in B4: requests that aren't answered within 24 hours and missed visits are handled by B5's timers.
 
 ### Phase B5: Simulated payments and timers
 - Simulated UPI, card, net banking, wallet and pay-later, including a simulated failure; refunds and receipts. Every payment is marked as simulated.

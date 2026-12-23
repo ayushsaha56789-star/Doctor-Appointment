@@ -47,10 +47,18 @@ public class AvailabilityService {
 
     /** Every slot of an active doctor on a date inside the booking window. */
     public List<Slot> slots(String doctorId, LocalDate date) {
+        return slots(doctorId, date, null);
+    }
+
+    /**
+     * As {@link #slots(String, LocalDate)}, with the time held by {@code ignoreAppointmentId} counted
+     * as free, so an appointment can be moved within or next to its own slot.
+     */
+    public List<Slot> slots(String doctorId, LocalDate date, String ignoreAppointmentId) {
         DoctorCalendar calendar = calendar(doctorId);
         checkInWindow(calendar.zone(), date, "date");
         return SlotEngine.slots(calendar, date, holds(List.of(doctorId)).getOrDefault(doctorId, List.of()),
-                clock.instant(), null);
+                clock.instant(), ignoreAppointmentId);
     }
 
     /**

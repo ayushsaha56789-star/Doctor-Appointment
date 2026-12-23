@@ -73,9 +73,14 @@ class DemoDataSeederTest extends IntegrationTest {
                     .query(Long.class).single()).as(table).isEqualTo(ids.size());
         });
 
-        assertThat(count("select count(*) from appointment_events")).isEqualTo(nested("appointments", "history"));
-        assertThat(count("select count(*) from dose_logs")).isEqualTo(nested("medicines", "log"));
-        assertThat(count("select count(*) from record_shares")).isEqualTo(nested("records", "sharedWithDoctorIds"));
+        // Bookings and other tests add events, dose logs and shares of their own, so count those of the seed's rows.
+        assertThat(countOf("select count(*) from appointment_events where appointment_id in (:ids)", "appointments"))
+                .isEqualTo(nested("appointments", "history"));
+        assertThat(countOf("select count(*) from dose_logs where medicine_id in (:ids)", "medicines"))
+                .isEqualTo(nested("medicines", "log"));
+        assertThat(jdbc.sql("select count(*) from record_shares where record_id in (:records) and doctor_id in (:doctors)")
+                .param("records", seedIds("records")).param("doctors", seedIds("doctors"))
+                .query(Long.class).single()).isEqualTo(nested("records", "sharedWithDoctorIds"));
         assertThat(count("select count(*) from payments where not simulated")).isZero();
     }
 
@@ -101,8 +106,9 @@ class DemoDataSeederTest extends IntegrationTest {
         LocalDate anchorDay = LocalDate.now(ClinicTime.INDIA).minusDays(shiftDays);
         long onAnchorDay = seed.get("appointments").stream().filter(a -> anchorDay.toString().equals(a.get("date"))).count();
         assertThat(onAnchorDay).isPositive();
-        assertThat(count("select count(*) from appointments where date = :today", LocalDate.now(ClinicTime.INDIA)))
-                .isEqualTo(onAnchorDay);
+        assertThat(jdbc.sql("select count(*) from appointments where date = :today and id in (:ids)")
+                .param("today", LocalDate.now(ClinicTime.INDIA)).param("ids", seedIds("appointments"))
+                .query(Long.class).single()).isEqualTo(onAnchorDay);
     }
 
     @Test
@@ -205,8 +211,13 @@ class DemoDataSeederTest extends IntegrationTest {
         return jdbc.sql(sql).query(Long.class).single();
     }
 
-    private long count(String sql, LocalDate today) {
-        return jdbc.sql(sql).param("today", today).query(Long.class).single();
+    /** A count over the ids of one of the seed's collections, bound as {@code :ids}. */
+    private long countOf(String sql, String collection) {
+        return jdbc.sql(sql).param("ids", seedIds(collection)).query(Long.class).single();
+    }
+
+    private List<String> seedIds(String collection) {
+        return seed.get(collection).stream().map(row -> (String) row.get("id")).toList();
     }
 
     private long nested(String collection, String listField) {
