@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ScheduleService {
 
-    static final Set<Integer> SLOT_MINUTES = Set.of(15, 20, 30);
+    public static final Set<Integer> SLOT_MINUTES = Set.of(15, 20, 30);
     static final int MAX_RANGES_A_DAY = 8;
     static final int MAX_DAYS_AHEAD = 365;
 
@@ -58,7 +58,7 @@ public class ScheduleService {
             errors.put("slotMinutes", "Choose 15, 20 or 30 minutes.");
         }
         int slot = SLOT_MINUTES.contains(in.slotMinutes()) ? in.slotMinutes() : 15;
-        Map<String, List<TimeRange>> schedule = schedule(in.schedule(), slot, errors);
+        Map<String, List<TimeRange>> schedule = weeklyHours(in.schedule(), slot, errors);
         LocalDate today = ClinicTime.today(clock, current.zone());
         TreeSet<LocalDate> blocked = new TreeSet<>();
         for (LocalDate date : in.blockedDates()) {
@@ -116,8 +116,13 @@ public class ScheduleService {
         return new LeaveRun(from, to, (int) (to.toEpochDay() - from.toEpochDay()) + 1, held);
     }
 
-    private static Map<String, List<TimeRange>> schedule(Map<String, List<HoursRange>> in, int slot,
-                                                        Map<String, String> errors) {
+    /**
+     * Checks weekly hours as the doctor's schedule page sends them, putting each problem in
+     * {@code errors} under {@code schedule.<day>[<index>]}. Returns the hours to store: days with
+     * no hours left out, each day's ranges in order. Also used by the admin doctor form.
+     */
+    public static Map<String, List<TimeRange>> weeklyHours(Map<String, List<HoursRange>> in, int slot,
+                                                           Map<String, String> errors) {
         List<String> days = SlotEngine.dayKeys();
         for (String day : in.keySet()) {
             if (!days.contains(day)) {

@@ -568,8 +568,28 @@ The order follows the development instructions in spec §21.
 - Migration `V17` adds the helpful-vote table and indexes for a patient's reviews and for ticket limits.
 - 182 tests pass.
 
-### Phase B10: Admin
+### Phase B10: Admin (part 1 ✅, part 2 to come)
 - Dashboard figures, users (suspend and reactivate), doctor approval, appointments, payments and refunds, review moderation, the activity log and CSV exports.
+
+**Result:**
+- Everything is under `/api/admin` and needs an admin sign-in; other roles get `403`. Lists take `q`, where every word must appear, plus their own filters, and pages count from 0, with at most 100 a page.
+- Dashboard, `GET /stats`: totals for patients, doctors, appointments and simulated revenue, the last 30 days of visits, appointments by specialization, revenue for the last 8 weeks, sign-ups for the last 12 weeks, doctors waiting for approval and the latest activity. Days and weeks are India dates, and weeks start on Monday.
+- Accounts, under `/users`: list and view accounts, with their role and status.
+- Patients, under `/patients`: list, and view one with visit counts, family and latest appointments.
+- Doctors, under `/doctors`:
+  - `PUT /{id}` edits the profile with the app's checks, and the version you loaded refuses a stale edit with `409`.
+  - `PATCH /{id}/status` approves, deactivates or sends a doctor back to pending, and the doctor is told. Bookings already made are kept. A suspended account can't be approved (`409 not-active`).
+- Specializations, under `/specializations`: list with doctor counts, add (the id is made from the English name, such as `sports-medicine`) and edit. Names must be unique. There is no delete; set `active` to false to hide one.
+- Appointments, under `/appointments`: list with search, dates, status, doctor, specialization and mode filters, with the total value of the matches.
+- Payments, under `/payments`: list with search, dates, status and method filters and totals. Payments are simulated, and a refund only comes from a cancelled booking.
+- Reviews, under `/reviews`: list by status, doctor and rating; `PATCH /{id}/status` publishes, holds, hides or flags a review, and `DELETE /{id}` removes it. The doctor's rating follows, through B9's `ReviewModeration`.
+- Support, under `/tickets`: list with open tickets first, and `PATCH /{id}/status` to move a ticket to in progress or resolved, through B9's `TicketDesk`. Support answers inside the app.
+- Activity log, `GET /activity`: search, and filter by level, the actor's role and day, with counts per level.
+- Reports, `GET /reports`: appointments and simulated revenue by day, doctor or specialization, for at most 366 days (the last 30 by default). By day, days with no appointments are listed too; the CSV leaves them out and ends with a Total row.
+- CSV exports, `GET /activity/export`, `/appointments/export`, `/payments/export` and `/reports/export`: the list's filters, at most 10,000 rows, in UTF-8 with a byte-order mark so Excel opens it. A cell that starts like a formula is escaped. Every export is written to the activity log.
+- Every admin change is written to the activity log. Migration `V18` makes the activity log append-only: the database refuses to change, delete or truncate its rows, whoever asks. It also adds indexes for the admin lists.
+- 13 admin API tests; 275 tests pass in all.
+- Part 2, not in yet: suspending or reactivating an account (which signs it out), a password reset link for an account, activating or deactivating a patient, adding a doctor with an invite link, and viewing, cancelling (with a full refund) or changing the status of any appointment. These need small hooks in the sign-in and appointment code (B1 and B5), which are waiting to be added. No email will be sent: the invite and reset links will be recorded in the outbox (B8).
 
 ### Phase B11: Video consultation ✅
 - Join only in the allowed window (from 10 minutes before), with a short-lived room token.

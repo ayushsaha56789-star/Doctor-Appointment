@@ -38,6 +38,13 @@ class PatientRepository {
                 .single();
     }
 
+    Optional<ProfileView> findProfile(String patientId) {
+        return jdbc.sql("select " + PROFILE_COLUMNS + " from patients where id = :id")
+                .param("id", patientId)
+                .query(this::profileRow)
+                .optional();
+    }
+
     /** Takes the patient row's lock until the transaction ends, so per-patient limits hold under races. */
     void lock(String patientId) {
         jdbc.sql("select id from patients where id = :id for update").param("id", patientId).query(String.class).single();
