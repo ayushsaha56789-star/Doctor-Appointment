@@ -8,6 +8,7 @@ import com.mediease.common.error.ApiException;
 import com.mediease.common.error.ErrorCode;
 import com.mediease.common.id.Ids;
 import com.mediease.common.time.ClinicTime;
+import com.mediease.notification.NotificationStreams;
 import com.mediease.notification.Notifications;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -45,6 +46,8 @@ public class AuthService {
     private final AuthProperties properties;
     private final AccountEmails emails;
     private final Notifications notifications;
+    private final NotificationStreams streams;
+    private final AccountStatusCache accountStatus;
     private final Clock clock;
     private final TransactionTemplate tx;
     /** Checked when no account has the email, so a sign-in takes about as long either way. */
@@ -52,8 +55,8 @@ public class AuthService {
 
     AuthService(AccountRepository accounts, RefreshTokens refreshTokens, AccessTokens accessTokens, RefreshCookie cookie,
                 LoginThrottle throttle, ActivityLog activity, PasswordEncoder passwords, AuthProperties properties,
-                AccountEmails emails, Notifications notifications, Clock clock,
-                PlatformTransactionManager transactionManager) {
+                AccountEmails emails, Notifications notifications, NotificationStreams streams,
+                AccountStatusCache accountStatus, Clock clock, PlatformTransactionManager transactionManager) {
         this.accounts = accounts;
         this.refreshTokens = refreshTokens;
         this.accessTokens = accessTokens;
@@ -64,6 +67,8 @@ public class AuthService {
         this.properties = properties;
         this.emails = emails;
         this.notifications = notifications;
+        this.streams = streams;
+        this.accountStatus = accountStatus;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactionManager);
         byte[] random = new byte[24];
@@ -128,7 +133,7 @@ public class AuthService {
             throw new ApiException(ErrorCode.SUSPENDED);
         }
         if (passwords.upgradeEncoding(account.passwordHash())) {
-            accounts.updatePasswordHash(account.id(), passwords.encode(in.password()));
+            accounts.rehashPassword(account.id(), passwords.encode(in.password()));
         }
         return tx.execute(status -> signIn(account.id(), in.rememberOrDefault()));
     }
@@ -172,11 +177,12 @@ public class AuthService {
     }
 
     /**
-     * Changes the password and ends the account's other sign-ins. The sign-in whose cookie came
-     * with the request stays; access tokens already issued elsewhere run out within minutes. The
-     * owner gets a notification and an email (recorded in the outbox, not sent).
+     * Changes the password and ends the account's other sign-ins: their refresh tokens are revoked,
+     * and every access token and live stream issued before is refused from now on. The sign-in whose
+     * cookie came with the request stays, and the answer carries its new access token. The owner
+     * gets a notification and an email (recorded in the outbox, not sent).
      */
-    void changePassword(String userId, ChangePasswordRequest in, String currentRefreshToken) {
+    SessionResponse changePassword(String userId, ChangePasswordRequest in, String currentRefreshToken) {
         if (Inputs.tooLongForBcrypt(in.newPassword())) {
             throw ApiException.invalidFields(Map.of("newPassword", "This password is too long."));
         }
@@ -185,13 +191,13 @@ public class AuthService {
                 || !passwords.matches(in.currentPassword(), account.passwordHash())) {
             throw new ApiException(ErrorCode.WRONG_PASSWORD);
         }
-        String keepFamily = refreshTokens.find(currentRefreshToken)
-                .filter(stored -> stored.userId().equals(userId))
-                .map(RefreshTokens.Stored::familyId)
-                .orElse(null);
+        Optional<RefreshTokens.Stored> kept = refreshTokens.find(currentRefreshToken)
+                .filter(stored -> stored.userId().equals(userId));
+        String keepFamily = kept.map(RefreshTokens.Stored::familyId).orElse(null);
         String hash = passwords.encode(in.newPassword());
-        tx.executeWithoutResult(status -> {
-            accounts.updatePasswordHash(userId, hash);
+        Account changed = tx.execute(status -> {
+            // Before the notification, so the streams it would reach end without it.
+            streams.signedOut(userId, accounts.replacePassword(userId, hash));
             refreshTokens.revokeAllFor(userId, keepFamily);
             activity.record(actor(account), "user.password-changed", account.name());
             notifications.push(userId, Notifications.Type.ACCOUNT,
@@ -201,7 +207,10 @@ public class AuthService {
                                     + "से संपर्क करें।"),
                     null);
             emails.passwordChanged(account, false);
+            return accounts.findById(userId).orElseThrow();
         });
+        accountStatus.evict(userId);
+        return body(changed, kept.map(RefreshTokens.Stored::remember).orElse(false));
     }
 
     AccountView setOnboarded(String userId, boolean done) {
@@ -220,10 +229,14 @@ public class AuthService {
     }
 
     private SignedIn session(Account account, RefreshTokens.Issued refresh) {
+        return new SignedIn(body(account, refresh.remember()), cookie.issue(refresh));
+    }
+
+    /** A new access token for the account as it stands, with the account. */
+    private SessionResponse body(Account account, boolean remember) {
         AccessTokens.Issued access = accessTokens.issue(account);
-        SessionResponse body = new SessionResponse(access.value(), "Bearer", access.expiresInSeconds(),
-                access.expiresAt(), refresh.remember(), AccountView.of(account));
-        return new SignedIn(body, cookie.issue(refresh));
+        return new SessionResponse(access.value(), "Bearer", access.expiresInSeconds(), access.expiresAt(), remember,
+                AccountView.of(account));
     }
 
     private void logFailure(Account account, LoginThrottle.Failure failure) {

@@ -257,6 +257,36 @@ class NotificationApiTest extends IntegrationTest {
     }
 
     @Test
+    void changingThePasswordEndsTheStreamsOpenedBeforeIt() throws Exception {
+        String user = newPatient();
+        String before = token(user, "patient");
+        MvcResult stream = open(user, before);
+        awaitText(stream, "event:unread");
+
+        MvcResult changed = mvc.perform(post("/api/auth/change-password")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(before))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\": \"Secret123\", \"newPassword\": \"NewSecret456\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        // It ends at once, without the "password changed" notification.
+        awaitText(stream, "event:end\ndata: {\"reason\":\"signed-out\"}\n\n");
+        assertThat(stream.getResponse().getContentAsString()).doesNotContain("event:notification");
+        awaitClosed(user);
+
+        // The old access token opens no new stream; the one from the answer does, and it stays open.
+        mvc.perform(get("/api/notifications/stream").header(HttpHeaders.AUTHORIZATION, bearer(before))
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("signed-out"));
+        MvcResult again = open(user, JsonPath.read(changed.getResponse().getContentAsString(), "$.accessToken"));
+        awaitText(again, "event:unread");
+        awaitText(again, ":keep-alive\n\n");
+        assertThat(streams.openStreams(user)).isEqualTo(1);
+    }
+
+    @Test
     void theOldestOfTooManyStreamsIsReplaced() throws Exception {
         String user = newPatient();
         String token = token(user, "patient");

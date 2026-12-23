@@ -36,6 +36,7 @@ class AccessTokens {
                 .issuedAt(now)
                 .expiresAt(expiresAt)
                 .claim("role", account.role().value())
+                .claim(AccountStatusCache.TOKEN_VERSION, account.tokenVersion())
                 .build();
         String value = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
                 .getTokenValue();

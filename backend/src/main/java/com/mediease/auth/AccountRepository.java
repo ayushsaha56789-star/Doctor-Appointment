@@ -16,7 +16,7 @@ class AccountRepository {
 
     private static final String SELECT = """
             select u.id, u.role, u.name, u.email, u.phone, u.password_hash, u.status, u.onboarded, u.created_at,
-                   u.last_login_at, p.id as patient_id, d.id as doctor_id
+                   u.last_login_at, u.token_version, p.id as patient_id, d.id as doctor_id
             from users u
             left join patients p on p.user_id = u.id
             left join doctors d on d.user_id = u.id
@@ -69,9 +69,25 @@ class AccountRepository {
                 .param("at", Timestamp.from(at)).param("id", id).update();
     }
 
-    void updatePasswordHash(String id, String hash) {
+    /** The same password, hashed again with today's settings: the account's sign-ins carry on. */
+    void rehashPassword(String id, String hash) {
         jdbc.sql("update users set password_hash = :hash, version = version + 1 where id = :id")
                 .param("hash", hash).param("id", id).update();
+    }
+
+    /**
+     * A new password. The token version goes up, so the access tokens issued before it are refused.
+     *
+     * @return the new token version
+     */
+    int replacePassword(String id, String hash) {
+        return jdbc.sql("""
+                        update users
+                        set password_hash = :hash, token_version = token_version + 1, version = version + 1
+                        where id = :id
+                        returning token_version
+                        """)
+                .param("hash", hash).param("id", id).query(Integer.class).single();
     }
 
     void setOnboarded(String id, boolean done) {
@@ -85,7 +101,7 @@ class AccountRepository {
                 rs.getString("name"), rs.getString("email"), rs.getString("phone"), rs.getString("password_hash"),
                 rs.getString("status"), rs.getBoolean("onboarded"),
                 instant(rs, "created_at"), instant(rs, "last_login_at"),
-                rs.getString("patient_id"), rs.getString("doctor_id"));
+                rs.getString("patient_id"), rs.getString("doctor_id"), rs.getInt("token_version"));
     }
 
     static Instant instant(ResultSet rs, String column) throws SQLException {

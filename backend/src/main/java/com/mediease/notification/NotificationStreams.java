@@ -59,7 +59,10 @@ public class NotificationStreams {
     enum Reason {
         /** The access token ran out: refresh it and connect again. */
         EXPIRED("expired"),
-        /** The account was suspended or removed: sign in again instead. */
+        /**
+         * The sign-in ended: the password was changed or reset, or the account was suspended or
+         * removed. Refresh the access token and connect again; if the refresh is refused, sign in again.
+         */
         SIGNED_OUT("signed-out"),
         /** The account opened more streams (tabs) than allowed and this was the oldest: connect again only when the tab is used. */
         REPLACED("replaced"),
@@ -109,13 +112,14 @@ public class NotificationStreams {
     }
 
     /**
-     * Opens a stream for an account with the given role, until {@code until}, when the access
-     * token it was opened with runs out. Beyond the limit per account, the oldest stream ends.
+     * Opens a stream for an account with the role and token version of the access token it was
+     * opened with, until {@code until}, when that token runs out. Beyond the limit per account,
+     * the oldest stream ends.
      */
-    SseEmitter open(String userId, String role, Instant until) {
+    SseEmitter open(String userId, String role, int tokenVersion, Instant until) {
         Duration left = Duration.between(clock.instant(), until);
         SseEmitter emitter = new SseEmitter(Math.max(0, left.toMillis()) + BACKSTOP.toMillis());
-        Stream stream = new Stream(userId, role, emitter, until);
+        Stream stream = new Stream(userId, role, tokenVersion, emitter, until);
         emitter.onCompletion(stream::left);
         emitter.onError(error -> stream.left());
         emitter.onTimeout(() -> {
@@ -152,6 +156,20 @@ public class NotificationStreams {
     /** Ends every stream of an account. */
     void end(String userId, Reason reason) {
         each(userId, stream -> stream.stop(reason));
+    }
+
+    /**
+     * The account's password changed and its token version is now {@code tokenVersion}: once the
+     * transaction commits, streams opened with an access token from before end with
+     * {@code signed-out}. Call it before anything in the transaction sends a notification, so
+     * those streams end without it.
+     */
+    public void signedOut(String userId, int tokenVersion) {
+        afterCommit(() -> each(userId, stream -> {
+            if (stream.tokenVersion != tokenVersion) {
+                stream.stop(Reason.SIGNED_OUT);
+            }
+        }));
     }
 
     /** How many streams the account has open. */
@@ -195,15 +213,17 @@ public class NotificationStreams {
 
         private final String userId;
         private final String role;
+        private final int tokenVersion;
         private final SseEmitter emitter;
         private final Instant until;
         private final BlockingQueue<Item> queue = new LinkedBlockingQueue<>(QUEUE_LIMIT);
         /** Set once the stream is over, whoever ended it. */
         private volatile boolean gone;
 
-        Stream(String userId, String role, SseEmitter emitter, Instant until) {
+        Stream(String userId, String role, int tokenVersion, SseEmitter emitter, Instant until) {
             this.userId = userId;
             this.role = role;
+            this.tokenVersion = tokenVersion;
             this.emitter = emitter;
             this.until = until;
         }
@@ -285,7 +305,7 @@ public class NotificationStreams {
         }
 
         private boolean stillAllowed() {
-            return accounts.standing(userId).filter(s -> s.active() && s.role().equals(role)).isPresent();
+            return accounts.standing(userId).filter(s -> s.active() && s.issuedFor(role, tokenVersion)).isPresent();
         }
 
         private void finish(Reason reason) throws IOException {

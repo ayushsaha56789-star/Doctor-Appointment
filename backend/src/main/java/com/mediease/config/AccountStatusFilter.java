@@ -15,8 +15,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Runs after the access token is verified: the account must still exist with the token's role
- * (else 401 {@code signed-out}) and must not be suspended (else 403 {@code suspended}).
+ * Runs after the access token is verified: the account must still exist with the token's role and
+ * token version, so the password has not changed since the token was issued (else 401
+ * {@code signed-out}), and must not be suspended (else 403 {@code suspended}).
  * Created by {@link SecurityConfig}, not a bean, so it runs only inside the security chain.
  */
 final class AccountStatusFilter extends OncePerRequestFilter {
@@ -36,7 +37,8 @@ final class AccountStatusFilter extends OncePerRequestFilter {
         if (authentication instanceof JwtAuthenticationToken token) {
             Optional<AccountStatusCache.Standing> standing = cache.standing(token.getName());
             String role = token.getToken().getClaimAsString("role");
-            if (standing.isEmpty() || !standing.get().role().equals(role)) {
+            int tokenVersion = AccountStatusCache.tokenVersion(token.getToken());
+            if (standing.isEmpty() || !standing.get().issuedFor(role, tokenVersion)) {
                 SecurityContextHolder.clearContext();
                 SecurityConfig.write(jsonMapper, request, response, ErrorCode.SIGNED_OUT);
                 return;

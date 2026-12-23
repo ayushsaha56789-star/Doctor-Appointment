@@ -1,17 +1,20 @@
 package com.mediease.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
 import com.mediease.support.IntegrationTest;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,7 @@ class PasswordResetApiTest extends IntegrationTest {
     private static final String PASSWORD = "Secret123";
     private static final String NEW_PASSWORD = "Fresh-Start-42";
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
+    private static final Duration WAIT = Duration.ofSeconds(10);
 
     @Autowired
     private PasswordResets resets;
@@ -125,6 +129,8 @@ class PasswordResetApiTest extends IntegrationTest {
     @Test
     void aResetLinkWorksOnceAndEndsEverySignIn() throws Exception {
         Signup account = signUp();
+        String before = accessToken(mvc.perform(login(account.email(), PASSWORD)).andExpect(status().isOk()).andReturn());
+        mvc.perform(me(before)).andExpect(status().isOk());
         String token = resets.issue(account.userId()).token();
 
         mvc.perform(reset(token, NEW_PASSWORD))
@@ -134,8 +140,15 @@ class PasswordResetApiTest extends IntegrationTest {
         mvc.perform(post("/api/auth/refresh").cookie(new Cookie(RefreshCookie.NAME, account.refreshToken())))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("signed-out"));
+        // Access tokens issued before the reset are refused at once, not when they run out.
+        for (String old : List.of(before, token(account.userId(), "patient"))) {
+            mvc.perform(me(old))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error.code").value("signed-out"));
+        }
         mvc.perform(login(account.email(), PASSWORD)).andExpect(status().isUnauthorized());
-        mvc.perform(login(account.email(), NEW_PASSWORD)).andExpect(status().isOk());
+        String after = accessToken(mvc.perform(login(account.email(), NEW_PASSWORD)).andExpect(status().isOk()).andReturn());
+        mvc.perform(me(after)).andExpect(status().isOk());
 
         mvc.perform(reset(token, "Another-Password-7"))
                 .andExpect(status().isBadRequest())
@@ -153,6 +166,23 @@ class PasswordResetApiTest extends IntegrationTest {
         String changed = jdbc.sql("select body from email_outbox where user_id = :user and kind = 'password-changed'")
                 .param("user", account.userId()).query(String.class).single();
         assertThat(changed).contains("was changed with a reset link").contains("रीसेट लिंक से");
+    }
+
+    @Test
+    void aResetEndsTheLiveStreamsOfEarlierSignIns() throws Exception {
+        Signup account = signUp();
+        MvcResult stream = mvc.perform(get("/api/notifications/stream")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token(account.userId(), "patient")))
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        awaitText(stream, "event:unread");
+
+        mvc.perform(reset(resets.issue(account.userId()).token(), NEW_PASSWORD)).andExpect(status().isNoContent());
+
+        // It ends at once, before the reset's notification could reach whoever held the stream.
+        awaitText(stream, "event:end\ndata: {\"reason\":\"signed-out\"}\n\n");
+        assertThat(stream.getResponse().getContentAsString()).doesNotContain("event:notification");
     }
 
     @Test
@@ -215,7 +245,13 @@ class PasswordResetApiTest extends IntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\": \"%s\", \"newPassword\": \"%s\"}".formatted(PASSWORD, NEW_PASSWORD)))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken", notNullValue()))
+                // No refresh cookie came with the request, so no sign-in stays to be remembered.
+                .andExpect(jsonPath("$.remember").value(false));
+        mvc.perform(me(accessToken))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("signed-out"));
 
         String body = jdbc.sql("select body from email_outbox where user_id = :user and kind = 'password-changed'")
                 .param("user", account.userId()).query(String.class).single();
@@ -280,7 +316,25 @@ class PasswordResetApiTest extends IntegrationTest {
                 .content("{\"email\": \"%s\", \"password\": \"%s\"}".formatted(email, password));
     }
 
+    private static MockHttpServletRequestBuilder me(String accessToken) {
+        return get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(accessToken));
+    }
+
+    private static String accessToken(MvcResult signedIn) throws Exception {
+        return JsonPath.read(signedIn.getResponse().getContentAsString(), "$.accessToken");
+    }
+
     private int count(String sql, String userId) {
         return jdbc.sql(sql).param("user", userId).query(Integer.class).single();
+    }
+
+    private static void awaitText(MvcResult stream, String text) throws Exception {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        while (!stream.getResponse().getContentAsString().contains(text)) {
+            if (System.nanoTime() > deadline) {
+                fail("The stream did not send " + text + ". It sent:\n" + stream.getResponse().getContentAsString());
+            }
+            Thread.sleep(20);
+        }
     }
 }

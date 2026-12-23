@@ -334,6 +334,8 @@ The order follows the development instructions in spec §21.
   - A refresh token used again after it was replaced ends that whole sign-in and is logged. Two tabs refreshing at the same moment get 30 seconds of grace.
   - Refresh and sign-out refuse requests from other sites.
 - Changing the password ends the account's other sign-ins.
+  - Since the fix after B8, it also refuses every access token and live stream issued before it, this device's included, and answers with a new access token for this device. Each access token carries the account's token version (V16), and a new password raises it.
+  - Signing out ends the sign-in's refresh token. Access tokens carry no mark of the device they belong to, so the signed-out tab's access token runs out on its own within 15 minutes.
 - Suspended accounts:
   - Every request checks that the account still exists with the same role and is not suspended. A suspended account is refused within seconds, not when its token runs out.
   - Signing in or refreshing as a suspended account is refused.
@@ -523,7 +525,8 @@ The order follows the development instructions in spec §21.
 - Live updates with `GET /api/notifications/stream` (Server-Sent Events):
   - A new notification appears in every open tab of the account, and the unread count follows reads and removals in other tabs.
   - Events are sent only after the change is saved, so a booking that fails sends nothing.
-  - The stream ends when the access token runs out, telling the app to refresh it and connect again. It also ends at once if the account is suspended.
+  - The stream ends when the access token runs out, telling the app to refresh it and connect again.
+  - It ends with `signed-out` at once when the password is changed or reset, and within half a minute if the account is suspended. The app then refreshes the token and connects again, and goes to sign-in only if the refresh is refused.
   - Each account may have 5 streams (tabs) open; a sixth ends the oldest. A quiet stream gets a keep-alive every 25 seconds.
   - Streams are held in memory, which suits the single server this project deploys.
 - Email outbox:
@@ -534,7 +537,7 @@ The order follows the development instructions in spec §21.
   - `POST /api/auth/forgot-password` gives the same answer whether or not an account uses the email, so it can't be used to find accounts.
   - For an active account, it records a link to the app's `/reset-password` page that works once, for 30 minutes. Each account gets at most 3 links an hour, and a new link ends the earlier ones.
   - Only a hash of the link's token is stored. The token sits after `#` in the link, which browsers never send to a server.
-  - `POST /api/auth/reset-password` sets the new password and ends every sign-in of the account. It also lifts a sign-in lock on the email. The account gets a notification and an email. It doesn't sign anyone in.
+  - `POST /api/auth/reset-password` sets the new password and ends every sign-in of the account. Its access tokens and live streams are refused at once, not when they run out (fixed after B8). It also lifts a sign-in lock on the email. The account gets a notification and an email. It doesn't sign anyone in.
   - Changing the password in the app also records an email and a notification.
 - 150 tests pass.
 
@@ -559,6 +562,7 @@ The order follows the development instructions in spec §21.
 - Notes from earlier phases:
   - The app needs a `/reset-password` page that reads the token after `#token=`, removes it from the address bar, and sends it with the new password (B8). Deployments set `MEDIEASE_APP_URL` so the links point at the app.
   - Read the live stream with `fetch()`, since it needs the access token in a header, which `EventSource` can't send.
+  - `POST /api/auth/change-password` answers `200` with a new access token, shaped like a sign-in but without a new cookie. Use it from then on, since the old one is refused with `signed-out`.
   - The booking flow should show the server's `coupon` field error, since the prototype lets WELCOME50 apply to any booking. Send a new `Idempotency-Key` for each new booking, and the same one only when retrying it unchanged.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.

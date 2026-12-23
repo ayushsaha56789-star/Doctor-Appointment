@@ -95,17 +95,24 @@ class AuthController {
     }
 
     @PostMapping("/change-password")
-    @Operation(summary = "Change the password; other sign-ins of this account are ended")
-    ResponseEntity<Void> changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePasswordRequest body,
-                                        @Parameter(hidden = true) @CookieValue(name = RefreshCookie.NAME, required = false)
-                                        String token) {
-        auth.changePassword(jwt.getSubject(), body, token);
-        return ResponseEntity.noContent().build();
+    @Operation(summary = "Change the password; other sign-ins of this account are ended", description = """
+            Every access token and live stream issued before is refused from now on (401 signed-out), this \
+            device's included, so use the new access token in the answer. The sign-in whose cookie came with the \
+            request stays; the account's other sign-ins end.""")
+    ResponseEntity<SessionResponse> changePassword(@AuthenticationPrincipal Jwt jwt,
+                                                   @Valid @RequestBody ChangePasswordRequest body,
+                                                   @Parameter(hidden = true)
+                                                   @CookieValue(name = RefreshCookie.NAME, required = false)
+                                                   String token) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(auth.changePassword(jwt.getSubject(), body, token));
     }
 
     @PostMapping("/forgot-password")
     @Operation(summary = "Ask for a password-reset link (recorded in the email outbox, not sent)", description = """
-            Always 202 with the same message, whether or not an account uses the email. For an active             account, a link to {app}/reset-password#token=... valid for 30 minutes is recorded in the outbox,             at most 3 an hour; asking again ends the earlier link. Counts toward the sign-in attempts of the             address.""")
+            Always 202 with the same message, whether or not an account uses the email. For an active account, a \
+            link to {app}/reset-password#token=... valid for 30 minutes is recorded in the outbox, at most 3 an \
+            hour; asking again ends the earlier link. Counts toward the sign-in attempts of the address.""")
     ResponseEntity<PasswordResetService.ResetRequested> forgotPassword(@Valid @RequestBody ForgotPasswordRequest body,
                                                                        HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.ACCEPTED).cacheControl(CacheControl.noStore())
@@ -114,7 +121,9 @@ class AuthController {
 
     @PostMapping("/reset-password")
     @Operation(summary = "Choose a new password with a reset link's token", description = """
-            Ends every sign-in of the account and signs no one in: sign in with the new password next.             400 reset-link-invalid: the link expired, was used or was replaced by a newer one.""")
+            Ends every sign-in of the account, with its access tokens and live streams, and signs no one in: sign \
+            in with the new password next. 400 reset-link-invalid: the link expired, was used or was replaced by a \
+            newer one.""")
     ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest body, HttpServletRequest request) {
         resets.resetPassword(body, request.getRemoteAddr());
         // A sign-in in this browser has just ended, so its cookie is of no further use.

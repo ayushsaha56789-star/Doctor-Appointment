@@ -6,6 +6,7 @@ import com.mediease.activity.ActivityLog.Level;
 import com.mediease.common.api.L10n;
 import com.mediease.common.error.ApiException;
 import com.mediease.common.error.ErrorCode;
+import com.mediease.notification.NotificationStreams;
 import com.mediease.notification.Notifications;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,6 +38,8 @@ class PasswordResetService {
     private final RefreshTokens refreshTokens;
     private final AccountEmails emails;
     private final Notifications notifications;
+    private final NotificationStreams streams;
+    private final AccountStatusCache accountStatus;
     private final LoginThrottle throttle;
     private final ActivityLog activity;
     private final PasswordEncoder passwords;
@@ -46,14 +49,17 @@ class PasswordResetService {
     private final ResetRequested requested;
 
     PasswordResetService(AccountRepository accounts, PasswordResets resets, RefreshTokens refreshTokens,
-                         AccountEmails emails, Notifications notifications, LoginThrottle throttle,
-                         ActivityLog activity, PasswordEncoder passwords, PasswordResetProperties properties,
-                         Clock clock, PlatformTransactionManager transactionManager) {
+                         AccountEmails emails, Notifications notifications, NotificationStreams streams,
+                         AccountStatusCache accountStatus, LoginThrottle throttle, ActivityLog activity,
+                         PasswordEncoder passwords, PasswordResetProperties properties, Clock clock,
+                         PlatformTransactionManager transactionManager) {
         this.accounts = accounts;
         this.resets = resets;
         this.refreshTokens = refreshTokens;
         this.emails = emails;
         this.notifications = notifications;
+        this.streams = streams;
+        this.accountStatus = accountStatus;
         this.throttle = throttle;
         this.activity = activity;
         this.passwords = passwords;
@@ -93,7 +99,8 @@ class PasswordResetService {
 
     /**
      * Sets a new password with a reset token. The token, the account's other reset tokens and all
-     * its sign-ins end; the owner gets a notification and an email (in the outbox). A used,
+     * its sign-ins end: refresh tokens are revoked, and access tokens and live streams issued before
+     * are refused from now on. The owner gets a notification and an email (in the outbox). A used,
      * expired or unknown token is refused with {@code reset-link-invalid}, and nothing changes.
      */
     void resetPassword(ResetPasswordRequest in, String clientAddress) {
@@ -110,7 +117,8 @@ class PasswordResetService {
             if (!owner.active()) {
                 throw new ApiException(ErrorCode.SUSPENDED);
             }
-            accounts.updatePasswordHash(owner.id(), hash);
+            // Before the notification, so the streams it would reach end without it.
+            streams.signedOut(owner.id(), accounts.replacePassword(owner.id(), hash));
             refreshTokens.revokeAllFor(owner.id(), null);
             resets.endAll(owner.id());
             activity.record(new Actor(owner.id(), owner.name(), owner.role().value()), "user.password-reset",
@@ -125,6 +133,7 @@ class PasswordResetService {
             emails.passwordChanged(owner, true);
             return owner;
         });
+        accountStatus.evict(account.id());
         // The owner proved they read the account's email, so a sign-in lock on it is lifted.
         throttle.recordSuccess(account.email());
     }

@@ -1,5 +1,6 @@
 package com.mediease.notification;
 
+import com.mediease.auth.AccountStatusCache;
 import com.mediease.common.error.ApiException;
 import com.mediease.common.text.TextInputs;
 import com.mediease.notification.NotificationRepository.Filter;
@@ -80,12 +81,15 @@ class NotificationController {
             Send the access token in the Authorization header, so read the stream with fetch() rather than \
             EventSource. Events: unread {"unread": n} (first, and whenever the count changes), notification (a new \
             one, as in the list) and end {"reason": "expired" | "signed-out" | "replaced" | "shutdown"}. The stream \
-            ends when the access token runs out (reason expired): refresh it and connect again. A quiet stream gets \
-            a comment every 25 seconds. Missed events are not replayed; after reconnecting, read the list again.""")
+            ends when the access token runs out (reason expired): refresh it and connect again. It ends with \
+            signed-out when the password is changed or reset, or the account is suspended: refresh the token and \
+            connect again, and sign in again if the refresh is refused. A quiet stream gets a comment every 25 \
+            seconds. Missed events are not replayed; after reconnecting, read the list again.""")
     SseEmitter stream(@AuthenticationPrincipal Jwt jwt, HttpServletResponse response) {
         // Tells nginx-style proxies to pass each event on at once instead of buffering them.
         response.setHeader("X-Accel-Buffering", "no");
-        return streams.open(jwt.getSubject(), jwt.getClaimAsString("role"), jwt.getExpiresAt());
+        return streams.open(jwt.getSubject(), jwt.getClaimAsString("role"), AccountStatusCache.tokenVersion(jwt),
+                jwt.getExpiresAt());
     }
 
     @PostMapping("/{id}/read")

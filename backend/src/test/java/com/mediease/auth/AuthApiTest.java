@@ -331,12 +331,33 @@ class AuthApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.error.code").value("validation-failed"))
                 .andExpect(jsonPath("$.error.fields.newPassword", notNullValue()));
 
-        mvc.perform(changePassword(here, PASSWORD, "NewSecret456")).andExpect(status().isNoContent());
+        MvcResult changed = mvc.perform(changePassword(here, PASSWORD, "NewSecret456"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.remember").value(true))
+                .andExpect(jsonPath("$.user.id").value(here.userId()))
+                .andReturn();
+        String newAccessToken = JsonPath.read(changed.getResponse().getContentAsString(), "$.accessToken");
+
+        // Every access token issued before the change is refused at once, this device's included...
+        for (String before : List.of(here.accessToken(), elsewhere.accessToken())) {
+            mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(before)))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error.code").value("signed-out"));
+        }
+        // ...while the one in the answer works.
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(newAccessToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(here.userId()));
 
         mvc.perform(refresh(elsewhere.refreshToken()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("signed-out"));
-        mvc.perform(refresh(here.refreshToken())).andExpect(status().isOk());
+        Session refreshed = session(mvc.perform(refresh(here.refreshToken())).andExpect(status().isOk()).andReturn());
+        mvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer(refreshed.accessToken())))
+                .andExpect(status().isOk());
         mvc.perform(login(email, PASSWORD, false)).andExpect(status().isUnauthorized());
         mvc.perform(login(email, "NewSecret456", false)).andExpect(status().isOk());
         assertThat(actions(here.userId())).contains("user.password-changed");
