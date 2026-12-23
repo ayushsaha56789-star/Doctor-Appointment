@@ -28,6 +28,7 @@ The API server lives in [backend/](backend/). It is being built in phases B1–B
 - **B6, patient data:** profile and family members, and medical records with file upload. Files are checked by their content, and each record is shared only with the doctors the patient picks. Also health reminders, and medicine schedules with a dose log and adherence. Files are kept in the database. This is a demo, so don't upload real medical documents.
 - **B7, clinical:** a doctor's patients with their history, consultation notes (the private note is never shown to patients), and prescriptions filed in the patient's records. Follow-ups come with a reminder and a link to book. Also the doctor's hours, days off and booking settings.
 - **B8, notifications:** the notification list with unread counts, mark as read and remove, and live updates in every open tab (Server-Sent Events). Forgotten-password reset with a one-time link that lasts 30 minutes. No email is sent: each email is recorded in an outbox instead, with one-time links hidden.
+- **B9, reviews and support:** reviews of completed visits, up to 30 days after, with doctor replies and helpful votes. A doctor's rating follows their published reviews. Reviews giving contact details or links are held for an admin. Support messages from the help page get a reference number, with or without signing in, and are limited to 5 a day per person.
 
 Every push that changes `backend/` is built and tested by GitHub Actions ([.github/workflows/backend.yml](.github/workflows/backend.yml)).
 

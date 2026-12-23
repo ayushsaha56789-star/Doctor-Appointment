@@ -68,6 +68,7 @@ class SecurityConfig {
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/specializations/**"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/hospitals/**"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/api/doctors/**"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/support/guest-tickets"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/register"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/login"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/refresh"),
