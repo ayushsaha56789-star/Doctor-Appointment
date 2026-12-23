@@ -2,6 +2,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, e
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
+import { showServerErrors } from '@core/api/form-errors';
 import { ClockService } from '@core/clock.service';
 import { ConfirmService } from '@core/confirm.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
@@ -10,6 +12,7 @@ import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
 import type { Appointment, ConsultationNote, MedicalRecord, Prescription, Vitals } from '@models';
 import { AppointmentService, NoteInput, PrescriptionInput } from '@services/appointment.service';
+import { ClinicalService } from '@services/clinical.service';
 import { isApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
 import { RecordService } from '@services/record.service';
@@ -41,6 +44,11 @@ import { ClinicalRxPreview } from './clinical-rx-sheet';
 import './portal-clinical.i18n';
 
 const NOTE_EDITABLE = new Set(['confirmed', 'completed']);
+
+/** The server names fields like `vitals.bp` and `medicines[0].name`; the forms hold them at `bp` and `medicines.0.name`. */
+function controlPaths(fields: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.keys(fields).map((f) => [f, f.replace(/^vitals\./, '').replace(/\[(\d+)\]/g, '.$1')]));
+}
 
 /** /doctor/consult/:appointmentId — notes, prescription builder, print preview and completion for one visit. */
 @Component({
@@ -904,6 +912,8 @@ export class DoctorConsultPage {
   private readonly appts = inject(AppointmentService);
   private readonly doctors = inject(DoctorService);
   private readonly recordsSvc = inject(RecordService);
+  private readonly clinical = inject(ClinicalService);
+  private readonly backend = inject(BackendService);
   private readonly data = inject(ClinicalData);
   private readonly clock = inject(ClockService);
   private readonly i18n = inject(I18nService);
@@ -1062,6 +1072,22 @@ export class DoctorConsultPage {
     const note = this.appts.note(a.consultationNoteId);
     this.resetNotes(note, a);
     this.resetRx(this.appts.prescription(a.prescriptionId), a);
+    this.applyEditable(this.editable());
+    if (this.backend.isApi() && NOTE_EDITABLE.has(a.status)) void this.fetchSaved(a.id);
+  }
+
+  /** With the server: reads the visit's saved notes and prescription, and shows them unless the doctor has started typing. */
+  private async fetchSaved(id: string): Promise<void> {
+    try {
+      await this.clinical.loadConsultation(id);
+    } catch (err) {
+      console.warn('[MediEase] Could not load the consultation', err);
+      return;
+    }
+    const a = this.appts.byId(id);
+    if (!a || this.loadKey() !== id) return;
+    if (!this.notesForm.dirty) this.resetNotes(this.appts.note(a.consultationNoteId), a);
+    if (!this.rxForm.dirty) this.resetRx(this.appts.prescription(a.prescriptionId), a);
     this.applyEditable(this.editable());
   }
 
@@ -1227,7 +1253,7 @@ export class DoctorConsultPage {
       this.toast.success(this.i18n.t('drc.consult.notesSaved'), this.i18n.t('drc.consult.notesSavedMsg'));
       return true;
     } catch (err) {
-      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('drc.consult.saveFailed'));
+      this.saveFailed('notes', err);
       return false;
     } finally {
       this.busy.set(null);
@@ -1274,7 +1300,7 @@ export class DoctorConsultPage {
       );
       return true;
     } catch (err) {
-      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('drc.consult.saveFailed'));
+      this.saveFailed('rx', err);
       return false;
     } finally {
       this.busy.set(null);
@@ -1311,6 +1337,21 @@ export class DoctorConsultPage {
 
   private focus(id: string): void {
     this.host.nativeElement.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus();
+  }
+
+  /** Marks the fields the server turned down (when they are on the form), then says why the save failed. */
+  private saveFailed(form: 'notes' | 'rx', err: unknown): void {
+    if (!isApiError(err)) {
+      this.toast.error(this.i18n.t('drc.consult.saveFailed'));
+      return;
+    }
+    const marked = showServerErrors(form === 'notes' ? this.notesForm : this.rxForm, err, controlPaths(err.fields));
+    const unshown = Object.values(err.fields)[0];
+    this.toast.error(!marked && unshown ? unshown : this.i18n.l(err.text));
+    if (marked) {
+      this.rev.update((n) => n + 1);
+      this.focusFirstInvalid(form);
+    }
   }
 
   private focusFirstInvalid(form: 'notes' | 'rx'): void {

@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, model, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, signal, untracked, viewChild } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { BackendService } from '@core/api/backend.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
-import type { MedicalRecord, RecordType } from '@models';
+import type { ID, MedicalRecord, RecordFile, RecordType } from '@models';
 import { AppointmentService } from '@services/appointment.service';
+import { RecordService } from '@services/record.service';
 import { Icon } from '@shared/ui/icon';
 import { Modal } from '@shared/ui/modal';
 import { formatBytes, formatDate } from '@shared/utils/format';
@@ -66,13 +68,19 @@ export const RECORD_TONES: Record<RecordType, string> = {
           </figure>
         } @else if (pdfUrl()) {
           <iframe class="pdf" [src]="pdfUrl()" [title]="r.title"></iframe>
-        } @else if (r.file) {
+        } @else if (file(); as f) {
           <div class="file-card">
             <span class="icon-tile" [class]="tones[r.type]"><me-icon [name]="icons[r.type]" /></span>
             <div>
-              <p class="strong">{{ r.file.name }}</p>
-              <p class="small muted">{{ size(r.file.size) }} · {{ r.file.mime }}</p>
-              <p class="small muted">{{ 'drc.rec.noPreview' | t }}</p>
+              <p class="strong">{{ f.name }}</p>
+              <p class="small muted">{{ size(f.size) }} · {{ f.mime }}</p>
+              @if (loadingFile()) {
+                <p class="small muted loading" role="status"><span class="spinner" aria-hidden="true"></span>{{ 'drc.rec.loadingFile' | t }}</p>
+              } @else if (fileFailed()) {
+                <p class="small muted" role="alert">{{ 'drc.rec.fileFailed' | t }}</p>
+              } @else {
+                <p class="small muted">{{ 'drc.rec.noPreview' | t }}</p>
+              }
             </div>
           </div>
         } @else if (r.source === 'generated') {
@@ -111,14 +119,14 @@ export const RECORD_TONES: Record<RecordType, string> = {
           <h3 class="sub">{{ 'drc.rec.notes' | t }}</h3>
           <p>{{ r.notes }}</p>
         }
-        <p class="tiny muted storage"><me-icon name="info" [size]="14" />{{ 'drc.rec.demoStorage' | t }}</p>
+        <p class="tiny muted storage"><me-icon name="info" [size]="14" />{{ (onServer() ? 'drc.rec.demoStorageApi' : 'drc.rec.demoStorage') | t }}</p>
       }
       <div modal-footer class="foot-row">
         <button type="button" class="btn btn-ghost" (click)="open.set(false)">{{ 'common.close' | t }}</button>
         @if (rxDoc()) {
           <button type="button" class="btn btn-primary" (click)="print()"><me-icon name="printer" [size]="18" />{{ 'common.print' | t }}</button>
-        } @else if (record()?.file?.dataUrl) {
-          <a class="btn btn-primary" [href]="record()!.file!.dataUrl" [attr.download]="record()!.file!.name">
+        } @else if (file()?.dataUrl) {
+          <a class="btn btn-primary" [href]="file()!.dataUrl" [attr.download]="file()!.name">
             <me-icon name="download" [size]="18" />{{ 'common.download' | t }}
           </a>
         }
@@ -126,6 +134,11 @@ export const RECORD_TONES: Record<RecordType, string> = {
     </me-modal>
   `,
   styles: `
+    .loading {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
     .meta-row {
       display: flex;
       flex-wrap: wrap;
@@ -208,6 +221,8 @@ export class ClinicalRecordViewer {
   private readonly appts = inject(AppointmentService);
   private readonly data = inject(ClinicalData);
   private readonly i18n = inject(I18nService);
+  private readonly records = inject(RecordService);
+  protected readonly onServer = inject(BackendService).isApi;
 
   readonly open = model(false);
   readonly record = input<MedicalRecord | null>(null);
@@ -230,14 +245,48 @@ export class ClinicalRecordViewer {
     return rx ? this.data.rxDoc(rx) : null;
   });
 
+  /** With the server, the file is downloaded when the record is first shown (into these, by record id). */
+  private readonly downloaded = signal<{ id: ID; dataUrl: string } | null>(null);
+  private readonly failedId = signal<ID | null>(null);
+
+  /** The record's file, with its contents once they are here. */
+  protected readonly file = computed<RecordFile | undefined>(() => {
+    const r = this.record();
+    if (!r?.file) return undefined;
+    const got = this.downloaded();
+    return !r.file.dataUrl && got?.id === r.id ? { ...r.file, dataUrl: got.dataUrl } : r.file;
+  });
+  protected readonly loadingFile = computed(() => !!this.file()?.stored && !this.file()?.dataUrl && !this.fileFailed());
+  protected readonly fileFailed = computed(() => !!this.record() && this.failedId() === this.record()!.id);
+
+  constructor() {
+    effect(() => {
+      const r = this.record();
+      if (!this.open() || !r?.file?.stored || r.file.dataUrl || this.rxDoc()) return;
+      const id = r.id;
+      untracked(() => {
+        if (this.downloaded()?.id === id) return;
+        this.failedId.set(null);
+        this.records
+          .loadFile(id)
+          .then((got) => {
+            const dataUrl = got?.file?.dataUrl;
+            if (dataUrl) this.downloaded.set({ id, dataUrl });
+            else this.failedId.set(id);
+          })
+          .catch(() => this.failedId.set(id));
+      });
+    });
+  }
+
   protected readonly imageUrl = computed(() => {
-    const f = this.record()?.file;
+    const f = this.file();
     return f?.dataUrl && f.mime.startsWith('image/') ? f.dataUrl : null;
   });
 
   protected readonly pdfUrl = computed<SafeResourceUrl | null>(() => {
-    const f = this.record()?.file;
-    // Only data URLs created from the patient's own upload reach here.
+    const f = this.file();
+    // Only data URLs made from the patient's own upload (or its download from the server) reach here.
     return f?.dataUrl && f.mime === 'application/pdf' && f.dataUrl.startsWith('data:application/pdf')
       ? this.sanitizer.bypassSecurityTrustResourceUrl(f.dataUrl)
       : null;

@@ -302,8 +302,9 @@ export class DoctorProfilePage {
   // ---- Reviews ----------------------------------------------------------------------
 
   /** With the server: reads the doctor's reviews, and the account's helpful votes, for each doctor shown. */
+  private readonly shownId = computed(() => this.doctor()?.id);
   private readonly reviewsRead = effect(() => {
-    const id = this.doctor()?.id;
+    const id = this.shownId();
     if (id) untracked(() => void this.reviewService.loadForDoctor(id).catch(() => undefined));
   });
   protected readonly reviews = computed<Review[]>(() => {

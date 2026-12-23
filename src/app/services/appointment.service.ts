@@ -1,4 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
+import { BackendService } from '@core/api/backend.service';
 import { ClockService } from '@core/clock.service';
 import { POLICIES } from '@core/policies';
 import type {
@@ -19,6 +20,7 @@ import { addDays, combine, daysBetween, toISODate } from '@shared/utils/dates';
 import { formatDate, formatTime12 } from '@shared/utils/format';
 import { appointmentCode, simulatedTxnRef, uid } from '@shared/utils/ids';
 import { AuthService } from './auth.service';
+import { ClinicalService } from './clinical.service';
 import { ApiError, DbService, latency } from './db.service';
 import { DoctorService } from './doctor.service';
 import { NotificationService } from './notification.service';
@@ -72,6 +74,8 @@ export class AppointmentService {
   private readonly doctors = inject(DoctorService);
   private readonly notifications = inject(NotificationService);
   private readonly clock = inject(ClockService);
+  private readonly backend = inject(BackendService);
+  private readonly clinical = inject(ClinicalService);
 
   readonly all = computed(() => sortByStart(this.db.select('appointments')()));
   readonly payments = this.db.select('payments');
@@ -503,6 +507,7 @@ export class AppointmentService {
   // ---- Clinical ---------------------------------------------------------------
 
   async saveNote(appointmentId: ID, input: NoteInput): Promise<ConsultationNote> {
+    if (this.backend.isApi()) return this.clinical.saveNote(appointmentId, input);
     await latency();
     const a = this.must(appointmentId);
     const existing = this.note(a.consultationNoteId);
@@ -517,6 +522,7 @@ export class AppointmentService {
 
   /** Saves the prescription, files it in the patient's records and notifies them. */
   async savePrescription(appointmentId: ID, input: PrescriptionInput): Promise<Prescription> {
+    if (this.backend.isApi()) return this.clinical.savePrescription(appointmentId, input);
     await latency();
     const a = this.must(appointmentId);
     const doctor = this.doctors.byId(a.doctorId);
@@ -566,6 +572,7 @@ export class AppointmentService {
   }
 
   async scheduleFollowUp(appointmentId: ID, date: ISODate, wait = true): Promise<void> {
+    if (this.backend.isApi()) return this.clinical.setFollowUp(appointmentId, date);
     if (wait) await latency();
     const a = this.must(appointmentId);
     const doctor = this.doctors.byId(a.doctorId);

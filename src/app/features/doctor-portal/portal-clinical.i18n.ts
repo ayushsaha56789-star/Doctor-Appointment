@@ -77,6 +77,9 @@ registerDict({
   'drc.rec.flag.low': ['Low', 'कम'],
   'drc.rec.notes': ['Notes', 'नोट'],
   'drc.rec.demoStorage': ['Demo prototype, not secure storage. Records live only in this browser.', 'डेमो प्रोटोटाइप, सुरक्षित स्टोरेज नहीं। रिकॉर्ड केवल इसी ब्राउज़र में रहते हैं।'],
+  'drc.rec.demoStorageApi': ['Demo server, not for real medical records. Patients are asked to share sample files only.', 'डेमो सर्वर, असली मेडिकल रिकॉर्ड के लिए नहीं। मरीज़ों से केवल नमूना फ़ाइलें साझा करने को कहा जाता है।'],
+  'drc.rec.loadingFile': ['Downloading the file…', 'फ़ाइल डाउनलोड हो रही है…'],
+  'drc.rec.fileFailed': ['Couldn’t download the file. Close and open the record to try again.', 'फ़ाइल डाउनलोड नहीं हो सकी। फिर से कोशिश करने के लिए रिकॉर्ड बंद करके खोलें।'],
 
   // ---- Patients list -------------------------------------------------------------------
   'drc.patients.title': ['My patients', 'मेरे मरीज़'],
