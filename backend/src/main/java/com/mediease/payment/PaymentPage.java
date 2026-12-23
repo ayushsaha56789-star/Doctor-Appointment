@@ -17,7 +17,8 @@ public record PaymentPage(List<PaymentView> items, int page, int size, int total
      * @param paid     charged by payments that went through, refunded ones included
      * @param refunded refunded so far
      * @param net      paid - refunded
-     * @param count    every payment, failed attempts included
+     * @param count    every payment, refunded ones included. A simulated payment that fails
+     *                 books nothing and leaves no payment, so it is never counted.
      */
     public record Summary(int paid, int refunded, int net, int count) {
     }

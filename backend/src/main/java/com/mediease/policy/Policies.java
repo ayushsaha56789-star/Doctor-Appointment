@@ -42,15 +42,23 @@ public final class Policies {
 
     /** Demo coupon codes, shown on the payment step. */
     public static final List<Coupon> COUPONS = List.of(
-            new Coupon("WELCOME50", L10n.of("₹50 off your first booking", "पहली बुकिंग पर ₹50 की छूट"), 50, null, null),
+            new Coupon("WELCOME50", L10n.of("₹50 off your first booking", "पहली बुकिंग पर ₹50 की छूट"), 50, null, null,
+                    true),
             new Coupon("CARE10", L10n.of("10% off the consultation fee (up to ₹150)", "परामर्श शुल्क पर 10% छूट (₹150 तक)"),
-                    null, 10, 150));
+                    null, 10, 150, false));
 
     private Policies() {
     }
 
-    /** A coupon: a flat amount, or a percentage of the fee with an optional cap. */
-    public record Coupon(String code, L10n label, Integer flat, Integer percent, Integer max) {
+    /**
+     * A coupon: a flat amount, or a percentage of the fee with an optional cap.
+     *
+     * @param firstBookingOnly only for a patient with no booking yet; one that was cancelled or
+     *                         declined does not count. The rule is checked when booking, not in
+     *                         a price quote.
+     */
+    public record Coupon(String code, L10n label, Integer flat, Integer percent, Integer max,
+                         boolean firstBookingOnly) {
     }
 
     /** What the patient pays. {@code coupon} is null when no valid coupon applies. */

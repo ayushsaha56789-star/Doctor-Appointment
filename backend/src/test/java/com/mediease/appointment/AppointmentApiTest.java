@@ -25,6 +25,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -201,6 +202,19 @@ class AppointmentApiTest extends IntegrationTest {
         assertThat(count("select count(*) from appointments where patient_id = :id", patient.id())).isEqualTo(1);
         assertThat(count("select count(*) from payments where appointment_id = :id", first)).isEqualTo(1);
 
+        // The same key with other details is not a retry: it is refused, and nothing more is booked.
+        book(patient, with(new HashMap<>(body), "time", "11:00"), key)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("key-reused"))
+                .andExpect(jsonPath("$.error.message.hi").isNotEmpty());
+        book(patient, with(new HashMap<>(body), "coupon", "CARE10"), key)
+                .andExpect(status().isUnprocessableContent());
+        assertThat(count("select count(*) from appointments where patient_id = :id", patient.id())).isEqualTo(1);
+        // Fields sent in another order, or with spaces the server trims, are still the same booking.
+        Map<String, Object> same = new TreeMap<>(body);
+        same.put("reason", "  " + body.get("reason") + " ");
+        book(patient, same, key).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(first));
+
         // A key belongs to one patient: someone else's booking with it is a booking of its own.
         Person other = patient("Tara Singh");
         String theirs = (String) read(book(other, booking(doctor, day, "09:30", "in-person", "card"), key)
@@ -210,6 +224,52 @@ class AppointmentApiTest extends IntegrationTest {
         book(patient, booking(doctor, day, "10:00", "in-person", "card"), "short")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fields.idempotencyKey").exists());
+    }
+
+    @Test
+    void theWelcomeCouponIsForThePatientsFirstBookingOnly() throws Exception {
+        Person patient = patient("Meera Joshi");
+        Person doctor = doctor(true, "in-person");
+        LocalDate day = today().plusDays(3);
+
+        book(patient, with(booking(doctor, day, "09:00", "in-person", "upi"), "coupon", "welcome50"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.discount").value(50))
+                .andExpect(jsonPath("$.coupon").value("WELCOME50"));
+
+        // Any later booking is refused the coupon before anything is saved; other coupons still work.
+        book(patient, with(booking(doctor, day, "09:30", "in-person", "upi"), "coupon", "WELCOME50"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation-failed"))
+                .andExpect(jsonPath("$.error.fields.coupon").value("This coupon is only for your first booking."));
+        assertThat(count("select count(*) from appointments where patient_id = :id", patient.id())).isEqualTo(1);
+        book(patient, with(booking(doctor, day, "09:30", "in-person", "upi"), "coupon", "CARE10"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.coupon").value("CARE10"));
+
+        // A booking for someone in the family is a booking too.
+        Person parent = patient("Arjun Joshi");
+        Map<String, Object> forChild = booking(doctor, day, "10:00", "in-person", "pay-later");
+        forChild.put("memberId", familyMember(parent, "Ira Joshi"));
+        book(parent, forChild).andExpect(status().isCreated());
+        book(parent, with(booking(doctor, day, "10:30", "in-person", "upi"), "coupon", "WELCOME50"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fields.coupon").value("This coupon is only for your first booking."));
+
+        // Visits that were cancelled or declined don't count, so a patient who never had one can still use it.
+        Person newcomer = patient("Kavya Iyer");
+        String cancelled = (String) read(book(newcomer, booking(doctor, day, "11:00", "in-person", "upi"))
+                .andExpect(status().isCreated()).andReturn()).get("id");
+        patientPost(newcomer, "/api/patient/appointments/" + cancelled + "/cancel", Map.of("reason", "Plans changed"))
+                .andExpect(status().isOk());
+        book(newcomer, with(booking(doctor, day, "11:30", "in-person", "upi"), "coupon", "WELCOME50"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.discount").value(50));
+
+        // The price quote is public, so it can't know whose booking it is: it always shows the discount.
+        mvc.perform(get("/api/doctors/" + doctor.id() + "/price?coupon=WELCOME50"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.discount").value(50));
     }
 
     @Test

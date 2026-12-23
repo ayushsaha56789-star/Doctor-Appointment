@@ -21,22 +21,24 @@ class PaymentApiTest extends ClinicTest {
         Person patient = patient("Lata Menon");
         Person doctor = doctor(true);
         LocalDate day = today().plusDays(4);
-        Map<String, Object> upi = book(patient, booking(doctor, day, "09:00", "in-person", "upi"));
+        Map<String, Object> first = booking(doctor, day, "09:00", "in-person", "upi");
+        first.put("coupon", "WELCOME50");
+        Map<String, Object> upi = book(patient, first);
         Map<String, Object> body = booking(doctor, day, "09:30", "video", "card");
         body.put("methodLabel", "Card •••• 4242");
-        body.put("coupon", "WELCOME50");
         Map<String, Object> card = book(patient, body);
         Map<String, Object> clinic = book(patient, booking(doctor, day, "10:00", "in-person", "pay-later"));
         postAs(patient.token(), "/api/patient/appointments/" + upi.get("id") + "/cancel", Map.of("reason", "Feeling better"))
                 .andExpect(status().isOk());
 
-        // ₹500 + ₹49, refunded; and ₹400 + ₹49 - ₹50 by card. The pay-at-clinic visit has no payment yet.
+        // ₹500 + ₹49 - ₹50 (the first booking's coupon), refunded; and ₹400 + ₹49 by card. The pay-at-clinic
+        // visit has no payment yet.
         Map<String, Object> page = read(getAs(patient.token(), "/api/patient/payments").andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(2))
                 .andExpect(jsonPath("$.items[*].appointmentCode").value(contains(card.get("code"), upi.get("code"))))
-                .andExpect(jsonPath("$.summary.paid").value(549 + 399))
-                .andExpect(jsonPath("$.summary.refunded").value(549))
-                .andExpect(jsonPath("$.summary.net").value(399))
+                .andExpect(jsonPath("$.summary.paid").value(499 + 449))
+                .andExpect(jsonPath("$.summary.refunded").value(499))
+                .andExpect(jsonPath("$.summary.net").value(449))
                 .andExpect(jsonPath("$.summary.count").value(2))
                 .andExpect(jsonPath("$.dueAtClinic", hasSize(1)))
                 .andExpect(jsonPath("$.dueAtClinic[0].appointmentId").value(clinic.get("id")))
@@ -46,7 +48,7 @@ class PaymentApiTest extends ClinicTest {
                 .andReturn());
         Map<?, ?> refunded = (Map<?, ?>) ((List<?>) page.get("items")).get(1);
         assertThat(refunded.get("status")).isEqualTo("refunded");
-        assertThat(refunded.get("refundAmount")).isEqualTo(549);
+        assertThat(refunded.get("refundAmount")).isEqualTo(499);
         assertThat(refunded.get("refundedAt")).isNotNull();
 
         getAs(patient.token(), "/api/patient/payments?method=card")

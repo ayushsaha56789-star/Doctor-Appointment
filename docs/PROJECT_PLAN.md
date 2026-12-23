@@ -380,10 +380,11 @@ The order follows the development instructions in spec §21.
   - For the patient or one of their family members (not a removed one), in person or by video if the doctor offers it.
   - The time must be one of the doctor's open slots, at least 15 minutes away and within the 30-day window.
   - The price is worked out on the server: the doctor's fee (or video fee), the ₹49 platform fee and the coupon (WELCOME50 or CARE10). The app sends no price, so it can't change one.
+  - WELCOME50 works on a patient's first booking only. Bookings for family members count; cancelled and declined ones don't. A later booking with it gets a field error on `coupon`. `GET /api/config` marks the coupon `firstBookingOnly`.
   - Doctors with instant booking are confirmed at once. Otherwise the booking is a request that the doctor accepts or declines.
   - The visit reminder is added and the records the patient picked are shared with the doctor. Both sides get a notification, and the booking is written to the activity log.
   - If two people book the same time at once, the database lets only one through. The other gets `409` "Sorry, someone just booked that time".
-  - A retry with the same `Idempotency-Key` header returns the first booking (`200`) instead of booking twice.
+  - A retry with the same `Idempotency-Key` header returns the first booking (`200`) instead of booking twice. The key is tied to the request it came with: the same key with other details gets `422` `key-reused`, and nothing is booked (V15).
 - Payments are simulated and marked so, with a `SIM-` reference:
   - UPI, card, net banking and wallet are charged at booking. Pay-later is charged when the doctor completes the visit, as paid at the clinic.
   - A payment label that looks like a full card or account number is refused.
@@ -558,6 +559,7 @@ The order follows the development instructions in spec §21.
 - Notes from earlier phases:
   - The app needs a `/reset-password` page that reads the token after `#token=`, removes it from the address bar, and sends it with the new password (B8). Deployments set `MEDIEASE_APP_URL` so the links point at the app.
   - Read the live stream with `fetch()`, since it needs the access token in a header, which `EventSource` can't send.
+  - The booking flow should show the server's `coupon` field error, since the prototype lets WELCOME50 apply to any booking. Send a new `Idempotency-Key` for each new booking, and the same one only when retrying it unchanged.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

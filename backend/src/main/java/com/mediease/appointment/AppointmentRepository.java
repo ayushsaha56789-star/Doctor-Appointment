@@ -55,7 +55,11 @@ class AppointmentRepository {
                           Instant startsAt, Instant endsAt, String mode, String status, String reason,
                           List<String> symptoms, String notes, List<String> sharedRecordIds, Price price,
                           String paymentStatus, String followUpOf, int reminderMinutesBefore, String bookingKey,
-                          Instant createdAt) {
+                          String bookingRequestHash, Instant createdAt) {
+    }
+
+    /** A booking made with an Idempotency-Key; {@code requestHash} is null for ones made before V15. */
+    record KeyedBooking(String id, String requestHash) {
     }
 
     /** List filters; {@code scope} is upcoming, past or all, and the others are optional. */
@@ -198,12 +202,38 @@ class AppointmentRepository {
                 .single() > 0;
     }
 
-    Optional<String> idForBookingKey(String patientId, String bookingKey) {
-        return jdbc.sql("select id from appointments where patient_id = :patient and booking_key = :key")
+    Optional<KeyedBooking> bookingForKey(String patientId, String bookingKey) {
+        return jdbc.sql("""
+                        select id, booking_request_hash from appointments
+                         where patient_id = :patient and booking_key = :key
+                        """)
                 .param("patient", patientId)
                 .param("key", bookingKey)
+                .query((rs, n) -> new KeyedBooking(rs.getString("id"), rs.getString("booking_request_hash")))
+                .optional();
+    }
+
+    /**
+     * Locks the patient's row until the transaction ends, so that checks across their bookings
+     * (such as a first-booking coupon) run one booking at a time. It doesn't block other writes
+     * that only refer to the patient.
+     */
+    void lockPatient(String patientId) {
+        jdbc.sql("select id from patients where id = :patient for no key update")
+                .param("patient", patientId)
                 .query(String.class)
                 .optional();
+    }
+
+    /** Whether the patient has booked before, for anyone in the family. Cancelled and declined visits don't count. */
+    boolean hasBooked(String patientId) {
+        return jdbc.sql("""
+                        select exists (select 1 from appointments
+                                        where patient_id = :patient and status not in ('cancelled', 'rejected'))
+                        """)
+                .param("patient", patientId)
+                .query(Boolean.class)
+                .single();
     }
 
     void insert(NewAppointment a) {
@@ -213,12 +243,12 @@ class AppointmentRepository {
                                                   time, duration_min, starts_at, ends_at, mode, status, reason, symptoms,
                                                   notes, shared_record_ids, fee, platform_fee, discount, coupon, total,
                                                   payment_status, reschedule_count, follow_up_of, reminder_minutes_before,
-                                                  booking_key, created_at, updated_at)
+                                                  booking_key, booking_request_hash, created_at, updated_at)
                         values (:id, :code, :patient, :member, :patientName, :doctor, :hospital, :date,
                                 :time, :duration, :startsAt, :endsAt, :mode, :status, :reason, %s,
                                 :notes, %s, :fee, :platformFee, :discount, :coupon, :total,
                                 :paymentStatus, 0, :followUpOf, :reminder,
-                                :bookingKey, :at, :at)
+                                :bookingKey, :bookingRequestHash, :at, :at)
                         """.formatted(DbJson.textArray("symptoms"), DbJson.textArray("records")))
                 .param("id", a.id())
                 .param("code", a.code())
@@ -247,6 +277,7 @@ class AppointmentRepository {
                 .param("followUpOf", a.followUpOf())
                 .param("reminder", a.reminderMinutesBefore())
                 .param("bookingKey", a.bookingKey())
+                .param("bookingRequestHash", a.bookingRequestHash())
                 .param("at", Rows.timestamp(a.createdAt()))
                 .update();
     }

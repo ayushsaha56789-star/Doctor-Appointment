@@ -4,6 +4,7 @@ import com.mediease.activity.ActivityLog;
 import com.mediease.activity.ActivityLog.Actor;
 import com.mediease.activity.ActivityLog.Level;
 import com.mediease.appointment.AppointmentRepository.BookingDoctor;
+import com.mediease.appointment.AppointmentRepository.KeyedBooking;
 import com.mediease.appointment.AppointmentRepository.ListFilter;
 import com.mediease.appointment.AppointmentRepository.NewAppointment;
 import com.mediease.appointment.AppointmentRepository.Owner;
@@ -28,11 +29,14 @@ import com.mediease.payment.SimulatedPayments.Party;
 import com.mediease.policy.Policies;
 import com.mediease.policy.Policies.Price;
 import com.mediease.records.RecordShares;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +48,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Booking and the appointment lifecycle, with the prototype's rules ({@code AppointmentService} in
@@ -71,6 +76,7 @@ public class AppointmentService {
     private static final int COMPLETE_EARLY_MINUTES = 15;
 
     static final String BAD_COUPON = "This coupon code isn't valid.";
+    static final String FIRST_BOOKING_ONLY = "This coupon is only for your first booking.";
 
     /** Why the request timer cancels a request; the patient and doctor see it. */
     static final String EXPIRED_REASON = "The doctor didn't respond in time.";
@@ -141,13 +147,14 @@ public class AppointmentService {
     private final Notifications notifications;
     private final SimulatedPayments payments;
     private final ActivityLog activity;
+    private final JsonMapper json;
     private final Clock clock;
     private final TransactionTemplate transaction;
 
     AppointmentService(AppointmentRepository repository, AvailabilityService availability, DoctorCalendars calendars,
                        FamilyMembers familyMembers, RecordShares recordShares, AppointmentReminders reminders,
-                       Notifications notifications, SimulatedPayments payments, ActivityLog activity, Clock clock,
-                       PlatformTransactionManager transactionManager) {
+                       Notifications notifications, SimulatedPayments payments, ActivityLog activity, JsonMapper json,
+                       Clock clock, PlatformTransactionManager transactionManager) {
         this.repository = repository;
         this.availability = availability;
         this.calendars = calendars;
@@ -157,6 +164,7 @@ public class AppointmentService {
         this.notifications = notifications;
         this.payments = payments;
         this.activity = activity;
+        this.json = json;
         this.clock = clock;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -179,31 +187,52 @@ public class AppointmentService {
 
     /**
      * Books a visit. With an {@code idempotencyKey}, a retry of the same booking (after a timeout,
-     * say) returns the appointment the first request made instead of booking twice.
+     * say) returns the appointment the first request made instead of booking twice. The key is
+     * tied to the request it first came with: the same key with other details is refused with
+     * {@code key-reused}, so a client that reuses keys by mistake finds out.
      */
     public Booked book(PatientRef patient, BookingRequest request, String idempotencyKey) {
         String key = bookingKey(idempotencyKey);
+        String requestHash = key == null ? null : requestHash(request);
         if (key != null) {
-            Optional<String> earlier = repository.idForBookingKey(patient.id(), key);
+            Optional<KeyedBooking> earlier = repository.bookingForKey(patient.id(), key);
             if (earlier.isPresent()) {
-                return new Booked(viewOf(earlier.get()), true);
+                return replay(earlier.get(), requestHash);
             }
         }
         String id;
         try {
-            id = transaction.execute(status -> insertBooking(patient, request, key));
+            id = transaction.execute(status -> insertBooking(patient, request, key, requestHash));
         } catch (DataIntegrityViolationException e) {
             // Two requests with the same key raced: the other one booked it.
-            String raced = key == null ? null : repository.idForBookingKey(patient.id(), key).orElse(null);
+            KeyedBooking raced = key == null ? null : repository.bookingForKey(patient.id(), key).orElse(null);
             if (raced == null) {
                 throw e;
             }
-            return new Booked(viewOf(raced), true);
+            return replay(raced, requestHash);
         }
         return new Booked(viewOf(id), false);
     }
 
-    private String insertBooking(PatientRef patient, BookingRequest r, String key) {
+    /** The booking an earlier request with the key made, if this request is a retry of it. */
+    private Booked replay(KeyedBooking earlier, String requestHash) {
+        if (earlier.requestHash() != null && !earlier.requestHash().equals(requestHash)) {
+            throw new ApiException(ErrorCode.KEY_REUSED);
+        }
+        return new Booked(viewOf(earlier.id()), true);
+    }
+
+    /** SHA-256 of the request as JSON, after the trimming {@link BookingRequest} does. */
+    private String requestHash(BookingRequest request) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(request));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is missing from this Java runtime", e);
+        }
+    }
+
+    private String insertBooking(PatientRef patient, BookingRequest r, String key, String requestHash) {
         BookingDoctor doctor = repository.doctor(r.doctorId()).filter(BookingDoctor::active)
                 .orElseThrow(() -> new ApiException(ErrorCode.DOCTOR_UNAVAILABLE));
         if (!doctor.modes().contains(r.mode())) {
@@ -211,8 +240,15 @@ public class AppointmentService {
         }
         int reminderMinutes = r.reminderMinutesBefore() == null ? DEFAULT_REMINDER_MINUTES : r.reminderMinutesBefore();
         Map<String, String> fields = new LinkedHashMap<>();
-        if (r.coupon() != null && Policies.coupon(r.coupon()).isEmpty()) {
+        Optional<Policies.Coupon> coupon = Policies.coupon(r.coupon());
+        if (r.coupon() != null && coupon.isEmpty()) {
             fields.put("coupon", BAD_COUPON);
+        } else if (coupon.isPresent() && coupon.get().firstBookingOnly()) {
+            // Locked first, so two first bookings sent at once can't both use the coupon.
+            repository.lockPatient(patient.id());
+            if (repository.hasBooked(patient.id())) {
+                fields.put("coupon", FIRST_BOOKING_ONLY);
+            }
         }
         if (!REMINDER_CHOICES.contains(reminderMinutes)) {
             fields.put("reminderMinutesBefore", "Choose 30 minutes, 1 hour or 1 day before.");
@@ -247,7 +283,7 @@ public class AppointmentService {
                 doctor.hospitalId(), r.date(), time, calendar.slotMinutes(), startsAt,
                 startsAt.plus(Duration.ofMinutes(calendar.slotMinutes())), r.mode(), confirmed ? "confirmed" : "pending",
                 r.reason(), r.symptoms(), r.notes(), r.sharedRecordIds(), price, payLater ? "pay-later" : "paid",
-                r.followUpOf(), reminderMinutes, key, now));
+                r.followUpOf(), reminderMinutes, key, requestHash, now));
 
         repository.event(id, now, "booked", "patient", null);
         if (!payLater) {
