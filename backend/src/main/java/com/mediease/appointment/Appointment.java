@@ -14,8 +14,9 @@ import java.time.LocalTime;
  */
 record Appointment(String id, String code, String patientId, String patientUserId, String memberId, String patientName,
                    String doctorId, String doctorUserId, String doctorName, LocalDate date, LocalTime time,
-                   Instant startsAt, String mode, String status, int fee, int platformFee, int discount, String coupon,
-                   int total, String paymentStatus, int rescheduleCount) {
+                   Instant startsAt, Instant endsAt, String mode, String status, int fee, int platformFee, int discount,
+                   String coupon, int total, String paymentStatus, int rescheduleCount, String hospitalName,
+                   Integer reminderMinutesBefore, Instant createdAt) {
 
     /** Pending or confirmed: it still holds the doctor's time. */
     boolean active() {
@@ -25,6 +26,10 @@ record Appointment(String id, String code, String patientId, String patientUserI
     /** Whether its start time has come. */
     boolean started(Instant now) {
         return !now.isBefore(startsAt);
+    }
+
+    boolean video() {
+        return "video".equals(mode);
     }
 
     /** "Fri, 18 Dec · 10:30 AM" in both languages. */

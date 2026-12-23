@@ -72,6 +72,12 @@ public class AppointmentService {
 
     static final String BAD_COUPON = "This coupon code isn't valid.";
 
+    /** Why the request timer cancels a request; the patient and doctor see it. */
+    static final String EXPIRED_REASON = "The doctor didn't respond in time.";
+
+    /** Timeline steps after which a visit's reminder is not shown again: one shown, or a move. */
+    private static final Set<String> REMINDER_DONE = Set.of("reminder", "rescheduled");
+
     private static final L10n ONLY_UPCOMING = L10n.of("Only upcoming appointments can be rescheduled.",
             "केवल आने वाले अपॉइंटमेंट ही बदले जा सकते हैं।");
     private static final L10n TOO_MANY_RESCHEDULES = L10n.of(
@@ -86,6 +92,9 @@ public class AppointmentService {
             "यह अपॉइंटमेंट शुरू हो चुका है, इसलिए रद्द नहीं किया जा सकता।");
     private static final L10n REQUEST_PASSED = L10n.of("The time of this request has passed.",
             "इस अनुरोध का समय निकल चुका है।");
+    private static final L10n REQUEST_EXPIRED = L10n.of(
+            "This request wasn't answered within " + Policies.REQUEST_RESPONSE_HOURS + " hours, so it has expired.",
+            "इस अनुरोध का " + Policies.REQUEST_RESPONSE_HOURS + " घंटे में जवाब नहीं दिया गया, इसलिए इसकी समय-सीमा ख़त्म हो गई।");
     private static final L10n ACCEPT_FIRST = L10n.of("Accept this request before completing the visit.",
             "विज़िट पूरी करने से पहले यह अनुरोध स्वीकार करें।");
     private static final L10n TOO_EARLY_TO_COMPLETE = L10n.of(
@@ -404,6 +413,9 @@ public class AppointmentService {
         if (a.started(now)) {
             throw new ApiException(ErrorCode.NOT_ACTIVE, REQUEST_PASSED);
         }
+        if (requestOverdue(a, now)) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE, REQUEST_EXPIRED);
+        }
         repository.setStatus(id, "confirmed", now);
         repository.event(id, now, "confirmed", "doctor", null);
         L10n when = a.when();
@@ -499,12 +511,122 @@ public class AppointmentService {
         }
         repository.setStatus(id, "no-show", now);
         repository.event(id, now, "no-show", "doctor", "Marked as missed");
+        notifyMissed(a);
+        activity.record(doctor.actor(), "appointment.no-show", a.target());
+        return viewOf(id);
+    }
+
+    private void notifyMissed(Appointment a) {
         notifications.push(a.patientUserId(), Type.APPOINTMENT, L10n.of("Missed appointment", "छूटा हुआ अपॉइंटमेंट"),
                 L10n.of("Your appointment " + a.code() + " was marked as missed. You can book a new time any time.",
                         "आपका अपॉइंटमेंट " + a.code() + " छूटा हुआ दर्ज हुआ। आप कभी भी नया समय बुक कर सकते हैं।"),
                 a.patientLink());
-        activity.record(doctor.actor(), "appointment.no-show", a.target());
-        return viewOf(id);
+    }
+
+    // ---- Timers (AppointmentTimers) ------------------------------------------------
+    // Each one locks the appointment and checks it again, so it can't clash with a doctor or
+    // patient acting at the same moment: whoever locks first wins, and the other sees the result.
+
+    /**
+     * Cancels a request the doctor did not answer within {@value Policies#REQUEST_RESPONSE_HOURS}
+     * hours or before its time came; anything paid is refunded in full (simulated). Returns whether
+     * it was still due.
+     */
+    @Transactional
+    public boolean expireRequest(String id) {
+        Appointment a = repository.lockById(id).orElse(null);
+        Instant now = clock.instant();
+        if (a == null || !"pending".equals(a.status()) || !requestOverdue(a, now)) {
+            return false;
+        }
+        repository.cancel(id, EXPIRED_REASON, "system", now);
+        repository.event(id, now, "cancelled", "system", EXPIRED_REASON);
+        int refund = refund(a, paid(a) ? a.total() : 0, now);
+        reminders.cancelled(id);
+
+        L10n when = a.when();
+        String amount = SlotText.rupees(refund);
+        L10n title = L10n.of("Request expired", "अनुरोध की समय-सीमा ख़त्म");
+        notifications.push(a.patientUserId(), Type.APPOINTMENT, title,
+                L10n.of(a.doctorName() + " didn't respond to your request for " + when.en() + " (" + a.code() + ")."
+                                + (refund > 0 ? " A full simulated refund of " + amount + " was issued." : "")
+                                + " Please book another time.",
+                        a.doctorName() + " ने " + when.hi() + " (" + a.code() + ") के आपके अनुरोध का जवाब नहीं दिया।"
+                                + (refund > 0 ? " " + amount + " का पूरा सिम्युलेटेड रिफ़ंड जारी किया गया।" : "")
+                                + " कृपया दूसरा समय बुक करें।"),
+                a.patientLink(), true);
+        notifyDoctor(a, Type.REQUEST, title,
+                L10n.of(a.patientName() + " · " + when.en() + " (" + a.code() + ") wasn't answered in time.",
+                        a.patientName() + " · " + when.hi() + " (" + a.code() + ") का समय पर जवाब नहीं दिया गया।"), false);
+        activity.record(Actor.SYSTEM, "appointment.expired", a.target(), EXPIRED_REASON, Level.INFO);
+        return true;
+    }
+
+    /**
+     * Marks a confirmed visit as missed when nobody completed it within
+     * {@value Policies#MISSED_AFTER_HOURS} hours of its end, as a doctor's "missed" would (no
+     * refund). Returns whether it was still due.
+     */
+    @Transactional
+    public boolean closeMissed(String id) {
+        Appointment a = repository.lockById(id).orElse(null);
+        Instant now = clock.instant();
+        if (a == null || !"confirmed".equals(a.status())
+                || now.isBefore(a.endsAt().plus(Duration.ofHours(Policies.MISSED_AFTER_HOURS)))) {
+            return false;
+        }
+        repository.setStatus(id, "no-show", now);
+        repository.event(id, now, "no-show", "system", "Marked as missed");
+        notifyMissed(a);
+        L10n when = a.when();
+        int hours = Policies.MISSED_AFTER_HOURS;
+        notifyDoctor(a, Type.APPOINTMENT, L10n.of("Visit marked as missed", "विज़िट छूटी हुई दर्ज हुई"),
+                L10n.of(a.patientName() + " · " + when.en() + " (" + a.code() + ") wasn't marked complete within "
+                                + hours + " hours.",
+                        a.patientName() + " · " + when.hi() + " (" + a.code() + ") को " + hours
+                                + " घंटे में पूरा दर्ज नहीं किया गया।"), false);
+        activity.record(Actor.SYSTEM, "appointment.no-show", a.target(),
+                "Not completed within " + hours + " hours of the visit", Level.INFO);
+        return true;
+    }
+
+    /**
+     * Shows the patient's visit reminder in the app (nothing is sent by SMS or email), once per
+     * reminder time. Returns whether it was still due.
+     */
+    @Transactional
+    public boolean remind(String id) {
+        Appointment a = repository.lockById(id).orElse(null);
+        Instant now = clock.instant();
+        if (a == null || !"confirmed".equals(a.status()) || a.reminderMinutesBefore() == null || a.started(now)) {
+            return false;
+        }
+        Instant remindAt = a.startsAt().minus(Duration.ofMinutes(a.reminderMinutesBefore()));
+        if (now.isBefore(remindAt) || !a.createdAt().isBefore(remindAt)
+                || repository.hasEventSince(id, REMINDER_DONE, remindAt)) {
+            return false;
+        }
+        repository.event(id, now, "reminder", "system", "In-app reminder shown");
+        L10n when = a.when();
+        String forEn = a.memberId() != null ? " · for " + a.patientName() : "";
+        String forHi = a.memberId() != null ? " · " + a.patientName() + " के लिए" : "";
+        String whereEn = a.video()
+                ? " You can join the video call from " + Policies.VIDEO_JOIN_EARLY_MINUTES + " minutes before."
+                : " At " + a.hospitalName() + ".";
+        String whereHi = a.video()
+                ? " आप " + Policies.VIDEO_JOIN_EARLY_MINUTES + " मिनट पहले से वीडियो कॉल से जुड़ सकते हैं।"
+                : " स्थान: " + a.hospitalName() + "।";
+        notifications.push(a.patientUserId(), Type.REMINDER, L10n.of("Appointment reminder", "अपॉइंटमेंट रिमाइंडर"),
+                L10n.of(a.doctorName() + " · " + when.en() + forEn + "." + whereEn,
+                        a.doctorName() + " · " + when.hi() + forHi + "।" + whereHi),
+                a.patientLink());
+        return true;
+    }
+
+    /** Whether the doctor's time to answer a request is up: a day after it was made, or its start. */
+    static boolean requestOverdue(Appointment a, Instant now) {
+        Instant answerBy = a.createdAt().plus(Duration.ofHours(Policies.REQUEST_RESPONSE_HOURS));
+        return !now.isBefore(answerBy) || a.started(now);
     }
 
     // ---- Rules -------------------------------------------------------------------

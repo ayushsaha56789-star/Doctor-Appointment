@@ -88,6 +88,12 @@ mediease:
     max-file-size: 10MB
     # Total size of the files one patient account may store (family members included).
     storage-per-patient: 50MB
+  timers:
+    # Expire requests not answered within 24 hours, mark visits nobody completed as missed a day
+    # after they end, and show visit reminders in the app. A server that slept catches up when it wakes.
+    enabled: ${MEDIEASE_TIMERS:true}
+    interval: PT1M
+    initial-delay: PT30S
 
 springdoc:
   api-docs:

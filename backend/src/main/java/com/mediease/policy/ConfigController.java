@@ -32,7 +32,7 @@ class ConfigController {
     }
 
     record PolicyValues(int platformFee, int bookingWindowDays, int maxReschedules, int rescheduleCutoffHours,
-                        int freeCancelHours, int lateCancelRefundPercent, int requestResponseHours,
+                        int freeCancelHours, int lateCancelRefundPercent, int requestResponseHours, int missedAfterHours,
                         int videoJoinEarlyMinutes, int reviewWindowDays, int minLeadMinutes, int slotSearchDays) {
     }
 
@@ -42,8 +42,9 @@ class ConfigController {
 
     private static final PolicyValues POLICY_VALUES = new PolicyValues(Policies.PLATFORM_FEE, Policies.BOOKING_WINDOW_DAYS,
             Policies.MAX_RESCHEDULES, Policies.RESCHEDULE_CUTOFF_HOURS, Policies.FREE_CANCEL_HOURS,
-            Policies.LATE_CANCEL_REFUND_PERCENT, Policies.REQUEST_RESPONSE_HOURS, Policies.VIDEO_JOIN_EARLY_MINUTES,
-            Policies.REVIEW_WINDOW_DAYS, Policies.MIN_LEAD_MINUTES, Policies.SLOT_SEARCH_DAYS);
+            Policies.LATE_CANCEL_REFUND_PERCENT, Policies.REQUEST_RESPONSE_HOURS, Policies.MISSED_AFTER_HOURS,
+            Policies.VIDEO_JOIN_EARLY_MINUTES, Policies.REVIEW_WINDOW_DAYS, Policies.MIN_LEAD_MINUTES,
+            Policies.SLOT_SEARCH_DAYS);
 
     @GetMapping
     @Operation(summary = "Booking rules, demo coupons and DEMO DATA status. Payments are always simulated.")

@@ -3,14 +3,17 @@ package com.mediease.appointment;
 import com.mediease.appointment.AppointmentView.Event;
 import com.mediease.common.db.DbJson;
 import com.mediease.common.db.Rows;
+import com.mediease.policy.Policies;
 import com.mediease.policy.Policies.Price;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,11 +64,13 @@ class AppointmentRepository {
 
     private static final String LOCK_COLUMNS = """
             select a.id, a.code, a.patient_id, p.user_id as patient_user_id, a.member_id, a.patient_name, a.doctor_id,
-                   d.user_id as doctor_user_id, d.name as doctor_name, a.date, a.time, a.starts_at, a.mode, a.status,
-                   a.fee, a.platform_fee, a.discount, a.coupon, a.total, a.payment_status, a.reschedule_count
+                   d.user_id as doctor_user_id, d.name as doctor_name, a.date, a.time, a.starts_at, a.ends_at, a.mode,
+                   a.status, a.fee, a.platform_fee, a.discount, a.coupon, a.total, a.payment_status, a.reschedule_count,
+                   h.name as hospital_name, a.reminder_minutes_before, a.created_at
               from appointments a
               join patients p on p.id = a.patient_id
               join doctors d on d.id = a.doctor_id
+              join hospitals h on h.id = a.hospital_id
             """;
 
     private static final String VIEW_COLUMNS = """
@@ -83,6 +88,9 @@ class AppointmentRepository {
               join doctors d on d.id = a.doctor_id
               join hospitals h on h.id = a.hospital_id
             """;
+
+    /** When the visit reminder is due. */
+    private static final String REMIND_AT = "(a.starts_at - make_interval(mins => a.reminder_minutes_before))";
 
     /** Pending or confirmed and not yet over: what the app lists as upcoming. */
     private static final String UPCOMING = "(a.status in ('pending', 'confirmed') and a.ends_at > :now)";
@@ -115,6 +123,70 @@ class AppointmentRepository {
                 .param("owner", ownerId)
                 .query((rs, n) -> appointment(rs))
                 .optional();
+    }
+
+    /** The appointment, locked until the transaction ends, whoever owns it: for the timers. */
+    Optional<Appointment> lockById(String id) {
+        return jdbc.sql(LOCK_COLUMNS + " where a.id = :id for update of a")
+                .param("id", id)
+                .query((rs, n) -> appointment(rs))
+                .optional();
+    }
+
+    /**
+     * Requests the doctor has not answered within {@value Policies#REQUEST_RESPONSE_HOURS} hours, or
+     * whose time has come. Oldest first; {@code doctorIds} null means every doctor.
+     */
+    List<String> unansweredRequests(Instant now, Collection<String> doctorIds, int limit) {
+        return due("a.status = 'pending' and (a.created_at <= :answerBy or a.starts_at <= :now)", "a.created_at",
+                now, doctorIds, limit,
+                Map.of("answerBy", Rows.timestamp(now.minus(Duration.ofHours(Policies.REQUEST_RESPONSE_HOURS)))));
+    }
+
+    /** Confirmed visits that ended {@value Policies#MISSED_AFTER_HOURS} hours ago or more and were never completed. */
+    List<String> unclosedVisits(Instant now, Collection<String> doctorIds, int limit) {
+        return due("a.status = 'confirmed' and a.ends_at <= :closeBy", "a.ends_at", now, doctorIds, limit,
+                Map.of("closeBy", Rows.timestamp(now.minus(Duration.ofHours(Policies.MISSED_AFTER_HOURS)))));
+    }
+
+    /**
+     * Confirmed visits whose reminder time has come, soonest first. A visit booked or moved after its
+     * reminder time gets none (the patient has just seen it), and each reminder time sends one.
+     */
+    List<String> dueReminders(Instant now, Collection<String> doctorIds, int limit) {
+        return due("a.status = 'confirmed' and a.reminder_minutes_before is not null and a.starts_at > :now"
+                        + " and " + REMIND_AT + " <= :now and a.created_at < " + REMIND_AT
+                        + " and not exists (select 1 from appointment_events e where e.appointment_id = a.id"
+                        + " and e.type in ('reminder', 'rescheduled') and e.at >= " + REMIND_AT + ")",
+                "a.starts_at", now, doctorIds, limit, Map.of());
+    }
+
+    /** Whether the timeline has a step of one of {@code types} at or after {@code since}. */
+    boolean hasEventSince(String id, Collection<String> types, Instant since) {
+        return jdbc.sql("select count(*) from appointment_events where appointment_id = :id and type in (:types) and at >= :since")
+                .param("id", id)
+                .param("types", types)
+                .param("since", Rows.timestamp(since))
+                .query(Integer.class)
+                .single() > 0;
+    }
+
+    /** {@code condition} and {@code order} are fixed SQL written in this class; values come in {@code params}. */
+    private List<String> due(String condition, String order, Instant now, Collection<String> doctorIds, int limit,
+                             Map<String, ?> params) {
+        if (doctorIds != null && doctorIds.isEmpty()) {
+            return List.of();
+        }
+        String doctors = doctorIds == null ? "" : " and a.doctor_id in (:doctors)";
+        JdbcClient.StatementSpec query = jdbc.sql("select a.id from appointments a where " + condition + doctors
+                        + " order by " + order + ", a.id limit :limit")
+                .params(params)
+                .param("now", Rows.timestamp(now))
+                .param("limit", limit);
+        if (doctorIds != null) {
+            query = query.param("doctors", doctorIds);
+        }
+        return query.query(String.class).list();
     }
 
     /** Whether the patient owns the appointment. */
@@ -297,10 +369,11 @@ class AppointmentRepository {
         return new Appointment(rs.getString("id"), rs.getString("code"), rs.getString("patient_id"),
                 rs.getString("patient_user_id"), rs.getString("member_id"), rs.getString("patient_name"),
                 rs.getString("doctor_id"), rs.getString("doctor_user_id"), rs.getString("doctor_name"),
-                Rows.date(rs, "date"), Rows.time(rs, "time"), Rows.instant(rs, "starts_at"), rs.getString("mode"),
-                rs.getString("status"), rs.getInt("fee"), rs.getInt("platform_fee"), rs.getInt("discount"),
-                rs.getString("coupon"), rs.getInt("total"), rs.getString("payment_status"),
-                rs.getInt("reschedule_count"));
+                Rows.date(rs, "date"), Rows.time(rs, "time"), Rows.instant(rs, "starts_at"),
+                Rows.instant(rs, "ends_at"), rs.getString("mode"), rs.getString("status"), rs.getInt("fee"),
+                rs.getInt("platform_fee"), rs.getInt("discount"), rs.getString("coupon"), rs.getInt("total"),
+                rs.getString("payment_status"), rs.getInt("reschedule_count"), rs.getString("hospital_name"),
+                rs.getObject("reminder_minutes_before", Integer.class), Rows.instant(rs, "created_at"));
     }
 
     private static AppointmentView view(ResultSet rs) throws SQLException {

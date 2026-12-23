@@ -10,6 +10,9 @@ mediease:
     allowed-origins: http://localhost:4200
   demo-data:
     enabled: true
+  timers:
+    # Tests run the timers themselves, over their own doctors only, so the shared demo data stays put.
+    enabled: false
 
 logging:
   level:

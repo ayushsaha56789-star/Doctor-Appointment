@@ -27,6 +27,8 @@ public final class Policies {
     public static final int LATE_CANCEL_REFUND_PERCENT = 0;
     /** Doctors who don't confirm instantly must respond within this many hours. */
     public static final int REQUEST_RESPONSE_HOURS = 24;
+    /** A confirmed visit nobody completes is marked as missed this many hours after it ends. */
+    public static final int MISSED_AFTER_HOURS = 24;
     /** Patients can join a video consultation this many minutes early. */
     public static final int VIDEO_JOIN_EARLY_MINUTES = 10;
     /** Reviews can be written up to this many days after a completed visit. */

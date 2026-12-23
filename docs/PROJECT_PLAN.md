@@ -412,9 +412,29 @@ The order follows the development instructions in spec §21.
 - 121 tests pass.
 - Not in B4: requests that aren't answered within 24 hours and missed visits are handled by B5's timers.
 
-### Phase B5: Simulated payments and timers
+### Phase B5: Simulated payments and timers ✅
 - Simulated UPI, card, net banking, wallet and pay-later, including a simulated failure; refunds and receipts. Every payment is marked as simulated.
 - Background jobs: expire requests a doctor has not answered in 24 hours, mark missed visits, send appointment reminders.
+
+**Result:**
+- Charging, failures and refunds came with booking (B4). B5 adds the patient's side, under `/api/patient/payments`:
+  - `GET` lists the patient's payments, their family's visits included, newest first. They can be sorted oldest first or largest first, and filtered by method and status.
+  - `q=` searches the doctor, booking code, payment reference and method, as the app's search box does.
+  - Each page also carries the totals for every payment (paid, refunded, net and count) and the coming visits to be paid at the clinic.
+  - `GET /{id}` is one payment's receipt: fee, platform fee, coupon and discount, amount, method, `SIM-` reference, and any refund. Every receipt says it is simulated.
+  - Another patient's payment is `404`.
+- Three timers run every minute on the server:
+  - A request the doctor hasn't answered within 24 hours of booking, or by the time the visit starts, is cancelled. A paid one is refunded in full (simulated). The patient is asked to book another time, and the doctor is told.
+  - A confirmed visit nobody marked complete within 24 hours after it ended is marked as missed, without a refund. Both sides are told.
+  - The visit reminder the patient chose (for example, an hour before) appears as an in-app notification, once. It doesn't come again after the visit is moved, or when the booking was made after the reminder time.
+  - Each change locks the appointment and checks it again first, so a timer and a doctor acting at the same moment can't both win.
+  - A server that was asleep catches up on what it missed when it wakes. Render's free plan sleeps when nobody uses it, so changes can come a little late there.
+  - The timers can be turned off with `MEDIEASE_TIMERS=false`. Tests run them by hand over their own doctors only.
+- A doctor can no longer accept a request that has expired; it is refused with `409` and a message saying so. Declining it is still allowed.
+- `GET /api/config` now includes `missedAfterHours` (24).
+- The DEMO DATA ages like real data: its requests expire 24 hours after they were made, and its unfinished visits are marked missed a day after they end.
+- Nothing is sent by SMS or email; notifications are saved for the app.
+- 130 tests pass.
 
 ### Phase B6: Patient data ✅
 - Profile and family members.
