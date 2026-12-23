@@ -35,6 +35,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class AuthService {
 
     private static final LocalDate EARLIEST_DOB = LocalDate.of(1900, 1, 1);
+    static final L10n CHANGED_MEANWHILE = L10n.of(
+            "Your password was changed a moment ago, so this change was not made. If you are asked to sign in, use "
+                    + "your newest password.",
+            "आपका पासवर्ड अभी-अभी बदला गया है, इसलिए यह बदलाव नहीं किया गया। साइन इन करने को कहा जाए, तो अपना "
+                    + "सबसे नया पासवर्ड इस्तेमाल करें।");
 
     private final AccountRepository accounts;
     private final RefreshTokens refreshTokens;
@@ -132,10 +137,19 @@ public class AuthService {
         if (!account.active()) {
             throw new ApiException(ErrorCode.SUSPENDED);
         }
-        if (passwords.upgradeEncoding(account.passwordHash())) {
-            accounts.rehashPassword(account.id(), passwords.encode(in.password()));
-        }
-        return tx.execute(status -> signIn(account.id(), in.rememberOrDefault()));
+        String rehash = passwords.upgradeEncoding(account.passwordHash()) ? passwords.encode(in.password()) : null;
+        return tx.execute(status -> {
+            // The account stays locked until the sign-in is saved. A password change sent meanwhile
+            // either comes first, and the password just checked is refused here, or waits and then
+            // ends this sign-in with the others.
+            if (!accounts.lockIfPasswordIs(account.id(), account.passwordHash())) {
+                throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+            }
+            if (rehash != null) {
+                accounts.rehashPassword(account.id(), rehash);
+            }
+            return signIn(account.id(), in.rememberOrDefault());
+        });
     }
 
     /** Swaps a refresh token for a new one and a new access token. */
@@ -159,8 +173,15 @@ public class AuthService {
             refreshTokens.revokeFamily(stored.familyId());
             throw new ApiException(ErrorCode.SUSPENDED);
         }
-        RefreshTokens.Issued next = tx.execute(status -> refreshTokens.rotate(stored)).orElseThrow(AuthService::signedOut);
-        return session(account, next);
+        return tx.execute(status -> {
+            // Read again under a share lock held until the new token is saved: a password change or
+            // suspension sent meanwhile waits, then ends the new token with the others. Without it,
+            // the new token could be saved just after they ended the sign-ins and outlive them.
+            Account current = accounts.findShared(stored.userId()).filter(Account::active)
+                    .orElseThrow(AuthService::signedOut);
+            return refreshTokens.rotate(stored).map(next -> session(current, next))
+                    .orElseThrow(AuthService::signedOut);
+        });
     }
 
     /** Ends the sign-in the token belongs to. Unknown or already ended tokens are ignored. */
@@ -196,8 +217,12 @@ public class AuthService {
         String keepFamily = kept.map(RefreshTokens.Stored::familyId).orElse(null);
         String hash = passwords.encode(in.newPassword());
         Account changed = tx.execute(status -> {
+            // Only if the password is still the one just checked. Of two changes sent at once (a
+            // double click), the second is refused instead of answered with a token the first ended.
+            int tokenVersion = accounts.replacePassword(userId, account.passwordHash(), hash)
+                    .orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, CHANGED_MEANWHILE));
             // Before the notification, so the streams it would reach end without it.
-            streams.signedOut(userId, accounts.replacePassword(userId, hash));
+            streams.signedOut(userId, tokenVersion);
             refreshTokens.revokeAllFor(userId, keepFamily);
             activity.record(actor(account), "user.password-changed", account.name());
             notifications.push(userId, Notifications.Type.ACCOUNT,

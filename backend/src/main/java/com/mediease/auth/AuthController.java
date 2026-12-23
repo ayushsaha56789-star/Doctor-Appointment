@@ -98,7 +98,8 @@ class AuthController {
     @Operation(summary = "Change the password; other sign-ins of this account are ended", description = """
             Every access token and live stream issued before is refused from now on (401 signed-out), this \
             device's included, so use the new access token in the answer. The sign-in whose cookie came with the \
-            request stays; the account's other sign-ins end.""")
+            request stays; the account's other sign-ins end. 409 conflict: the password was changed by another \
+            request a moment ago (such as a double click), and this one changed nothing.""")
     ResponseEntity<SessionResponse> changePassword(@AuthenticationPrincipal Jwt jwt,
                                                    @Valid @RequestBody ChangePasswordRequest body,
                                                    @Parameter(hidden = true)

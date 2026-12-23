@@ -84,6 +84,10 @@ public class AppointmentService {
     /** Timeline steps after which a visit's reminder is not shown again: one shown, or a move. */
     private static final Set<String> REMINDER_DONE = Set.of("reminder", "rescheduled");
 
+    /** The booking page's own wording for a doctor who is not taking new patients. */
+    static final L10n NOT_ACCEPTING = L10n.of(
+            "This doctor is not taking new patients at the moment, but existing patients can still book.",
+            "ये डॉक्टर अभी नए मरीज़ नहीं ले रहे हैं, पर पुराने मरीज़ बुक कर सकते हैं।");
     private static final L10n ONLY_UPCOMING = L10n.of("Only upcoming appointments can be rescheduled.",
             "केवल आने वाले अपॉइंटमेंट ही बदले जा सकते हैं।");
     private static final L10n TOO_MANY_RESCHEDULES = L10n.of(
@@ -260,6 +264,9 @@ public class AppointmentService {
             throw ApiException.invalidFields(fields);
         }
         String memberName = familyMembers.requireActive(patient.id(), r.memberId());
+        if (!doctor.acceptingNewPatients() && !repository.hasSeen(doctor.id(), patient.id(), r.memberId())) {
+            throw new ApiException(ErrorCode.DOCTOR_UNAVAILABLE, NOT_ACCEPTING);
+        }
         if (r.followUpOf() != null && !repository.belongsTo(r.followUpOf(), patient.id())) {
             throw ApiException.invalidFields(Map.of("followUpOf", "Choose one of your own appointments."));
         }

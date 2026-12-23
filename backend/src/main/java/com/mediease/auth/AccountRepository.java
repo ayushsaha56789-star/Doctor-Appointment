@@ -37,6 +37,23 @@ class AccountRepository {
         return jdbc.sql(SELECT + " where u.id = :id").param("id", id).query(this::map).optional();
     }
 
+    /**
+     * The account, read with a share lock held until the transaction ends: a password change or a
+     * suspension sent meanwhile waits for it, then sees what it wrote. Many may hold it at once.
+     */
+    Optional<Account> findShared(String id) {
+        return jdbc.sql(SELECT + " where u.id = :id for share of u").param("id", id).query(this::map).optional();
+    }
+
+    /**
+     * Locks the account until the transaction ends, if its password hash is still {@code checkedHash}.
+     * A password change in progress is waited for, and then this answers false.
+     */
+    boolean lockIfPasswordIs(String id, String checkedHash) {
+        return jdbc.sql("select id from users where id = :id and password_hash = :checked for no key update")
+                .param("id", id).param("checked", checkedHash).query(String.class).optional().isPresent();
+    }
+
     boolean emailTaken(String email) {
         return jdbc.sql("select exists (select 1 from users where lower(email) = :email)")
                 .param("email", email).query(Boolean.class).single();
@@ -69,7 +86,10 @@ class AccountRepository {
                 .param("at", Timestamp.from(at)).param("id", id).update();
     }
 
-    /** The same password, hashed again with today's settings: the account's sign-ins carry on. */
+    /**
+     * The same password, hashed again with today's settings: the account's sign-ins carry on. Call
+     * after {@link #lockIfPasswordIs}, so a password changed meanwhile is never written back.
+     */
     void rehashPassword(String id, String hash) {
         jdbc.sql("update users set password_hash = :hash, version = version + 1 where id = :id")
                 .param("hash", hash).param("id", id).update();
@@ -88,6 +108,22 @@ class AccountRepository {
                         returning token_version
                         """)
                 .param("hash", hash).param("id", id).query(Integer.class).single();
+    }
+
+    /**
+     * A new password, only if the hash is still {@code checkedHash}: of two changes sent at once,
+     * the second finds the hash the first wrote and changes nothing.
+     *
+     * @return the new token version, or empty when the password was changed meanwhile
+     */
+    Optional<Integer> replacePassword(String id, String checkedHash, String hash) {
+        return jdbc.sql("""
+                        update users
+                        set password_hash = :hash, token_version = token_version + 1, version = version + 1
+                        where id = :id and password_hash = :checked
+                        returning token_version
+                        """)
+                .param("hash", hash).param("id", id).param("checked", checkedHash).query(Integer.class).optional();
     }
 
     void setOnboarded(String id, boolean done) {

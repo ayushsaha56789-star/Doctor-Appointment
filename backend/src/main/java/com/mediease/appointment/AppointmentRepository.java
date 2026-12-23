@@ -39,9 +39,12 @@ class AppointmentRepository {
         }
     }
 
-    /** A doctor as booking needs them. */
+    /**
+     * A doctor as booking needs them. {@code acceptingNewPatients} false: only people the doctor
+     * has seen before may book (see {@link #hasSeen}).
+     */
     record BookingDoctor(String id, String userId, String name, String hospitalId, int fee, Integer videoFee,
-                         List<String> modes, boolean instantBooking, boolean active) {
+                         List<String> modes, boolean instantBooking, boolean active, boolean acceptingNewPatients) {
 
         /** The fee for a mode: the video fee for video visits when the doctor has one. */
         int feeFor(String mode) {
@@ -109,15 +112,34 @@ class AppointmentRepository {
 
     Optional<BookingDoctor> doctor(String doctorId) {
         return jdbc.sql("""
-                        select id, user_id, name, hospital_id, fee, video_fee, modes, instant_booking, status
+                        select id, user_id, name, hospital_id, fee, video_fee, modes, instant_booking, status,
+                               accepting_new_patients
                           from doctors where id = :id
                         """)
                 .param("id", doctorId)
                 .query((rs, n) -> new BookingDoctor(rs.getString("id"), rs.getString("user_id"), rs.getString("name"),
                         rs.getString("hospital_id"), rs.getInt("fee"), rs.getObject("video_fee", Integer.class),
                         DbJson.strings(rs, "modes"), rs.getBoolean("instant_booking"),
-                        "active".equals(rs.getString("status"))))
+                        "active".equals(rs.getString("status")), rs.getBoolean("accepting_new_patients")))
                 .optional();
+    }
+
+    /**
+     * Whether the doctor has seen this person before: the account holder when {@code memberId} is
+     * null, else that family member. Any earlier booking counts except a declined one, the same
+     * bookings that put someone on the doctor's patient list.
+     */
+    boolean hasSeen(String doctorId, String patientId, String memberId) {
+        return jdbc.sql("""
+                        select exists (select 1 from appointments
+                                        where doctor_id = :doctor and patient_id = :patient
+                                          and member_id is not distinct from :member and status <> 'rejected')
+                        """)
+                .param("doctor", doctorId)
+                .param("patient", patientId)
+                .param("member", memberId)
+                .query(Boolean.class)
+                .single();
     }
 
     /** The appointment, locked until the transaction ends, if the owner may see it. */

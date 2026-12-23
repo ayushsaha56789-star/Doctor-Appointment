@@ -1,6 +1,7 @@
 package com.mediease.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
@@ -15,23 +16,40 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.mediease.support.IntegrationTest;
 import jakarta.servlet.http.Cookie;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Registration, sign-in, the refresh cookie, sign-out, password change, and the account and role checks on every request. */
 class AuthApiTest extends IntegrationTest {
 
     private static final String PASSWORD = "Secret123";
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
+    /** How long a request is watched to see that it waits for a reset in progress. */
+    private static final Duration WAITS_FOR_THE_RESET = Duration.ofMillis(700);
 
     @Autowired
     private AccountStatusCache accountStatus;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     /** A signed-in session: the access token, the refresh token from the cookie, and the account id. */
     private record Session(String accessToken, String refreshToken, String userId) {
@@ -364,6 +382,49 @@ class AuthApiTest extends IntegrationTest {
     }
 
     @Test
+    void aPasswordChangeSentDuringAnotherIsRefused() throws Exception {
+        Session session = register(uniqueEmail());
+        String email = email(session.userId());
+
+        // Like a double click: the password is checked, but the first change saves before this one does.
+        MvcResult second = duringAPasswordReset(session.userId(), "First-change-1",
+                changePassword(session, PASSWORD, "Second-change-2"));
+        assertThat(second.getResponse().getStatus()).isEqualTo(409);
+        assertThat(JsonPath.<String>read(second.getResponse().getContentAsString(), "$.error.code"))
+                .isEqualTo("conflict");
+        assertThat(JsonPath.<String>read(second.getResponse().getContentAsString(), "$.error.message.en"))
+                .isEqualTo(AuthService.CHANGED_MEANWHILE.en());
+
+        mvc.perform(login(email, "Second-change-2", false)).andExpect(status().isUnauthorized());
+        mvc.perform(login(email, "First-change-1", false)).andExpect(status().isOk());
+        assertThat(actions(session.userId())).doesNotContain("user.password-changed");
+    }
+
+    @Test
+    void aSignInWithThePasswordBeingReplacedIsRefused() throws Exception {
+        Session session = register(uniqueEmail());
+        String email = email(session.userId());
+
+        MvcResult login = duringAPasswordReset(session.userId(), "Replaced-pass-1", login(email, PASSWORD, true));
+        assertThat(login.getResponse().getStatus()).isEqualTo(401);
+        assertThat(JsonPath.<String>read(login.getResponse().getContentAsString(), "$.error.code"))
+                .isEqualTo("invalid-credentials");
+        assertThat(liveSignIns(session.userId())).isZero();
+        mvc.perform(login(email, "Replaced-pass-1", false)).andExpect(status().isOk());
+    }
+
+    @Test
+    void aRefreshDuringAPasswordResetEndsWithTheOtherSignIns() throws Exception {
+        Session session = register(uniqueEmail());
+
+        MvcResult refreshed = duringAPasswordReset(session.userId(), "Reset-pass-1", refresh(session.refreshToken()));
+        assertThat(refreshed.getResponse().getStatus()).isEqualTo(401);
+        assertThat(JsonPath.<String>read(refreshed.getResponse().getContentAsString(), "$.error.code"))
+                .isEqualTo("signed-out");
+        assertThat(liveSignIns(session.userId())).isZero();
+    }
+
+    @Test
     void theWelcomeTourCanBeMarkedDoneAndShownAgain() throws Exception {
         Session session = register(uniqueEmail());
         mvc.perform(put("/api/auth/onboarding").header(HttpHeaders.AUTHORIZATION, bearer(session.accessToken()))
@@ -472,6 +533,40 @@ class AuthApiTest extends IntegrationTest {
         assertThat(setCookie).startsWith(RefreshCookie.NAME + "=");
         String refreshToken = setCookie.substring(RefreshCookie.NAME.length() + 1, setCookie.indexOf(';'));
         return new Session(JsonPath.read(body, "$.accessToken"), refreshToken, JsonPath.read(body, "$.user.id"));
+    }
+
+    /**
+     * Sends {@code request} from another thread while this one holds a password reset open: the
+     * password and token version are already written but not committed. The request must wait for
+     * the reset rather than answer from the account as it was. The account's sign-ins are then
+     * ended and the reset committed, and the request's answer is returned.
+     */
+    private MvcResult duringAPasswordReset(String userId, String newPassword, MockHttpServletRequestBuilder request)
+            throws Exception {
+        String hash = passwordEncoder.encode(newPassword);
+        ExecutorService other = Executors.newSingleThreadExecutor();
+        try {
+            Future<MvcResult> answer = new TransactionTemplate(transactionManager).execute(status -> {
+                jdbc.sql("update users set password_hash = :hash, token_version = token_version + 1 where id = :id")
+                        .param("hash", hash).param("id", userId).update();
+                Future<MvcResult> pending = other.submit(() -> mvc.perform(request).andReturn());
+                assertThatThrownBy(() -> pending.get(WAITS_FOR_THE_RESET.toMillis(), TimeUnit.MILLISECONDS))
+                        .as("the request waits for the reset")
+                        .isInstanceOf(TimeoutException.class);
+                jdbc.sql("update refresh_tokens set revoked_at = now() where user_id = :id and revoked_at is null")
+                        .param("id", userId).update();
+                return pending;
+            });
+            accountStatus.evict(userId);
+            return answer.get(10, TimeUnit.SECONDS);
+        } finally {
+            other.shutdownNow();
+        }
+    }
+
+    private int liveSignIns(String userId) {
+        return jdbc.sql("select count(*) from refresh_tokens where user_id = :id and revoked_at is null")
+                .param("id", userId).query(Integer.class).single();
     }
 
     private String email(String userId) {

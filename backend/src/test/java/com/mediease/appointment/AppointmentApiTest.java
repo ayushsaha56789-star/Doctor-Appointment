@@ -273,6 +273,49 @@ class AppointmentApiTest extends IntegrationTest {
     }
 
     @Test
+    void aDoctorNotTakingNewPatientsStillSeesExistingOnes() throws Exception {
+        Person doctor = doctor(true, "in-person");
+        Person regular = patient("Rohan Mehta");
+        insertAppointment(regular, doctor, Instant.now().minus(Duration.ofDays(20)), "completed", "paid");
+        Person declined = patient("Sana Qureshi");
+        insertAppointment(declined, doctor, Instant.now().minus(Duration.ofDays(5)), "rejected", "refunded");
+        Person cancelled = patient("Tara Pillai");
+        insertAppointment(cancelled, doctor, Instant.now().minus(Duration.ofDays(5)), "cancelled", "refunded");
+        Person newcomer = patient("Uday Rao");
+        jdbc.sql("update doctors set accepting_new_patients = false where id = :id").param("id", doctor.id()).update();
+        LocalDate day = today().plusDays(3);
+
+        // Someone the doctor has never seen is refused before anything is saved, with the booking page's words.
+        book(newcomer, booking(doctor, day, "09:00", "in-person", "upi"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("doctor-unavailable"))
+                .andExpect(jsonPath("$.error.message.en").value(
+                        "This doctor is not taking new patients at the moment, but existing patients can still book."))
+                .andExpect(jsonPath("$.error.message.hi").value(AppointmentService.NOT_ACCEPTING.hi()));
+        assertThat(count("select count(*) from appointments where patient_id = :id", newcomer.id())).isZero();
+        assertThat(count("select count(*) from payments where patient_id = :id", newcomer.id())).isZero();
+
+        // People already on the doctor's patient list may book; a declined request doesn't put anyone there.
+        book(regular, booking(doctor, day, "09:00", "in-person", "upi")).andExpect(status().isCreated());
+        book(cancelled, booking(doctor, day, "09:30", "in-person", "upi")).andExpect(status().isCreated());
+        book(declined, booking(doctor, day, "10:00", "in-person", "upi"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("doctor-unavailable"));
+
+        // Each person in a family counts on their own: a child the doctor has never seen is a new patient.
+        String child = familyMember(regular, "Mira Mehta");
+        book(regular, with(booking(doctor, day, "10:30", "in-person", "upi"), "memberId", child))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("doctor-unavailable"));
+
+        // Taking new patients again opens booking to everyone.
+        jdbc.sql("update doctors set accepting_new_patients = true where id = :id").param("id", doctor.id()).update();
+        book(newcomer, booking(doctor, day, "11:00", "in-person", "upi")).andExpect(status().isCreated());
+        book(regular, with(booking(doctor, day, "11:30", "in-person", "upi"), "memberId", child))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
     void bookingIsCheckedBeforeAnythingIsSaved() throws Exception {
         Person patient = patient("Nisha Kapoor");
         Person doctor = doctor(true, "in-person");

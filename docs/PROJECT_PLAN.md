@@ -335,6 +335,8 @@ The order follows the development instructions in spec §21.
   - Refresh and sign-out refuse requests from other sites.
 - Changing the password ends the account's other sign-ins.
   - Since the fix after B8, it also refuses every access token and live stream issued before it, this device's included, and answers with a new access token for this device. Each access token carries the account's token version (V16), and a new password raises it.
+  - Two changes sent at once (a double click) can't both succeed: the second finds the password already changed, gets `409` `conflict` and changes nothing.
+  - A sign-in or refresh at the moment of a password change or reset waits for it. A sign-in with the password being replaced is refused. A refresh can't keep a sign-in going that the change ends.
   - Signing out ends the sign-in's refresh token. Access tokens carry no mark of the device they belong to, so the signed-out tab's access token runs out on its own within 15 minutes.
 - Suspended accounts:
   - Every request checks that the account still exists with the same role and is not suspended. A suspended account is refused within seconds, not when its token runs out.
@@ -383,6 +385,7 @@ The order follows the development instructions in spec §21.
   - The time must be one of the doctor's open slots, at least 15 minutes away and within the 30-day window.
   - The price is worked out on the server: the doctor's fee (or video fee), the ₹49 platform fee and the coupon (WELCOME50 or CARE10). The app sends no price, so it can't change one.
   - WELCOME50 works on a patient's first booking only. Bookings for family members count; cancelled and declined ones don't. A later booking with it gets a field error on `coupon`. `GET /api/config` marks the coupon `firstBookingOnly`.
+  - A doctor who is not taking new patients still takes bookings from people already on their patient list: anyone with an earlier booking with them, except a declined one. Each family member counts on their own. Anyone else gets `409` `doctor-unavailable` with the booking page's words. Moving a booking is never refused for this.
   - Doctors with instant booking are confirmed at once. Otherwise the booking is a request that the doctor accepts or declines.
   - The visit reminder is added and the records the patient picked are shared with the doctor. Both sides get a notification, and the booking is written to the activity log.
   - If two people book the same time at once, the database lets only one through. The other gets `409` "Sorry, someone just booked that time".
@@ -562,7 +565,7 @@ The order follows the development instructions in spec §21.
 - Notes from earlier phases:
   - The app needs a `/reset-password` page that reads the token after `#token=`, removes it from the address bar, and sends it with the new password (B8). Deployments set `MEDIEASE_APP_URL` so the links point at the app.
   - Read the live stream with `fetch()`, since it needs the access token in a header, which `EventSource` can't send.
-  - `POST /api/auth/change-password` answers `200` with a new access token, shaped like a sign-in but without a new cookie. Use it from then on, since the old one is refused with `signed-out`.
+  - `POST /api/auth/change-password` answers `200` with a new access token, shaped like a sign-in but without a new cookie. Use it from then on, since the old one is refused with `signed-out`. A `409` `conflict` from it means the password was already changed, so nothing more is needed.
   - The booking flow should show the server's `coupon` field error, since the prototype lets WELCOME50 apply to any booking. Send a new `Idempotency-Key` for each new booking, and the same one only when retrying it unchanged.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
