@@ -4,6 +4,7 @@ import com.mediease.auth.AccountStatusCache;
 import com.mediease.auth.Role;
 import com.mediease.common.error.ErrorCode;
 import com.mediease.common.error.ErrorResponses;
+import com.mediease.common.web.ContentSecurityPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -18,6 +19,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,6 +32,8 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.header.writers.CrossOriginOpenerPolicyHeaderWriter.CrossOriginOpenerPolicy;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
@@ -79,9 +83,18 @@ class SecurityConfig {
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/forgot-password"),
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, "/api/auth/reset-password"));
 
+    /**
+     * Browser features the app may use: the camera and microphone for video visits, location for
+     * nearby hospitals, the clipboard for copy buttons, and full screen. Nothing else, and never
+     * for other sites in a frame.
+     */
+    static final String PERMISSIONS_POLICY = "camera=(self), microphone=(self), geolocation=(self), "
+            + "clipboard-write=(self), fullscreen=(self), display-capture=(), payment=(), usb=(), serial=(), "
+            + "bluetooth=(), hid=(), midi=(), magnetometer=(), gyroscope=(), accelerometer=(), browsing-topics=()";
+
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper jsonMapper, AccountStatusCache accountStatus)
-            throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JsonMapper jsonMapper, AccountStatusCache accountStatus,
+                                            ContentSecurityPolicy csp) throws Exception {
         AuthenticationEntryPoint entryPoint = (request, response, ex) -> {
             boolean badToken = ex instanceof InvalidBearerTokenException;
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, badToken ? "Bearer error=\"invalid_token\"" : "Bearer");
@@ -98,6 +111,13 @@ class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
+                // Spring's defaults stay (nosniff, no caching of API responses, HSTS over HTTPS).
+                .headers(h -> h
+                        .contentSecurityPolicy(c -> c.policyDirectives(csp.header()))
+                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)
+                        .referrerPolicy(r -> r.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .permissionsPolicyHeader(p -> p.policy(PERMISSIONS_POLICY))
+                        .crossOriginOpenerPolicy(c -> c.policy(CrossOriginOpenerPolicy.SAME_ORIGIN)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(PUBLIC_API).permitAll()

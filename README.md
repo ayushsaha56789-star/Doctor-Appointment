@@ -32,7 +32,7 @@ The API server lives in [backend/](backend/). It is being built in phases B1–B
 - **B11, video consultation:** a room for each confirmed video visit, open from 10 minutes before the start. The server passes the call's connection setup between doctor and patient over a WebSocket; sound and video go straight between the browsers. Nothing paid is needed.
 - **B12, MediAssist on the server:** the app's rule-based assistant, for guests and signed-in users, with answers from the user's own appointments, medicines and counts. It never diagnoses or prescribes, and an emergency always gets the emergency numbers first. No AI service or API key is used.
 
-Every push that changes `backend/` is built and tested by GitHub Actions ([.github/workflows/backend.yml](.github/workflows/backend.yml)).
+Every push that changes `backend/` is built and tested by GitHub Actions ([.github/workflows/backend.yml](.github/workflows/backend.yml)). The deployable image is built and started in CI too, see [Deploy](#deploy-free-render-and-neon).
 
 Requirements: Java 21. Nothing else: Maven comes with the project and the database is started for you.
 
@@ -58,20 +58,37 @@ cd backend
 
 Payments stay simulated on the server too. Every payment row is marked as simulated, and no payment gateway is connected.
 
-## Deploy to Render (free)
+## Deploy (free: Render and Neon)
 
-The repository includes [render.yaml](render.yaml). On [render.com](https://render.com) choose **New → Blueprint**, pick this repository and confirm. Render builds the app, serves it as a static site and redeploys on every push to `main`.
+One free [Render](https://render.com) web service builds the [Dockerfile](Dockerfile): the Angular app is packed into the server, so the app and the API share one address. The database is [Neon](https://neon.tech)'s free PostgreSQL. Neither asks for a card.
 
-To set it up by hand instead, create a **Static Site** with:
+1. **Neon:** create a project with PostgreSQL 17 in **AWS Asia Pacific (Singapore)**. Under **Connect**, turn **Connection pooling** off, then note the host, database, user and password.
+2. **Render:** choose **New → Blueprint** and pick this repository. Render reads [render.yaml](render.yaml) and asks for three values:
 
-| Setting | Value |
-|---|---|
-| Build command | `npm ci && npm run build` |
-| Publish directory | `dist/mediease/browser` |
-| Environment variable | `NODE_VERSION` = `24.16.0` |
-| Redirects/Rewrites | `/*` → `/index.html`, action **Rewrite** |
+   | Variable | Value |
+   |---|---|
+   | `DB_URL` | `jdbc:postgresql://HOST/DATABASE?sslmode=require`, with Neon's host and database |
+   | `DB_USERNAME` | the Neon user |
+   | `DB_PASSWORD` | the Neon password |
 
-Data still lives in each visitor's browser, so every visitor gets their own copy of the demo data.
+   The rest is set for you: the production profile, a generated `MEDIEASE_JWT_SECRET`, and DEMO DATA, which loads once into the empty database.
+3. The first deploy takes about 10 minutes. The app then opens at the service's address, for example `https://mediease-app.onrender.com`, and every push to `main` redeploys it.
+
+Good to know:
+- A free Render service sleeps after 15 minutes without visits, and the next visit waits about a minute for it to start. Neon sleeps after 5 idle minutes and wakes on the next query.
+- Render's health check uses `/actuator/health/liveness`, which never touches the database, so it doesn't keep Neon awake.
+- Password-reset links point at the service's own address. With your own domain, set `MEDIEASE_APP_URL`. Other optional settings, such as a TURN server for video calls, are in [backend/.env.example](backend/.env.example).
+- Every response has security headers:
+  - a Content-Security-Policy that runs scripts from this site only;
+  - no framing by other sites;
+  - a strict Referrer-Policy;
+  - a Permissions-Policy that allows only the camera and microphone (video visits), location (nearby hospitals) and the clipboard;
+  - HSTS over HTTPS.
+- Caching: files named after their content are cached for a year, and `index.html` is checked on every visit, so a new deploy shows at once.
+- If you deployed the earlier static site (named `mediease`), delete it in Render once the new service works.
+- [.github/workflows/image.yml](.github/workflows/image.yml) builds the same image on every push and starts it as Render does (production profile, 512 MB, a real PostgreSQL) before checking the app, its headers and a demo sign-in.
+
+Until the app is switched to the API (the rest of phase B13), the deployed app still keeps its data in each visitor's browser. The API runs alongside it at `/api`.
 
 ## Demo accounts
 

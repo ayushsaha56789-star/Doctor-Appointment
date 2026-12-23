@@ -3,6 +3,10 @@
 mediease:
   jwt:
     allow-generated-secret: false
+  mail:
+    # Links in the recorded emails (password reset) point at the deployment. Render sets
+    # RENDER_EXTERNAL_URL to the service's own address, so it needs no setting there.
+    app-url: ${MEDIEASE_APP_URL:${RENDER_EXTERNAL_URL:http://localhost:8080}}
 
 springdoc:
   api-docs:

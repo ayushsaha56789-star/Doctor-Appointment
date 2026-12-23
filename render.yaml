@@ -1,19 +1,33 @@
-# Render Blueprint: deploys MediEase as a free static site.
-# On render.com choose New → Blueprint and pick this repository.
-# Every push to main redeploys it.
+# Render Blueprint: one free web service runs the API and serves the app from the same address.
+# The database is a free Neon PostgreSQL (Render's free database is deleted after 30 days).
+# On render.com choose New → Blueprint, pick this repository, then fill in the three database
+# values from Neon. Every push to main redeploys. Step by step: "Deploy" in README.md.
 services:
   - type: web
-    name: mediease
-    runtime: static
+    name: mediease-app
+    runtime: docker
+    plan: free
+    # Near India, where the sample hospitals are. Create the Neon database in AWS Singapore too.
+    region: singapore
     branch: main
-    buildCommand: npm ci && npm run build
-    staticPublishPath: dist/mediease/browser
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Liveness never touches the database, so health checks don't keep Neon awake.
+    healthCheckPath: /actuator/health/liveness
     envVars:
-      - key: NODE_VERSION
-        value: 24.16.0
-    routes:
-      # Angular handles page addresses in the browser, so every path serves
-      # index.html (a refresh on /doctors would otherwise be "Not Found").
-      - type: rewrite
-        source: /*
-        destination: /index.html
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      # Signs sign-in tokens. Render generates a random value once and keeps it.
+      - key: MEDIEASE_JWT_SECRET
+        generateValue: true
+      # From Neon's connection details, for example
+      # jdbc:postgresql://ep-example-123456.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # A public demo: the sample data loads once, into the empty database.
+      - key: MEDIEASE_DEMO_DATA
+        value: "true"

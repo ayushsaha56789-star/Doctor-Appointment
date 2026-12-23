@@ -51,6 +51,12 @@ server:
     include-stacktrace: never
   # Behind a proxy (Render, nginx) the original scheme and host come from X-Forwarded-* headers.
   forward-headers-strategy: framework
+  # The app's scripts and styles, and JSON, are sent compressed. Live updates (text/event-stream)
+  # are not in the list, so they are never held back for compression.
+  compression:
+    enabled: true
+    min-response-size: 1KB
+    mime-types: text/html,text/css,text/plain,text/javascript,application/javascript,application/json,image/svg+xml
 
 mediease:
   # Wall-clock dates and times (slots, cut-offs, refunds) use each hospital's time zone

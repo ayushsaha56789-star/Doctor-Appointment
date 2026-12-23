@@ -1,0 +1,12 @@
+# Only the app's sources and the backend go into the image build.
+.git
+.github
+.angular
+.vscode
+node_modules
+dist
+docs
+scripts
+backend/target
+backend/.env
+**/*.log

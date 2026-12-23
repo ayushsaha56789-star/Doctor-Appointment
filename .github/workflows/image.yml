@@ -1,0 +1,109 @@
+# Builds the deployable image (the app and the API in one) and starts it the way Render does:
+# production profile, 512 MB of memory, a real PostgreSQL. Then checks the app, its headers and a
+# demo sign-in.
+name: Image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'angular.json'
+      - 'tsconfig*.json'
+      - 'backend/pom.xml'
+      - 'backend/src/main/**'
+      - '.github/workflows/image.yml'
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'src/**'
+      - 'public/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'angular.json'
+      - 'tsconfig*.json'
+      - 'backend/pom.xml'
+      - 'backend/src/main/**'
+      - '.github/workflows/image.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: mediease
+          POSTGRES_PASSWORD: mediease
+          POSTGRES_DB: mediease
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      APP: http://localhost:10000
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker build -t mediease .
+
+      - name: Start it as on Render
+        run: |
+          docker run -d --name mediease --network host --memory 512m \
+            -e PORT=10000 \
+            -e SPRING_PROFILES_ACTIVE=prod \
+            -e MEDIEASE_JWT_SECRET=ci-only-secret-that-is-long-enough-for-hs256 \
+            -e DB_URL=jdbc:postgresql://localhost:5432/mediease \
+            -e DB_USERNAME=mediease \
+            -e DB_PASSWORD=mediease \
+            -e MEDIEASE_DEMO_DATA=true \
+            -e RENDER_EXTERNAL_URL=$APP \
+            mediease
+          for i in $(seq 1 60); do
+            if curl -fs "$APP/actuator/health/readiness" > /dev/null; then echo "ready after about $((i * 3)) s"; exit 0; fi
+            sleep 3
+          done
+          echo "The server did not become ready"; exit 1
+
+      - name: Check the app, its headers and the API
+        run: |
+          set -eu
+          fail() { echo "FAIL: $1"; exit 1; }
+
+          curl -fsS -D page.h -o page.html "$APP/patient/appointments"
+          grep -q '<me-root>' page.html || fail "an app route does not get the app"
+          grep -qi '^content-security-policy: .*script-src .self. .sha256-' page.h || fail "no CSP with the inline script's hash"
+          grep -qi '^cache-control: no-cache' page.h || fail "index.html may be cached"
+          grep -qi '^permissions-policy: camera=(self), microphone=(self)' page.h || fail "no Permissions-Policy"
+
+          main=$(grep -o 'main-[A-Za-z0-9_-]*\.js' page.html | head -1)
+          curl -fsS -D main.h -o /dev/null -H 'Accept-Encoding: gzip' "$APP/$main"
+          grep -qi '^cache-control: .*immutable' main.h || fail "the bundle is not cached"
+          grep -qi '^content-encoding: gzip' main.h || fail "the bundle is not compressed"
+
+          curl -fsS "$APP/api/config" > /dev/null || fail "GET /api/config"
+          curl -fsS "$APP/api/doctors?size=1" | grep -q '"id"' || fail "the DEMO DATA did not load"
+          curl -fsS -X POST "$APP/api/auth/login" -H 'Content-Type: application/json' \
+            -d '{"email":"patient@mediease.demo","password":"Demo@123"}' | grep -q '"accessToken"' || fail "demo sign-in"
+
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$APP/swagger-ui.html")" = 404 || fail "API docs are on in production"
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$APP/api/nothing-here")" = 401 || fail "an unknown API path"
+          echo "All checks passed"
+
+      - name: Server log
+        if: always()
+        run: docker logs mediease 2>&1 | tail -n 150

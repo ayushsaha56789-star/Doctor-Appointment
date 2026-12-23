@@ -638,6 +638,21 @@ The order follows the development instructions in spec §21.
   - The booking flow should show the server's `coupon` field error, since the prototype lets WELCOME50 apply to any booking. Send a new `Idempotency-Key` for each new booking, and the same one only when retrying it unchanged.
   - MediAssist (B12): a `RemoteAssistant` in the app calls `/api/assist` (the guest endpoints when signed out) and shows the server's notice, greeting and quick actions. The app no longer builds facts from localStorage. Its local engine stays only for when the API can't be reached. The app's own texts still say data stays in the browser (the FAQ's "runs entirely in your browser", the privacy and records answers), and its demo-accounts answer shows the demo password. Update them to match the server's wording.
 
+**Progress** (B13 is pushed in steps):
+- **B13.1, deploy groundwork ✅**
+  - A [Dockerfile](../Dockerfile) builds the Angular app, packs it into the Spring Boot jar and runs it on a Java 21 runtime as a user without privileges, sized for a 512 MB instance.
+  - [render.yaml](../render.yaml) is now one free Docker web service in Singapore, with a generated JWT secret, the production profile, DEMO DATA, and the liveness health check, which never wakes the database. The database is Neon's free PostgreSQL; the README has the steps.
+  - Production links (password reset) default to `RENDER_EXTERNAL_URL`.
+  - Security headers on every response:
+    - Content-Security-Policy: scripts from this site only, plus the build's one inline stylesheet loader, allowed by its SHA-256 hash, which is read from `index.html` at start-up.
+    - `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`.
+    - `Referrer-Policy: strict-origin-when-cross-origin` and `Cross-Origin-Opener-Policy: same-origin`.
+    - A Permissions-Policy allowing only the camera, microphone, location, clipboard and full screen.
+  - Caching: build files named after their content (`main-…js`, `chunk-…js`, `media/`) are cached for a year as `immutable`. `index.html` and the app's routes get `no-cache`. A file from an older build is a plain 404, never the app's page.
+  - Text responses (scripts, styles, JSON) are gzip-compressed; live updates are not.
+  - CI: [image.yml](../.github/workflows/image.yml) builds the image and starts it as Render would (production profile, 512 MB, PostgreSQL 17). It then checks an app route, the headers, caching and compression of the bundle, the DEMO DATA, a demo sign-in, and that API docs are off.
+- Next: the app's API layer (an HTTP client, errors mapped to the app's `ApiError`, the access token kept in memory and renewed through the cookie), then each area switched from localStorage to the API.
+
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 
 ---
