@@ -42,13 +42,15 @@ class TicketRepository {
                 .query((rs, n) -> 1).list();
     }
 
-    /** When the sender's tickets since {@code since} were made, oldest first; {@code userId} null counts by email only. */
+    /**
+     * When the sender's tickets since {@code since} were made, oldest first: a signed-in sender's
+     * by account, and a guest's ({@code userId} null) by email among guest tickets only, so guest
+     * tickets written with someone's email cannot use up that person's own limit.
+     */
     List<Instant> sentSince(String email, String userId, Instant since) {
-        return jdbc.sql("""
-                        select created_at from support_tickets
-                         where (email = :email or user_id = :user) and created_at > :since
-                         order by created_at
-                        """)
+        String sender = userId == null ? "user_id is null and email = :email" : "user_id = :user";
+        return jdbc.sql("select created_at from support_tickets where " + sender
+                        + " and created_at > :since order by created_at")
                 .param("email", email).param("user", userId).param("since", Rows.timestamp(since))
                 .query((rs, n) -> Rows.instant(rs, "created_at")).list();
     }

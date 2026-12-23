@@ -158,7 +158,7 @@ public class ReviewService {
         if (in.version() != null && in.version() != old.version()) {
             throw new ApiException(ErrorCode.CONFLICT);
         }
-        List<String> tags = ReviewRules.tags(in.tags());
+        List<String> tags = ReviewRules.tags(in.tags(), old.tags());
         boolean held = old.published() && ReviewRules.hasContactDetails(in.title(), in.comment());
         String status = held ? "flagged" : old.status();
         if (!repo.update(reviewId, in.rating(), in.title(), in.comment(), tags, status, old.version())) {

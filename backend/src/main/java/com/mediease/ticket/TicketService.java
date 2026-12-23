@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Messages to support from the help page, as the app's {@code support.service.ts} makes them: a
  * ticket with a "TKT-" reference, a notification for the admins and a line in the activity log.
- * No email is sent. A sender (the same email address, or the same account) can open at most
- * {@value #MAX_PER_DAY} tickets in 24 hours.
+ * No email is sent. A sender can open at most {@value #MAX_PER_DAY} tickets in 24 hours: a
+ * signed-in sender is counted by account, and a guest by email address among guest tickets only.
  */
 @Service
 public class TicketService {
@@ -50,10 +50,7 @@ public class TicketService {
     public TicketView create(String userId, TicketRequest in) {
         Sender sender = userId == null ? null
                 : repo.sender(userId).orElseThrow(() -> new ApiException(ErrorCode.SIGNED_OUT));
-        if (sender != null) {
-            repo.lockSender("user:" + sender.id());
-        }
-        repo.lockSender("email:" + in.email());
+        repo.lockSender(sender != null ? "user:" + sender.id() : "email:" + in.email());
         Instant now = clock.instant();
         List<Instant> recent = repo.sentSince(in.email(), userId, now.minus(WINDOW));
         if (recent.size() >= MAX_PER_DAY) {

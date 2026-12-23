@@ -125,6 +125,11 @@ class ReviewApiTest extends ClinicTest {
                 .andExpect(jsonPath("$.error.fields.sort").exists());
         mvc.perform(MockMvcRequestBuilders.get("/api/doctors/no-such-doctor/reviews"))
                 .andExpect(status().isNotFound());
+        publicReviews(doctor, "?page=1000").andExpect(status().isOk());
+        publicReviews(doctor, "?page=1001")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("validation-failed"));
+        getAs(doctor.token(), "/api/doctor/reviews?page=1001").andExpect(status().isBadRequest());
     }
 
     @Test
@@ -270,6 +275,38 @@ class ReviewApiTest extends ClinicTest {
                 .andExpect(jsonPath("$.reviews", hasSize(0)))
                 .andExpect(jsonPath("$.awaiting[0].visit.appointmentId").value(visit));
         delete(patient.token(), "/api/patient/reviews/" + id).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aReviewKeepsATagTheFormNoLongerOffers() throws Exception {
+        Person doctor = doctor(false);
+        Person patient = patient("Meera Pillai");
+        String visit = completedVisit(patient, doctor, 6);
+        String id = read(postAs(patient.token(), "/api/patient/reviews", review(visit, 4, COMMENT)).andReturn())
+                .get("id").toString();
+        // Older reviews carry "Good listener", which the form now calls "Patient listener".
+        jdbc.sql("update reviews set tags = array['Good listener', 'Friendly'] where id = :id").param("id", id).update();
+
+        Map<String, Object> unchanged = edit(5, COMMENT, 0);
+        unchanged.put("tags", List.of("good listener", "Friendly"));
+        putAs(patient.token(), "/api/patient/reviews/" + id, unchanged)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rating").value(5))
+                .andExpect(jsonPath("$.tags[0]").value("Good listener"))
+                .andExpect(jsonPath("$.tags[1]").value("Friendly"));
+
+        Map<String, Object> invented = edit(5, COMMENT, 1);
+        invented.put("tags", List.of("Good listener", "Best doctor ever"));
+        putAs(patient.token(), "/api/patient/reviews/" + id, invented)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fields.tags").value("Choose tags from the list."));
+
+        // A new review cannot pick the old tag.
+        Map<String, Object> fresh = review(completedVisit(patient, doctor, 7), 5, COMMENT);
+        fresh.put("tags", List.of("Good listener"));
+        postAs(patient.token(), "/api/patient/reviews", fresh)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fields.tags").exists());
     }
 
     @Test

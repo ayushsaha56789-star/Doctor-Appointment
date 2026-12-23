@@ -62,9 +62,19 @@ final class ReviewRules {
 
     /** The tags as the form writes them; a tag the form does not offer is refused. */
     static List<String> tags(List<String> given) {
+        return tags(given, List.of());
+    }
+
+    /**
+     * The tags as the form writes them, for an edit: a tag already on the review stays allowed
+     * even when the form no longer offers it (older reviews carry "Good listener"), so sending
+     * the review back unchanged works. Any other tag the form does not offer is refused.
+     */
+    static List<String> tags(List<String> given, List<String> kept) {
         List<String> out = new ArrayList<>();
         for (String tag : given) {
             String known = TAGS.stream().filter(t -> t.equalsIgnoreCase(tag)).findFirst()
+                    .or(() -> kept.stream().filter(t -> t.equalsIgnoreCase(tag)).findFirst())
                     .orElseThrow(() -> ApiException.invalidFields(Map.of("tags", "Choose tags from the list.")));
             if (!out.contains(known)) {
                 out.add(known);

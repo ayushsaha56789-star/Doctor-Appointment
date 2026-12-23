@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,7 +36,7 @@ class DoctorReviewController {
     DoctorReviewPage list(@AuthenticationPrincipal Jwt jwt,
                           @Parameter(description = "all (default), reply (no reply yet) or a star value from 1 to 5")
                           @RequestParam(required = false) String filter,
-                          @RequestParam(defaultValue = "0") int page,
+                          @Parameter(description = "0 to 1000") @RequestParam(defaultValue = "0") @Max(1000) int page,
                           @Parameter(description = "1 to 50, 8 by default") @RequestParam(required = false) Integer size) {
         return reviews.forDoctor(current.require(jwt), filter, page, size);
     }

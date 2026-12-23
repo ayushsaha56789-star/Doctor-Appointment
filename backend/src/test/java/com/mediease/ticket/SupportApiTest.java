@@ -110,7 +110,7 @@ class SupportApiTest extends ClinicTest {
     }
 
     @Test
-    void fiveTicketsADayPerAccountOrEmail() throws Exception {
+    void fiveTicketsADayPerAccountOrGuestEmail() throws Exception {
         Person patient = patient("Busy Writer");
         String email = unique("busy");
         for (int i = 0; i < TicketService.MAX_PER_DAY; i++) {
@@ -122,14 +122,26 @@ class SupportApiTest extends ClinicTest {
                 .andExpect(jsonPath("$.error.message.en").value(
                         "You have sent 5 messages to support today. We will answer them; please wait before sending more."))
                 .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
-        // A new address does not help a signed-in account, and the address is limited for guests too.
+        // A new address does not help a signed-in account.
         postAs(patient.token(), "/api/support/tickets", ticket("Busy Writer", unique("busy")))
                 .andExpect(status().isTooManyRequests());
-        guest("10.20.0.3", ticket("Busy Writer", email.toUpperCase())).andExpect(status().isTooManyRequests());
-        guest("10.20.0.3", ticket("Someone Else", unique("other"))).andExpect(status().isCreated());
-        assertThat(jdbc.sql("select count(*) from support_tickets where user_id = :user or email = :email")
-                .param("user", patient.userId()).param("email", email).query(Integer.class).single())
+        assertThat(jdbc.sql("select count(*) from support_tickets where user_id = :user")
+                .param("user", patient.userId()).query(Integer.class).single())
                 .isEqualTo(TicketService.MAX_PER_DAY);
+    }
+
+    @Test
+    void guestTicketsWithSomeonesEmailDoNotUseUpTheirLimit() throws Exception {
+        String email = unique("victim");
+        for (int i = 0; i < TicketService.MAX_PER_DAY; i++) {
+            guest("10.20.0.6", ticket("Pretender", i % 2 == 0 ? email : email.toUpperCase()))
+                    .andExpect(status().isCreated());
+        }
+        // The address is limited for guests, whatever its case ...
+        guest("10.20.0.7", ticket("Pretender", email.toUpperCase())).andExpect(status().isTooManyRequests());
+        // ... but the owner, signed in, still has their own five.
+        Person owner = patient("Address Owner");
+        postAs(owner.token(), "/api/support/tickets", ticket("Address Owner", email)).andExpect(status().isCreated());
     }
 
     @Test

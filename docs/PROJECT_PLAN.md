@@ -553,14 +553,15 @@ The order follows the development instructions in spec §21.
 - A patient's reviews, under `/api/patient/reviews`:
   - `GET` lists the patient's reviews with the doctor and the visit. It also lists completed visits still waiting for a review, with the days left, how many visits are past the 30 days, and the patient's average rating.
   - `POST` reviews a completed visit, the patient's own or a family member's, up to 30 days after it. Each visit gets one review. A rating of 1 to 5 and 20 to 1000 characters are needed; a title and tags from the app's list are optional. Reviews from a visit are marked as verified.
-  - `PUT /{reviewId}` edits a review, with an optional version that refuses a stale edit with `409`. `DELETE /{reviewId}` removes it, and the visit can then be reviewed again.
+  - `PUT /{reviewId}` edits a review, with an optional version that refuses a stale edit with `409`. A tag already on the review stays allowed even if the form no longer offers it, so older reviews with "Good listener" can be edited. `DELETE /{reviewId}` removes it, and the visit can then be reviewed again.
+- Review lists go up to page 1000; a higher page is refused with `400`.
 - The doctor's reviews, under `/api/doctor/reviews`: `GET` lists them 8 at a time, filtered by star count or "awaiting reply", with the counts and the reply rate. `PUT /{reviewId}/reply` sets the doctor's reply (5 to 600 characters); the patient is told the first time.
 - Ratings: the doctor's rating and review count follow every published review as it is added, edited, deleted, hidden or shown again, in the same transaction, rounded to one decimal.
 - A review with an email address, a phone number or a link is held as "flagged" instead of published, and the admins are told. Editing a published review to add one holds it too. It counts in no rating until an admin publishes it.
 - Helpful votes: `POST /api/reviews/{reviewId}/helpful` counts once per account, for any signed-in user except the writer and the doctor reviewed. `GET /api/reviews/helpful?doctorId=` gives the reviews the user has voted for, so the app can show them as voted.
 - Support, under `/api/support`:
   - `POST /tickets` (signed in) and `POST /guest-tickets` (no sign-in) send a message from the help page's contact form. Each gets a reference such as `TKT-7KQ2MX`, and the admins are told.
-  - Each account or email address may send 5 in 24 hours. Guests may also send 10 an hour from one client address. Past that the answer is `429` with `Retry-After`.
+  - Each account may send 5 in 24 hours. Guests are counted by email address, among guest messages only, so a guest using someone's address cannot use up that person's own limit. Guests may also send 10 an hour from one client address. Past that the answer is `429` with `Retry-After`.
   - `GET /tickets` lists the account's own tickets, newest first.
 - For the admin phase (B10), `ReviewModeration` publishes, holds, hides or deletes a review, keeping the rating in step, and `TicketDesk` moves a ticket to in progress or resolved. Both write to the activity log.
 - Every review, reply, hold and ticket is written to the activity log.
