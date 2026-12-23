@@ -10,8 +10,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Limits guest tickets per client address, in memory (one backend instance): at most
- * {@value #MAX_PER_HOUR} an hour. Behind a proxy the address comes from {@code X-Forwarded-For},
- * which a client can set, so this is a brake; the per-email limit in {@link TicketService} applies too.
+ * {@value #MAX_PER_HOUR} an hour. Behind a proxy the address is the one the proxy saw (see
+ * {@link com.mediease.common.web.ClientAddressFilter}), so a client cannot pick a new one per
+ * request. Many people can share one address, so the per-email limit in {@link TicketService}
+ * applies too.
  */
 @Component
 class GuestTicketThrottle {
