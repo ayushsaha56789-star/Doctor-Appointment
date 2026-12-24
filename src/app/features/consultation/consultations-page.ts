@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { I18nService } from '@core/i18n/i18n.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { POLICIES } from '@core/policies';
@@ -41,8 +42,13 @@ interface Row {
       </me-page-header>
 
       <div class="notice">
-        <span class="sim-tag"><me-icon name="video" [size]="14" />{{ 'consult.simShort' | t }}</span>
-        <p class="small muted">{{ 'consult.simLabel' | t }} {{ 'consult.list.joinRule' | t: { n: joinEarly } }}</p>
+        @if (live()) {
+          <span class="live-tag"><me-icon name="video" [size]="14" />{{ 'consult.live.short' | t }}</span>
+          <p class="small muted">{{ 'consult.live.label' | t }} {{ 'consult.list.joinRule' | t: { n: joinEarly } }}</p>
+        } @else {
+          <span class="sim-tag"><me-icon name="video" [size]="14" />{{ 'consult.simShort' | t }}</span>
+          <p class="small muted">{{ 'consult.simLabel' | t }} {{ 'consult.list.joinRule' | t: { n: joinEarly } }}</p>
+        }
       </div>
 
       @if (!ready()) {
@@ -352,6 +358,10 @@ export class ConsultationsPage {
   private readonly doctors = inject(DoctorService);
   private readonly db = inject(DbService);
   private readonly i18n = inject(I18nService);
+  /** With the server the calls are real; without it, simulated. */
+  protected readonly live = inject(BackendService).isApi;
+  /** With the server: read again as the page opens, as the doctor may have confirmed or moved one since. */
+  private readonly refreshed = this.appts.loadMine().catch((err: unknown) => console.warn('[MediEase] Could not refresh the appointments', err));
 
   protected readonly joinEarly = POLICIES.videoJoinEarlyMinutes;
   protected readonly ready = this.db.ready;

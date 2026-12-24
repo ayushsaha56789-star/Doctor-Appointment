@@ -159,3 +159,39 @@ export interface NotificationPageView extends Page<NotificationView> {
 export interface UnreadCountView {
   unread: number;
 }
+
+/** One side of a video visit. */
+export type VideoSide = 'doctor' | 'patient';
+
+/**
+ * `GET /api/video-rooms/{appointmentId}`: a video visit's room as its patient or doctor sees it.
+ * `state` is open (join now), soon (opens at `opensAt`), over (the window has passed) or
+ * closed (an in-person visit, or one that is not confirmed).
+ */
+export interface VideoRoomView {
+  appointmentId: string;
+  code: string;
+  mode: 'video' | 'in-person';
+  status: string;
+  state: 'open' | 'soon' | 'over' | 'closed';
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  opensAt: ISODateTime;
+  closesAt: ISODateTime;
+  you: VideoSide;
+  peer: { role: VideoSide; name: string };
+  /** Whether the other side is connected now. */
+  peerInRoom: boolean;
+}
+
+/**
+ * `POST /api/video-rooms/{appointmentId}/tickets`: a one-time ticket to connect to the room's
+ * WebSocket at `socketPath` within a minute, and the STUN/TURN servers to give `RTCPeerConnection`.
+ */
+export interface VideoTicketView {
+  ticket: string;
+  expiresAt: ISODateTime;
+  socketPath: string;
+  iceServers: { urls: string[]; username?: string; credential?: string }[];
+  room: VideoRoomView;
+}

@@ -364,8 +364,22 @@ The UI prevents these cases, but the service methods do not check them. A real A
 
 ### Video
 
-- **Today:** `src/app/features/consultation/consultation-room-page.ts` is a simulation. There is a device check (a `getUserMedia` local preview only), a waiting room on a 2.6-4.2 second timer, and a fake remote side with random "speaking" and canned chat replies. There is no `RTCPeerConnection`. The join window (`src/app/features/consultation/consult-utils.ts`) and the viewer check run in the client.
-- **Replace with:** a WebRTC provider or SFU. The server issues a room token only to the appointment's patient and doctor, and only inside the join window. Chat goes through the server and is stored with the appointment if it must be kept.
+- **With the server (`?api=1`):** `src/app/features/consultation/video-call.ts` places a real call between the appointment's patient and doctor. Sound and video go straight between the two browsers (WebRTC). The server only passes the connection setup and the chat between them.
+
+  | Step | Request | Returns | Who |
+  |---|---|---|---|
+  | The room on the device-check screen, read every 15 seconds | `GET /api/video-rooms/{id}` | `{ appointmentId, code, mode, status, state: open \| soon \| over \| closed, startsAt, endsAt, opensAt, closesAt, you, peer: { role, name }, peerInRoom }` | the visit's patient or doctor (404 for anyone else) |
+  | Join | `POST /api/video-rooms/{id}/tickets` | 201 `{ ticket, expiresAt, socketPath, iceServers, room }`; 409 `not-active` with the reason in `message` | the same, inside the join window |
+  | The call | WebSocket `{socketPath}?ticket=…` (`ws:` or `wss:` like the page) | messages, below | one use of the ticket, within 60 seconds |
+
+  - The server sends `ready` (`you`, `polite`, `peer`, `peerInRoom`, `peerMedia`, `closesAt`), `peer-joined`, `peer-left` (`left` or `lost`), `offer`, `answer`, `ice`, `media` (`{ mic, cam }`), `chat` (`{ text, at }`), `error` and `end` (`time-up`, `visit-changed`, `signed-out`, `replaced`, `too-many-messages`, `not-responding`, `shutdown`). The app sends `offer`, `answer`, `ice`, `media`, `chat` and `leave`.
+  - The side already in the room makes the offer when the other joins. Both use "perfect negotiation", and the patient is the polite side. If the media link fails, the app restarts ICE up to twice. A dropped socket gets a new ticket after a growing wait, up to 6 tries, until the room closes.
+  - Mute and camera-off are sent as `media`, so the other side shows a muted mark or the avatar. The other side's voice level is read four times a second from the received audio's energy (`totalAudioEnergy` in `getStats`), so short sounds count too.
+  - Chat goes only to the other side while both are in the room. It is not stored and not sent back to the sender. A message sent while alone is not sent, and the app says so.
+  - Joining from another tab or device ends the call in this one, which shows a notice and lets go of the camera. When the time is up or the visit changes, the app reads the appointment again.
+  - The ICE servers come from the server: Google's free STUN by default, with an optional TURN server in `backend/.env.example`. The call is not recorded.
+- **Without the server:** a simulation, as before. There is a device check (a local preview only), a waiting room on a 2.6-4.2 second timer, and a pretend other side with random "speaking" and set chat replies. No call is placed and no request is made.
+- The join window (`src/app/features/consultation/consult-utils.ts`) and the viewer check also run in the client, for the screens. The server's checks are the ones that count.
 
 ### AI assistant (MediAssist)
 

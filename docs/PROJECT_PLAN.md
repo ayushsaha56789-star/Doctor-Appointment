@@ -694,7 +694,14 @@ The order follows the development instructions in spec §21.
   - A change in another tab reaches this one through the stream's unread count. After a reconnect the list is read again, since missed events are not resent. A dropped stream retries after a growing wait of up to 30 seconds. A tab whose stream a newer tab took reconnects when shown again. Signing out closes the stream.
   - Without the server, notifications stay in the browser as before.
   - Checked in headless Chrome against the backend (14 checks: the first read, a live notification, another tab, each change, a refusal, a replaced stream and sign-out) and without the server. The dev server's proxy passes the stream on without holding it back.
-- Next: each area switched from localStorage to the API: video and MediAssist, and the admin area.
+- **B13.6, video visits through the server ✅**
+  - A confirmed video visit is a real call between the patient and the doctor. Sound and video go straight between the browsers (WebRTC), and the server passes the connection setup and the chat. The device-check screen shows whether the other side is in the room, and the room's state is read from the server.
+  - The side already in the room calls the other when they join. Mute and camera-off are shown to the other side, along with the strength of the connection, a voice light, and a note when the other side leaves or the link drops. A dropped connection tries again on its own until the room closes.
+  - Chat goes only to the other side and is not stored. Joining from another tab or device moves the call there, and this tab says so. When the time is up or the visit changes, the app reads the appointment again.
+  - The call is not recorded and nothing paid is used: free STUN, with an optional TURN server.
+  - Without the server, the room is the simulation as before, with no requests.
+  - Checked with two headless Chromes (patient and doctor, fake camera and microphone) against the backend, 26 checks: both join, the video and sound arrive, the voice light, chat both ways, mute and camera-off, a side leaving and coming back, another device taking the call, and ending it. Also checked without the server (10 checks).
+- Next: each area switched from localStorage to the API: MediAssist, and the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

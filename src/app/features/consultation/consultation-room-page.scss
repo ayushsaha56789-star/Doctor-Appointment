@@ -56,7 +56,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.room-top .sim-tag {
+.room-top .sim-tag,
+.room-top .live-tag {
   flex: none;
   white-space: nowrap;
 }
@@ -509,6 +510,57 @@
     animation: me-pulse-ring 1.4s var(--ease-out) infinite;
   }
 }
+// The other side's camera, filling the stage; its name sits at the bottom corner.
+.remote-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+.remote.on-video {
+  position: absolute;
+  inset-inline-start: 1rem;
+  bottom: 5.5rem;
+  padding: 0.3rem 0.8rem;
+  border-radius: var(--radius-full);
+  background: rgba(0, 0, 0, 0.45);
+  .remote-name {
+    font-size: 0.95rem;
+  }
+  @include down(sm) {
+    bottom: 5rem;
+  }
+}
+.muted-tag {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(240, 68, 56, 0.2);
+  color: #fda29b;
+}
+.stage-note {
+  position: absolute;
+  top: 3.25rem;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: min(36rem, calc(100% - 2rem));
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-lg);
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.875rem;
+  @include down(sm) {
+    top: auto;
+    bottom: 5.5rem;
+  }
+}
 .remote-name {
   display: inline-flex;
   align-items: center;
@@ -545,6 +597,9 @@
   font-weight: 600;
   &.conn me-icon {
     color: #32d583;
+  }
+  &.conn.warn me-icon {
+    color: #fdb022;
   }
 }
 .rec {

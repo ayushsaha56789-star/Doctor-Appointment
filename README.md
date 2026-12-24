@@ -30,9 +30,10 @@ So far these go through the server:
 - the patient's profile, family, records and reminders;
 - the doctor's profile, consultation notes, prescriptions, follow-ups and hours;
 - booking, appointments and payments (the payments are still simulated);
-- notifications, which arrive live while the app is open (in the app only: no email or SMS is sent).
+- notifications, which arrive live while the app is open (in the app only: no email or SMS is sent);
+- video visits: a real call between the patient and the doctor, straight between the two browsers. It is not recorded, and the chat is not stored.
 
-A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: video, MediAssist and admin.
+A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: MediAssist and admin.
 
 ## Backend (in progress)
 
@@ -144,7 +145,7 @@ To start completely fresh, clear the site's `localStorage`. All keys start with 
 - Dashboard with upcoming visits, reminders and quick actions.
 - Booking in steps: patient (yourself or a family member), mode (in-person or video), date and slot, reason and symptoms, shared records, and simulated payment with a receipt.
 - Appointments: details, timeline, reschedule and cancel (following the clinic's policy windows), add to calendar (.ics).
-- Video consultation room (simulated: uses your own camera preview, no call is placed).
+- Video consultation room: a real call with the backend; without it, a simulation with your own camera preview and no call placed.
 - Family members, health records (upload, filter, share with a doctor), medicine and appointment reminders, payments history, reviews, notifications and profile.
 
 **Doctor**
@@ -165,7 +166,7 @@ Everything that would need a real service is clearly labelled as simulated in th
 |---|---|
 | Sign-in | Demo accounts and registrations stored in the browser. Not real authentication. |
 | Payments | Simulated. No payment gateway is connected and no money moves. |
-| Video calls | Simulated room with a local camera preview. No call is placed. |
+| Video calls | Without the backend: a simulated room with a local camera preview, and no call is placed. With the backend: a real call between the two browsers, not recorded. |
 | SMS and email | Not sent. Notifications and reminders appear inside the app only. |
 | MediAssist | Local rules and a built-in knowledge base. No AI service, no API key. |
 | Health records | Kept in this browser's `localStorage`. **Not** securely stored. Use sample files only. |

@@ -14,13 +14,17 @@
       }
     </div>
   </div>
-  <span class="sim-tag" [meTooltip]="'consult.simLabel' | t" meTooltipPlacement="bottom"><me-icon name="video" [size]="14" />{{ 'consult.simShort' | t }}</span>
+  @if (live()) {
+    <span class="live-tag" [meTooltip]="'consult.live.label' | t" meTooltipPlacement="bottom"><me-icon name="video" [size]="14" />{{ 'consult.live.short' | t }}</span>
+  } @else {
+    <span class="sim-tag" [meTooltip]="'consult.simLabel' | t" meTooltipPlacement="bottom"><me-icon name="video" [size]="14" />{{ 'consult.simShort' | t }}</span>
+  }
 </header>
 
 <p class="sr-only" aria-live="polite">{{ announce() }}</p>
 
 <main id="room-main" class="room-main" tabindex="-1">
-  @if (!ready()) {
+  @if (!ready() || looking()) {
     <div class="container narrow">
       <me-skeleton variant="card" [count]="2" />
     </div>
@@ -319,11 +323,25 @@
                 <span>{{ 'consult.pre.mic' | t }}</span>
                 <span class="badge" [class]="devTone(micState())">{{ devLabel(micState()) | t }}</span>
               </li>
-              <li>
-                <me-icon name="wifi" [size]="18" />
-                <span>{{ 'consult.pre.connection' | t }}</span>
-                <span class="badge success">{{ 'consult.pre.connectionOk' | t }}</span>
-              </li>
+              @if (live()) {
+                <li>
+                  <me-icon name="users" [size]="18" />
+                  <span>{{ 'consult.live.inRoom' | t }}</span>
+                  @if (room(); as r) {
+                    <span class="badge" [class.success]="r.peerInRoom">{{ (r.peerInRoom ? 'consult.live.here' : 'consult.live.notHere') | t: { name: otherName() } }}</span>
+                  } @else if (roomError()) {
+                    <span class="badge warning">{{ 'consult.live.roomUnknown' | t }}</span>
+                  } @else {
+                    <span class="badge">{{ 'consult.pre.checking' | t }}</span>
+                  }
+                </li>
+              } @else {
+                <li>
+                  <me-icon name="wifi" [size]="18" />
+                  <span>{{ 'consult.pre.connection' | t }}</span>
+                  <span class="badge success">{{ 'consult.pre.connectionOk' | t }}</span>
+                </li>
+              }
             </ul>
 
             @if (deviceError(); as e) {
@@ -338,7 +356,7 @@
                 <me-icon [name]="checking() ? 'loader' : camState() === 'idle' ? 'camera' : 'refresh-cw'" [class.anim-spin]="checking()" />
                 {{ (checking() ? 'consult.pre.checking' : camState() === 'idle' ? 'consult.pre.check' : 'consult.pre.recheck') | t }}
               </button>
-              <p class="tiny muted"><me-icon name="lock" [size]="13" />{{ 'consult.pre.privacy' | t }}</p>
+              <p class="tiny muted"><me-icon name="lock" [size]="13" />{{ (live() ? 'consult.live.privacy' : 'consult.pre.privacy') | t: { name: otherName() } }}</p>
             </div>
           </div>
 
@@ -367,6 +385,12 @@
             }
 
             <div class="join-box" aria-live="polite">
+              @if (notice(); as n) {
+                <div class="alert warning" role="status">
+                  <me-icon name="triangle-alert" />
+                  <p class="small">{{ n | t }}</p>
+                </div>
+              }
               @if (canJoinNow()) {
                 <p class="open-now"><span class="status-dot live" aria-hidden="true"></span>{{ 'consult.live' | t }}</p>
                 <button type="button" class="btn btn-gradient btn-lg btn-block" (click)="join()">
@@ -398,7 +422,11 @@
               </ul>
             </div>
 
-            <p class="sim-note tiny"><span class="sim-tag">{{ 'consult.simShort' | t }}</span>{{ 'consult.simLabel' | t }}</p>
+            @if (live()) {
+              <p class="sim-note tiny"><span class="live-tag">{{ 'consult.live.short' | t }}</span>{{ 'consult.live.note' | t }}</p>
+            } @else {
+              <p class="sim-note tiny"><span class="sim-tag">{{ 'consult.simShort' | t }}</span>{{ 'consult.simLabel' | t }}</p>
+            }
           </aside>
         </section>
       }
@@ -412,8 +440,13 @@
             <span class="wave w3"></span>
             <ng-container *ngTemplateOutlet="otherVisual; context: { size: 132 }" />
           </div>
-          <h1 id="wait-title">{{ 'consult.wait.title' | t: { name: otherName() } }}</h1>
-          <p class="muted">{{ 'consult.wait.msg' | t }}</p>
+          @if (joining() || (live() && !call())) {
+            <h1 id="wait-title">{{ 'consult.live.connecting' | t }}</h1>
+            <p class="muted">{{ 'consult.live.connectingMsg' | t }}</p>
+          } @else {
+            <h1 id="wait-title">{{ 'consult.wait.title' | t: { name: otherName() } }}</h1>
+            <p class="muted">{{ (call() ? 'consult.live.waitMsg' : 'consult.wait.msg') | t: { name: otherName() } }}</p>
+          }
           <span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
 
           <div class="wait-self">
@@ -439,23 +472,38 @@
         <section class="call anim-fade-in" [class.chat-open]="chatOpen()" [attr.aria-label]="'consult.call.region' | t">
           <h1 class="sr-only">{{ 'consult.call.region' | t }}: {{ otherName() }}</h1>
           <div class="stage">
-            <div class="remote" [class.speaking]="remoteSpeaking()">
-              <div class="remote-visual">
-                <span class="speak-ring" aria-hidden="true"></span>
-                <ng-container *ngTemplateOutlet="otherVisual; context: { size: 200 }" />
-              </div>
+            @if (remoteVideo(); as rv) {
+              <video class="remote-video" [meSrcObject]="rv" aria-hidden="true"></video>
+            }
+            @if (remoteAudio(); as ra) {
+              <audio [meSrcObject]="ra" meAudible></audio>
+            }
+            <div class="remote" [class.speaking]="speaking()" [class.on-video]="!!remoteVideo()">
+              @if (!remoteVideo()) {
+                <div class="remote-visual">
+                  <span class="speak-ring" aria-hidden="true"></span>
+                  <ng-container *ngTemplateOutlet="otherVisual; context: { size: 200 }" />
+                </div>
+              }
               <p class="remote-name">
                 {{ otherName() }}
-                @if (remoteSpeaking()) {
+                @if (peerMuted()) {
+                  <span class="muted-tag"><me-icon name="mic-off" [size]="14" /><span class="sr-only">{{ 'consult.live.peerMuted' | t: { name: otherName() } }}</span></span>
+                }
+                @if (speaking()) {
                   <span class="speaking-tag"><me-icon name="volume-2" [size]="14" /><span class="sr-only">{{ 'consult.call.speaking' | t: { name: otherName() } }}</span></span>
                 }
               </p>
             </div>
 
             <div class="overlay-top">
-              <span class="pill conn"><me-icon name="wifi" [size]="14" />{{ 'consult.call.connection' | t }}</span>
+              <span class="pill conn" [class.warn]="linkWarn()"><me-icon [name]="linkWarn() ? 'wifi-off' : 'wifi'" [size]="14" />{{ linkText() | t: { name: otherName() } }}</span>
               <span class="pill timer tabular" role="timer" [attr.aria-label]="'consult.call.elapsed' | t"><span class="rec" aria-hidden="true"></span>{{ elapsedText() }}</span>
             </div>
+
+            @if (stageNote(); as n) {
+              <p class="stage-note" role="status"><me-icon [name]="joining() ? 'loader' : 'circle-alert'" [class.anim-spin]="joining()" [size]="16" />{{ n | t: { name: otherName() } }}</p>
+            }
 
             <div class="pip" [class.live]="showVideo()">
               @if (showVideo()) {
