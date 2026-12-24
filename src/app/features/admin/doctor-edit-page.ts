@@ -23,6 +23,7 @@ import { Skeleton } from '@shared/ui/skeleton';
 import { StatusBadge } from '@shared/ui/status-badge';
 import { type DoctorAction, injectDoctorActions } from './admin-doctor-actions';
 import { AdminLoadFailed } from './admin-load-failed';
+import { formatPhone, phoneValidator } from '../patient/profile-validators';
 import { serverList } from './admin-server';
 import './admin-doctors.i18n';
 
@@ -66,7 +67,7 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
     <div class="container">
       <me-page-header
         [title]="(isNew() ? 'adm.edit.titleNew' : 'adm.edit.titleEdit') | t"
-        [description]="notFound() || newOff() ? '' : ((isNew() ? 'adm.edit.descNew' : 'adm.edit.descEdit') | t)"
+        [description]="notFound() ? '' : ((isNew() ? (api() ? 'adm.edit.descNewApi' : 'adm.edit.descNew') : 'adm.edit.descEdit') | t)"
         [eyebrow]="'adm.eyebrow' | t"
         [icon]="isNew() ? 'user-plus' : 'pencil'"
         tone="teal"
@@ -81,12 +82,8 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
         <me-empty-state icon="search-x" tone="amber" [title]="'adm.edit.notFound' | t" [message]="'adm.edit.notFoundMsg' | t">
           <a class="btn btn-primary" routerLink="/admin/doctors"><me-icon name="arrow-left" />{{ 'adm.edit.backToList' | t }}</a>
         </me-empty-state>
-      } @else if (newOff()) {
-        <me-empty-state icon="user-plus" tone="blue" [title]="'adm.edit.newOff' | t" [message]="'adm.edit.newOffMsg' | t">
-          <a class="btn btn-primary" routerLink="/admin/doctors"><me-icon name="arrow-left" />{{ 'adm.edit.backToList' | t }}</a>
-        </me-empty-state>
       } @else if (loadFailed()) {
-        <me-admin-load-failed (retry)="server.reload()" />
+        <me-admin-load-failed (retry)="retry()" />
       } @else if (waiting()) {
         <div class="card" aria-busy="true"><me-skeleton variant="list" [count]="8" /></div>
       } @else {
@@ -231,13 +228,15 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
               <div class="form-grid">
                 <div class="field">
                   <label class="field-label" for="de-expertise">{{ 'adm.edit.expertise' | t }}</label>
-                  <input id="de-expertise" class="input" formControlName="expertise" autocomplete="off" aria-describedby="de-expertise-hint" />
+                  <input id="de-expertise" class="input" formControlName="expertise" autocomplete="off" aria-describedby="de-expertise-hint de-expertise-err" />
                   <span id="de-expertise-hint" class="field-hint">{{ 'adm.edit.commaHint' | t }}</span>
+                  <me-field-error id="de-expertise-err" [control]="c.expertise" [force]="submitted()" />
                 </div>
                 <div class="field">
                   <label class="field-label" for="de-services">{{ 'adm.edit.services' | t }}</label>
-                  <input id="de-services" class="input" formControlName="services" autocomplete="off" aria-describedby="de-services-hint" />
+                  <input id="de-services" class="input" formControlName="services" autocomplete="off" aria-describedby="de-services-hint de-services-err" />
                   <span id="de-services-hint" class="field-hint">{{ 'adm.edit.commaHint' | t }}</span>
+                  <me-field-error id="de-services-err" [control]="c.services" [force]="submitted()" />
                 </div>
                 <div class="field span-2">
                   <label class="field-label" for="de-bio-en">{{ 'adm.edit.bioEn' | t }}<span class="req" aria-hidden="true">*</span></label>
@@ -362,6 +361,9 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
                   </div>
                 </div>
               </div>
+              @if (serverError(c.portrait); as msg) {
+                <p class="field-error" role="alert" [attr.data-invalid]="true"><me-icon name="circle-alert" [size]="15" />{{ msg }}</p>
+              }
             </section>
 
             <!-- Login (new doctors only) -->
@@ -375,12 +377,22 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
                     <span id="de-email-hint" class="field-hint">{{ 'adm.edit.emailHint' | t }}</span>
                     <me-field-error id="de-email-err" [control]="c.email" [force]="submitted()" />
                   </div>
-                  <div class="field">
-                    <label class="field-label" for="de-pass">{{ 'adm.edit.password' | t }}<span class="req" aria-hidden="true">*</span></label>
-                    <input id="de-pass" class="input mono" type="text" formControlName="password" autocomplete="off" spellcheck="false" aria-describedby="de-pass-hint de-pass-err" />
-                    <span id="de-pass-hint" class="field-hint">{{ 'adm.edit.passwordHint' | t }}</span>
-                    <me-field-error id="de-pass-err" [control]="c.password" [force]="submitted()" />
-                  </div>
+                  @if (api()) {
+                    <!-- With the server there's no password to set: the doctor gets a link to choose one. -->
+                    <div class="field">
+                      <label class="field-label" for="de-phone">{{ 'adm.edit.phone' | t }}</label>
+                      <input id="de-phone" class="input" type="tel" inputmode="tel" formControlName="phone" autocomplete="off" placeholder="+91 98765 43210" aria-describedby="de-phone-hint de-phone-err" />
+                      <span id="de-phone-hint" class="field-hint">{{ 'adm.edit.phoneHint' | t }}</span>
+                      <me-field-error id="de-phone-err" [control]="c.phone" [force]="submitted()" />
+                    </div>
+                  } @else {
+                    <div class="field">
+                      <label class="field-label" for="de-pass">{{ 'adm.edit.password' | t }}<span class="req" aria-hidden="true">*</span></label>
+                      <input id="de-pass" class="input mono" type="text" formControlName="password" autocomplete="off" spellcheck="false" aria-describedby="de-pass-hint de-pass-err" />
+                      <span id="de-pass-hint" class="field-hint">{{ 'adm.edit.passwordHint' | t }}</span>
+                      <me-field-error id="de-pass-err" [control]="c.password" [force]="submitted()" />
+                    </div>
+                  }
                   <div class="field span-2">
                     <label class="switch">
                       <input type="checkbox" formControlName="publish" aria-describedby="de-publish-hint" />
@@ -389,7 +401,7 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
                     <span id="de-publish-hint" class="field-hint">{{ 'adm.edit.publishHint' | t }}</span>
                   </div>
                 </div>
-                <p class="alert info login-note"><me-icon name="lock" [size]="18" />{{ 'adm.edit.loginNote' | t }}</p>
+                <p class="alert info login-note"><me-icon [name]="api() ? 'mail' : 'lock'" [size]="18" />{{ (api() ? 'adm.edit.loginNoteApi' : 'adm.edit.loginNote') | t }}</p>
               </section>
             }
 
@@ -820,7 +832,7 @@ export class AdminDoctorEditPage {
   );
   /** With the server: every specialization, hidden ones too. */
   private readonly serverSpecs = serverList(
-    () => (this.api() && this.id() ? {} : null),
+    () => (this.api() ? {} : null),
     () => this.admin.specializations(),
   );
   /** With the server: the version the form was filled from, which a save sends back. */
@@ -875,6 +887,8 @@ export class AdminDoctorEditPage {
     }),
     email: ['', [Validators.required, Validators.email, Validators.maxLength(80)]],
     password: [DEMO_PASSWORD, [Validators.required, Validators.minLength(8), Validators.maxLength(64)]],
+    /** Only with the server, which keeps a phone on the doctor's account. */
+    phone: ['', [phoneValidator, Validators.maxLength(20)]],
   });
   protected readonly c = this.form.controls;
 
@@ -903,10 +917,13 @@ export class AdminDoctorEditPage {
     const err = this.server.error();
     return isApiError(err) && err.code === 'not-found';
   });
-  /** With the server, adding a doctor (with a login) isn't offered yet. */
-  protected readonly newOff = computed(() => this.api() && this.isNew());
-  protected readonly loadFailed = computed(() => this.api() && !!this.id() && !this.doctor() && this.server.failed() && !this.notFound());
-  protected readonly waiting = computed(() => this.api() && !!this.id() && !this.doctor() && !this.server.failed());
+  /** With the server, the form needs the doctor (unless it's a new one) and the specializations. */
+  protected readonly loadFailed = computed(
+    () => this.api() && ((!!this.id() && !this.doctor() && this.server.failed() && !this.notFound()) || this.serverSpecs.failed()),
+  );
+  protected readonly waiting = computed(
+    () => this.api() && ((!!this.id() && !this.doctor() && !this.server.failed()) || (!this.serverSpecs.value() && !this.serverSpecs.failed())),
+  );
   protected readonly busy = computed(() => {
     const d = this.doctor();
     return !!d && this.actions.busy().has(d.id);
@@ -915,7 +932,8 @@ export class AdminDoctorEditPage {
   protected readonly crumbs = computed(() => [
     { label: this.i18n.t('adm.crumb.dashboard'), link: '/admin/dashboard' },
     { label: this.i18n.t('adm.doctors.title'), link: '/admin/doctors' },
-    { label: this.doctor()?.name ?? this.i18n.t(this.isNew() ? 'adm.edit.titleNew' : 'adm.edit.notFound') },
+    // While the doctor loads, or if reading them failed, it's still the edit page.
+    { label: this.doctor()?.name ?? this.i18n.t(this.isNew() ? 'adm.edit.titleNew' : this.notFound() ? 'adm.edit.notFound' : 'adm.edit.titleEdit') },
   ]);
 
   protected readonly genders = computed(() => [
@@ -985,6 +1003,10 @@ export class AdminDoctorEditPage {
     this.version = d && 'version' in d ? d.version : null;
     this.conflict.set(false);
     if (!d) {
+      // The server sets no password (the doctor gets a link to choose one) and takes a phone;
+      // the browser-only app is the other way round.
+      if (this.api()) this.c.password.disable();
+      else this.c.phone.disable();
       this.shuffle();
       this.syncVideoFee(this.c.modes.value);
       this.form.markAsPristine();
@@ -1022,13 +1044,14 @@ export class AdminDoctorEditPage {
     });
     this.c.email.disable();
     this.c.password.disable();
+    this.c.phone.disable();
     this.c.publish.disable();
     this.syncVideoFee(d.modes);
     this.form.markAsPristine();
     this.form.markAsUntouched();
   }
 
-  /** What the server said about a group of fields (the schedule), if anything. */
+  /** What the server said about a group of fields (the schedule or the portrait), if anything. */
   protected serverError(ctrl: AbstractControl): string | null {
     this.tick();
     const e = ctrl.errors?.['server'] as { message?: string } | undefined;
@@ -1095,6 +1118,12 @@ export class AdminDoctorEditPage {
   private statusChanged(saved?: AdminDoctor): void {
     if (saved && this.version !== null && saved.version <= this.version + 1) this.version = saved.version;
     this.server.reload();
+  }
+
+  /** After a failed read: reads again whatever failed. */
+  protected retry(): void {
+    if (this.server.failed()) this.server.reload();
+    if (this.serverSpecs.failed()) this.serverSpecs.reload();
   }
 
   /** After a refused save: fills the form again from the profile as it is now. */
@@ -1165,6 +1194,15 @@ export class AdminDoctorEditPage {
         this.form.markAsPristine();
         this.tick.update((n) => n + 1);
         this.toast.success(this.i18n.t('adm.edit.saved'), profile.name);
+      } else if (this.api()) {
+        const { bio, videoFee, ...rest } = profile;
+        const form: AdminDoctorForm = { ...rest, videoFee: videoFee ?? null, bioEn: bio.en, bioHi: v.bioHi.trim() || undefined };
+        const email = v.email.trim().toLowerCase();
+        const created = await this.admin.createDoctor(form, email, formatPhone(v.phone), v.publish);
+        if (created.status === 'active') void this.doctors.loadProfile(created.id).catch(() => undefined);
+        this.form.markAsPristine();
+        this.toast.success(this.i18n.t('adm.edit.created', { name: created.name }), this.i18n.t('adm.edit.createdMsgApi'));
+        void this.router.navigate(['/admin/doctors'], { queryParams: { q: created.name.replace(/^Dr\.?\s*/i, '') } });
       } else {
         const email = v.email.trim().toLowerCase();
         const created = await this.doctors.create(
@@ -1184,11 +1222,16 @@ export class AdminDoctorEditPage {
         return;
       }
       if (isApiError(err) && err.code === 'validation-failed') this.showServerErrors(err.fields);
-      if (err instanceof ApiError && err.code === 'email-taken') {
-        this.c.email.setErrors({ taken: { message: this.i18n.l(err.text) } });
-        this.focusFirstError();
+      if ((err instanceof ApiError || isApiError(err)) && err.code === 'email-taken') {
+        // The server's own words are for someone signing up ("try logging in").
+        const message = this.i18n.t('adm.edit.emailTaken');
+        this.c.email.setErrors({ taken: { message } });
+        this.tick.update((n) => n + 1);
+        afterNextRender(() => this.focusFirstError(), { injector: this.injector });
+        this.toast.error(message);
+        return;
       }
-      this.toast.error(err instanceof ApiError ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      this.toast.error(err instanceof ApiError || isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
     } finally {
       this.saving.set(false);
     }
