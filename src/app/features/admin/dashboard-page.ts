@@ -21,6 +21,7 @@ import { PageHeader } from '@shared/ui/page-header';
 import { StatCard } from '@shared/ui/stat-card';
 import { formatDate, formatPercent } from '@shared/utils/format';
 import { injectDoctorActions } from './admin-doctor-actions';
+import { AdminLoadFailed } from './admin-load-failed';
 import { serverList } from './admin-server';
 import { actionLabel, localDate, recentDays, recentWeeks, weekStart } from './admin-utils';
 import './admin-dashboard.i18n';
@@ -46,7 +47,7 @@ const EMPTY_TOTALS = { patients: 0, doctors: 0, pendingDoctors: 0, appointments:
 /** Admin home: headline numbers, four charts, pending approvals and recent activity. */
 @Component({
   selector: 'me-admin-dashboard-page',
-  imports: [RouterLink, TPipe, FORMAT_PIPES, ChartView, DoctorPortrait, EmptyState, Icon, PageHeader, StatCard],
+  imports: [RouterLink, TPipe, FORMAT_PIPES, AdminLoadFailed, ChartView, DoctorPortrait, EmptyState, Icon, PageHeader, StatCard],
   styleUrl: './admin.scss',
   template: `
     <div class="container">
@@ -62,6 +63,10 @@ const EMPTY_TOTALS = { patients: 0, doctors: 0, pendingDoctors: 0, appointments:
           <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
         }
       </me-page-header>
+
+      @if (server.failed() && !server.value()) {
+        <me-admin-load-failed class="load-failed" (retry)="server.reload()" />
+      }
 
       @if (pending().length) {
         <div class="alert warning pending-alert" role="status" animate.enter="anim-fade-down">
@@ -259,6 +264,10 @@ const EMPTY_TOTALS = { patients: 0, doctors: 0, pendingDoctors: 0, appointments:
   `,
   styles: `
     @use 'mixins' as *;
+    .load-failed {
+      display: block;
+      margin-bottom: 1rem;
+    }
     .pending-alert {
       align-items: center;
       margin-bottom: 1.25rem;
@@ -498,7 +507,7 @@ export class AdminDashboardPage {
   protected readonly actions = injectDoctorActions(() => this.server.reload());
 
   /** With the server: the figures, worked out there. */
-  private readonly server = serverList(
+  protected readonly server = serverList(
     () => (this.api() ? {} : null),
     () => this.admin.stats(),
   );

@@ -14,7 +14,7 @@ record AdminDoctorPage(List<Item> items, int page, int size, int total, Statuses
 
     /** A row of the list. */
     record Item(String id, String name, String gender, String specializationId, L10n specialization,
-                String hospitalName, String city, String registrationNo, int experienceYears, int fee,
+                String subSpecialty, String hospitalName, String city, String registrationNo, int experienceYears, int fee,
                 Integer videoFee, List<String> modes, double rating, int reviewCount, String status,
                 LocalDate joinedAt, boolean featured, DoctorPortrait portrait, int appointments) {
     }

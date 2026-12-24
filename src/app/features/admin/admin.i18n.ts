@@ -31,6 +31,8 @@ registerDict({
   'adm.simNote': ['Payments are simulated. No real money moves.', 'भुगतान सिम्युलेटेड हैं। कोई असली पैसा नहीं जाता।'],
   'adm.never': ['Never', 'कभी नहीं'],
   'adm.viewPublic': ['View public profile', 'सार्वजनिक प्रोफ़ाइल देखें'],
+  'adm.loadFailed': ['This couldn’t be loaded', 'यह लोड नहीं हो सका'],
+  'adm.loadFailedMsg': ['The server didn’t answer as expected. Try again, or come back in a moment.', 'सर्वर से सही जवाब नहीं मिला। फिर से कोशिश करें, या थोड़ी देर बाद आएँ।'],
 
   // Columns
   'adm.col.doctor': ['Doctor', 'डॉक्टर'],

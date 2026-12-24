@@ -162,6 +162,7 @@ export interface AdminDoctorItem {
   gender: 'male' | 'female';
   specializationId: SpecializationId;
   specialization: L10n;
+  subSpecialty?: string;
   hospitalName: string;
   city: string;
   registrationNo: string;

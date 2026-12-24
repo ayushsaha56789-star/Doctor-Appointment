@@ -43,7 +43,7 @@ class DoctorAdminService {
     private static final String APPOINTMENTS = "(select count(*) from appointments a where a.doctor_id = d.id)";
 
     private static final String LIST = """
-            select d.id, d.name, d.gender, d.specialization_id, s.name as specialization, h.name as hospital_name,
+            select d.id, d.name, d.gender, d.specialization_id, s.name as specialization, d.sub_specialty, h.name as hospital_name,
                    h.city, d.registration_no, d.experience_years, d.fee, d.video_fee, d.modes, d.rating,
                    d.review_count, d.status, d.joined_at, d.featured, d.portrait, %s as appointments
               from doctors d
@@ -245,7 +245,7 @@ class DoctorAdminService {
     private AdminDoctorPage.Item item(ResultSet rs) throws SQLException {
         return new AdminDoctorPage.Item(rs.getString("id"), rs.getString("name"), rs.getString("gender"),
                 rs.getString("specialization_id"), json.read(rs.getString("specialization"), L10n.class),
-                rs.getString("hospital_name"), rs.getString("city"), rs.getString("registration_no"),
+                rs.getString("sub_specialty"), rs.getString("hospital_name"), rs.getString("city"), rs.getString("registration_no"),
                 rs.getInt("experience_years"), rs.getInt("fee"), integer(rs, "video_fee"), DbJson.strings(rs, "modes"),
                 rs.getDouble("rating"), rs.getInt("review_count"), rs.getString("status"),
                 rs.getObject("joined_at", java.time.LocalDate.class), rs.getBoolean("featured"),

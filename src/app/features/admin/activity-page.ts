@@ -17,6 +17,7 @@ import { Pagination } from '@shared/ui/pagination';
 import { SearchInput } from '@shared/ui/search-input';
 import { Skeleton } from '@shared/ui/skeleton';
 import { timeOf } from '@shared/utils/format';
+import { AdminLoadFailed } from './admin-load-failed';
 import { injectServerExport, serverList } from './admin-server';
 import { actionLabel, injectCsvExport, localDate, matches } from './admin-utils';
 import './admin-activity.i18n';
@@ -43,7 +44,7 @@ interface Row {
  */
 @Component({
   selector: 'me-activity-page',
-  imports: [TPipe, FORMAT_PIPES, Avatar, EmptyState, Icon, PageHeader, Pagination, SearchInput, Skeleton],
+  imports: [TPipe, FORMAT_PIPES, AdminLoadFailed, Avatar, EmptyState, Icon, PageHeader, Pagination, SearchInput, Skeleton],
   template: `
     <div class="container">
       <me-page-header
@@ -133,7 +134,9 @@ interface Row {
         }
       </div>
 
-      @if (waiting()) {
+      @if (list.failed() && !list.value()) {
+        <me-admin-load-failed (retry)="list.reload()" />
+      } @else if (waiting()) {
         <div class="card log-card"><me-skeleton variant="list" [count]="6" /></div>
       } @else if (groups().length) {
         <div class="card log-card">
@@ -463,7 +466,7 @@ export class ActivityPage {
   private readonly filters = computed(() => adminQuery({ level: this.level(), role: this.actor(), day: this.day(), q: this.q().trim() }));
 
   /** With the server: the current page, filtered there. */
-  private readonly list = serverList(
+  protected readonly list = serverList(
     () => (this.api() ? { ...this.filters(), page: this.page() - 1, size: PAGE_SIZE } : null),
     (q, signal) => this.admin.activity(q, signal),
   );

@@ -177,11 +177,13 @@ class AdminApiTest extends ClinicTest {
     void aWaitingDoctorIsApprovedThenDeactivated() throws Exception {
         Person doctor = doctor(false);
         String name = rename(doctor, "Dr Kavya Approval " + tag());
-        jdbc.sql("update doctors set status = 'pending' where id = :id").param("id", doctor.id()).update();
+        jdbc.sql("update doctors set status = 'pending', sub_specialty = 'Sleep medicine' where id = :id")
+                .param("id", doctor.id()).update();
         query("/api/admin/doctors", "status", "pending", "q", name)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].id").value(doctor.id()));
+                .andExpect(jsonPath("$.items[0].id").value(doctor.id()))
+                .andExpect(jsonPath("$.items[0].subSpecialty").value("Sleep medicine"));
 
         // A suspended account cannot be approved until it is reactivated.
         accountStatus(doctor, "suspended");

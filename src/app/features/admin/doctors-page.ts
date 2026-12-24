@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
-import type { Doctor, DoctorStatus } from '@models';
+import type { ConsultMode, Doctor, DoctorStatus, ID, L10n, PortraitSeed } from '@models';
+import { AdminService, adminQuery } from '@services/admin.service';
 import { AppointmentService } from '@services/appointment.service';
 import { DoctorService } from '@services/doctor.service';
 import { FORMAT_PIPES } from '@shared/pipes/format.pipes';
@@ -13,8 +15,11 @@ import { Menu } from '@shared/ui/menu';
 import { PageHeader } from '@shared/ui/page-header';
 import { Pagination } from '@shared/ui/pagination';
 import { SearchInput } from '@shared/ui/search-input';
+import { Skeleton } from '@shared/ui/skeleton';
 import { StatusBadge } from '@shared/ui/status-badge';
 import { type DoctorAction, injectDoctorActions } from './admin-doctor-actions';
+import { AdminLoadFailed } from './admin-load-failed';
+import { serverList } from './admin-server';
 import { matches } from './admin-utils';
 import './admin-doctors.i18n';
 
@@ -24,10 +29,31 @@ const SORTS = ['newest', 'name', 'rating', 'experience', 'fee', 'appointments'] 
 type Sort = (typeof SORTS)[number];
 const STATUS_ICON: Record<DoctorStatus | '', string> = { '': 'list', active: 'badge-check', pending: 'hourglass', inactive: 'ban' };
 
+/** A doctor as the table shows them (from the server's page, or worked out in the browser). */
+interface DoctorRow {
+  id: ID;
+  name: string;
+  gender: Doctor['gender'];
+  portrait: PortraitSeed;
+  spec: string;
+  subSpecialty?: string;
+  registrationNo: string;
+  hospitalName: string;
+  city: string;
+  experienceYears: number;
+  fee: number;
+  videoFee?: number;
+  modes: ConsultMode[];
+  rating: number;
+  reviewCount: number;
+  appointments: number;
+  status: DoctorStatus;
+}
+
 /** Admin: every doctor (any status) with search, filters, sort and verify / deactivate actions. */
 @Component({
   selector: 'me-admin-doctors-page',
-  imports: [RouterLink, TPipe, L10nPipe, FORMAT_PIPES, DoctorPortrait, EmptyState, Icon, Menu, PageHeader, Pagination, SearchInput, StatusBadge],
+  imports: [RouterLink, TPipe, L10nPipe, FORMAT_PIPES, AdminLoadFailed, DoctorPortrait, EmptyState, Icon, Menu, PageHeader, Pagination, SearchInput, Skeleton, StatusBadge],
   styleUrl: './admin.scss',
   template: `
     <div class="container">
@@ -39,7 +65,9 @@ const STATUS_ICON: Record<DoctorStatus | '', string> = { '': 'list', active: 'ba
         tone="teal"
         [crumbs]="crumbs()"
       >
-        <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
+        @if (!api()) {
+          <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
+        }
       </me-page-header>
 
       @if (pendingCount() && status() !== 'pending') {
@@ -97,7 +125,7 @@ const STATUS_ICON: Record<DoctorStatus | '', string> = { '': 'list', active: 'ba
 
       <div class="toolbar">
         <p class="result-line" aria-live="polite">
-          {{ filtered().length === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (filtered().length | num) }) }}
+          {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
           <span class="hint-inline"><me-icon name="info" [size]="14" />{{ 'adm.doctors.visibleHint' | t }}</span>
         </p>
         @if (hasFilters()) {
@@ -105,8 +133,12 @@ const STATUS_ICON: Record<DoctorStatus | '', string> = { '': 'list', active: 'ba
         }
       </div>
 
-      @if (pageRows().length) {
-        <div class="table-wrap rtable">
+      @if (list.failed() && !list.value()) {
+        <me-admin-load-failed (retry)="list.reload()" />
+      } @else if (waiting()) {
+        <div class="card"><me-skeleton variant="list" [count]="6" /></div>
+      } @else if (pageRows().length) {
+        <div class="table-wrap rtable" [attr.aria-busy]="list.loading()">
           <table class="table">
             <caption class="sr-only">{{ 'adm.doctors.title' | t }}</caption>
             <thead>
@@ -129,15 +161,15 @@ const STATUS_ICON: Record<DoctorStatus | '', string> = { '': 'list', active: 'ba
                       <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="44" [name]="d.name" />
                       <span class="min0">
                         <a class="name" [routerLink]="['/admin/doctors', d.id]">{{ d.name }}</a>
-                        <span class="sub">{{ specName(d) }}@if (d.subSpecialty) { · {{ d.subSpecialty }}}</span>
+                        <span class="sub">{{ d.spec }}@if (d.subSpecialty) { · {{ d.subSpecialty }}}</span>
                         <span class="sub mono">{{ d.registrationNo }}</span>
                       </span>
                     </div>
                   </td>
                   <td class="hosp" [attr.data-label]="'adm.col.hospital' | t">
                     <span class="cell-stack">
-                      <span>{{ hospitalName(d) }}</span>
-                      <span class="sub">{{ hospitalCity(d) }}</span>
+                      <span>{{ d.hospitalName }}</span>
+                      <span class="sub">{{ d.city }}</span>
                     </span>
                   </td>
                   <td class="num" [attr.data-label]="'adm.col.experience' | t">{{ 'adm.doctors.years' | t: { n: d.experienceYears } }}</td>
@@ -157,7 +189,7 @@ const STATUS_ICON: Record<DoctorStatus | '', string> = { '': 'list', active: 'ba
                       <span class="badge info">{{ 'adm.doctors.new' | t }}</span>
                     }
                   </td>
-                  <td class="num" [attr.data-label]="'adm.col.appointments' | t">{{ apptCount(d) | num }}</td>
+                  <td class="num" [attr.data-label]="'adm.col.appointments' | t">{{ d.appointments | num }}</td>
                   <td [attr.data-label]="'adm.col.status' | t"><me-status-badge [status]="d.status" /></td>
                   <td class="actions-cell">
                     <div class="row-actions">
@@ -192,7 +224,7 @@ const STATUS_ICON: Record<DoctorStatus | '', string> = { '': 'list', active: 'ba
             </tbody>
           </table>
         </div>
-        <me-pagination [total]="filtered().length" [pageSize]="pageSize" [(page)]="page" />
+        <me-pagination [total]="total()" [pageSize]="pageSize" [(page)]="page" />
       } @else {
         <me-empty-state icon="search-x" [title]="'adm.noMatch' | t" [message]="'adm.noMatchHint' | t">
           @if (hasFilters()) {
@@ -294,8 +326,11 @@ const STATUS_ICON: Record<DoctorStatus | '', string> = { '': 'list', active: 'ba
 export class AdminDoctorsPage {
   private readonly doctors = inject(DoctorService);
   private readonly appointments = inject(AppointmentService);
+  private readonly admin = inject(AdminService);
   private readonly i18n = inject(I18nService);
-  private readonly actions = injectDoctorActions();
+  protected readonly api = inject(BackendService).isApi;
+  /** With the server: approving or deactivating reads the page again. */
+  private readonly actions = injectDoctorActions(() => this.list.reload());
 
   protected readonly statuses = STATUSES;
   protected readonly sorts = SORTS;
@@ -310,31 +345,59 @@ export class AdminDoctorsPage {
   private readonly filterKey = computed(() => [this.q(), this.status(), this.spec(), this.sort()].join('|'));
   protected readonly page = linkedSignal({ source: this.filterKey, computation: () => 1 });
 
+  private readonly filters = computed(() => adminQuery({ status: this.status(), spec: this.spec(), q: this.q().trim(), sort: this.sort() }));
+
+  /** With the server: this page of doctors, and every doctor by status. */
+  protected readonly list = serverList(
+    () => (this.api() ? { ...this.filters(), page: this.page() - 1, size: PAGE_SIZE } : null),
+    (q, signal) => this.admin.doctors(q, signal),
+  );
+
+  /** With the server: every specialization, inactive ones too, for the filter. */
+  private readonly serverSpecs = serverList(
+    () => (this.api() ? {} : null),
+    () => this.admin.specializations(),
+  );
+
+  protected readonly waiting = computed(() => this.api() && !this.list.value());
+
   protected readonly crumbs = computed(() => [{ label: this.i18n.t('adm.crumb.dashboard'), link: '/admin/dashboard' }, { label: this.i18n.t('adm.doctors.title') }]);
 
-  protected readonly specOptions = computed(() =>
-    [...this.doctors.allSpecializations()].sort((a, b) => this.i18n.l(a.name).localeCompare(this.i18n.l(b.name))),
-  );
+  protected readonly specOptions = computed(() => {
+    const specs: readonly { id: string; name: L10n }[] = this.api() ? (this.serverSpecs.value() ?? []) : this.doctors.allSpecializations();
+    return [...specs].sort((a, b) => this.i18n.l(a.name).localeCompare(this.i18n.l(b.name)));
+  });
 
   private readonly apptCounts = computed(() => {
     const m = new Map<string, number>();
+    if (this.api()) return m;
     for (const a of this.appointments.all()) m.set(a.doctorId, (m.get(a.doctorId) ?? 0) + 1);
     return m;
   });
 
-  protected readonly pendingCount = computed(() => this.doctors.all().filter((d) => d.status === 'pending').length);
+  /** Every doctor by status (not only those the filters show). */
+  private readonly statusCounts = computed(() => {
+    if (this.api()) return this.list.value()?.statuses ?? { all: 0, active: 0, pending: 0, inactive: 0 };
+    const all = this.doctors.all();
+    const count = (status: DoctorStatus) => all.filter((d) => d.status === status).length;
+    return { all: all.length, active: count('active'), pending: count('pending'), inactive: count('inactive') };
+  });
+
+  protected readonly pendingCount = computed(() => this.statusCounts().pending);
 
   protected readonly statusChips = computed(() => {
-    const all = this.doctors.all();
+    const counts = this.statusCounts();
     return (['', ...STATUSES] as const).map((value) => ({
       value,
       label: value ? this.i18n.t('status.' + value) : this.i18n.t('adm.allStatuses'),
       icon: STATUS_ICON[value],
-      count: value ? all.filter((d) => d.status === value).length : all.length,
+      count: value ? counts[value] : counts.all,
     }));
   });
 
-  protected readonly filtered = computed(() => {
+  /** Browser-only: every match, sorted. */
+  private readonly filtered = computed(() => {
+    if (this.api()) return [];
     const q = this.q().trim();
     const status = this.status();
     const spec = this.spec();
@@ -358,12 +421,25 @@ export class AdminDoctorsPage {
     return rows.sort(by[this.sort()]);
   });
 
-  protected readonly pageRows = computed(() => {
+  protected readonly total = computed(() => (this.api() ? (this.list.value()?.total ?? 0) : this.filtered().length));
+
+  protected readonly pageRows = computed<DoctorRow[]>(() => {
+    if (this.api()) return (this.list.value()?.items ?? []).map((d) => ({ ...d, spec: this.i18n.l(d.specialization) }));
     const start = (this.page() - 1) * PAGE_SIZE;
-    return this.filtered().slice(start, start + PAGE_SIZE);
+    return this.filtered()
+      .slice(start, start + PAGE_SIZE)
+      .map((d) => this.row(d));
   });
 
   protected readonly hasFilters = computed(() => !!(this.q().trim() || this.status() || this.spec()));
+
+  constructor() {
+    // With the server: a change can empty the last page (approving its only doctor); show the one before.
+    effect(() => {
+      const v = this.list.value();
+      if (v && !v.items.length && v.total > 0) this.page.set(Math.ceil(v.total / PAGE_SIZE));
+    });
+  }
 
   protected clearFilters(): void {
     this.q.set('');
@@ -371,28 +447,35 @@ export class AdminDoctorsPage {
     this.spec.set('');
   }
 
-  protected specName(d: Doctor): string {
-    return this.i18n.l(this.doctors.specialization(d.specializationId)?.name);
-  }
-
-  protected hospitalName(d: Doctor): string {
-    return this.doctors.hospital(d.hospitalId)?.name ?? '';
-  }
-
-  protected hospitalCity(d: Doctor): string {
-    return this.doctors.hospital(d.hospitalId)?.city ?? '';
-  }
-
-  protected apptCount(d: Doctor): number {
-    return this.apptCounts().get(d.id) ?? 0;
-  }
-
-  protected busy(d: Doctor): boolean {
+  protected busy(d: DoctorRow): boolean {
     return this.actions.busy().has(d.id);
   }
 
-  protected act(d: Doctor, action: DoctorAction): void {
+  protected act(d: DoctorRow, action: DoctorAction): void {
     void this.actions.run(d, action);
+  }
+
+  private row(d: Doctor): DoctorRow {
+    const h = this.doctors.hospital(d.hospitalId);
+    return {
+      id: d.id,
+      name: d.name,
+      gender: d.gender,
+      portrait: d.portrait,
+      spec: this.i18n.l(this.doctors.specialization(d.specializationId)?.name),
+      subSpecialty: d.subSpecialty,
+      registrationNo: d.registrationNo,
+      hospitalName: h?.name ?? '',
+      city: h?.city ?? '',
+      experienceYears: d.experienceYears,
+      fee: d.fee,
+      videoFee: d.videoFee,
+      modes: d.modes,
+      rating: d.rating,
+      reviewCount: d.reviewCount,
+      appointments: this.apptCounts().get(d.id) ?? 0,
+      status: d.status,
+    };
   }
 }
 
