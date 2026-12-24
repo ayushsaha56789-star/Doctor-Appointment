@@ -36,6 +36,8 @@ So far these go through the server:
 
 A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: next is admin.
 
+If the server stops answering while the app is open (it restarts, or the connection drops), a bar at the top of the page says so: changes can't be saved until it's back. The app checks again on its own and reads the latest data when the server answers.
+
 ## Backend (in progress)
 
 The API server lives in [backend/](backend/). It is being built in phases B1–B13, listed in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md#backend-phases-b1b13-in-progress) and explained in [docs/MediEase-Backend-Plan.pdf](docs/MediEase-Backend-Plan.pdf). Done so far:
