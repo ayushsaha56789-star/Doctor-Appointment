@@ -96,6 +96,10 @@ registerDict({
     'You can join {n} minutes before the start time. The video call is simulated: no real call is made, and the optional camera preview stays on your device.',
     'आप शुरू होने से {n} मिनट पहले जुड़ सकते हैं। वीडियो कॉल सिम्युलेटेड है: कोई असली कॉल नहीं होती, और वैकल्पिक कैमरा प्रीव्यू आपके डिवाइस पर ही रहता है।',
   ],
+  'appt.detail.videoNote@server': [
+    'You can join {n} minutes before the start time. It’s a real video call with your doctor. It isn’t recorded, and chat messages aren’t saved.',
+    'आप शुरू होने से {n} मिनट पहले जुड़ सकते हैं। यह आपके डॉक्टर के साथ असली वीडियो कॉल है। यह रिकॉर्ड नहीं होती, और चैट संदेश सहेजे नहीं जाते।',
+  ],
   'appt.detail.directions': ['Hospitals and directions', 'अस्पताल और रास्ता'],
   'appt.detail.doctor': ['Your doctor', 'आपके डॉक्टर'],
   'appt.detail.viewProfile': ['View profile', 'प्रोफ़ाइल देखें'],

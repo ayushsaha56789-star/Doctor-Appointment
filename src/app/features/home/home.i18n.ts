@@ -141,6 +141,10 @@ registerDict({
     'See a doctor from home. The call is simulated in this demo.',
     'घर बैठे डॉक्टर से मिलें। इस डेमो में कॉल सिम्युलेटेड है।',
   ],
+  'home.services.video.text@server': [
+    'See a doctor from home, in a video call inside the app. Calls aren’t recorded.',
+    'घर बैठे, ऐप के अंदर वीडियो कॉल पर डॉक्टर से मिलें। कॉल रिकॉर्ड नहीं होती।',
+  ],
   'home.services.clinic.title': ['In-clinic visits', 'क्लिनिक विज़िट'],
   'home.services.clinic.text': [
     'Book a time at a clinic or hospital near you and skip the queue.',

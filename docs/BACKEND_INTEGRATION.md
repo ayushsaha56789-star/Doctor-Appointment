@@ -426,6 +426,13 @@ The UI prevents these cases, but the service methods do not check them. A real A
 - **Today:** `src/app/features/settings/settings-page.ts` calls `DbService.reset()` for any role, which replaces the whole database with a fresh seed. The session, settings and assistant history are kept, and a user who no longer exists after the reset is logged out.
 - **Replace with:** remove it from production, or keep it only for a demo environment as an admin-only server endpoint that reseeds a sandbox tenant.
 
+### Texts that say where data is kept
+
+- Many texts are true only without the server: "saved in this browser", "the call is simulated", "reset the demo data in Settings". Each one that the server makes false has a second dictionary entry, `key@server`, with what is true there (kept on the demo server, a live call that isn't recorded, passwords kept as hashes). `I18nService.t(key)` (`src/app/core/i18n/i18n.service.ts`) uses it in API mode, so the pages showing the text don't change. Texts that are true either way, such as simulated payments, no SMS or email, and settings saved on this device, have one entry.
+- Some pages choose the text themselves instead: the help page (`help.*Api` keys), the FAQs (`aServer` on each `FaqItem`, chosen in `SupportService.faqsFor`), settings and the video room.
+- MediAssist's built-in engine gets `server: true` in its context and answers about records, privacy, demo accounts and video the way the server's engine does. The server's own FAQs (`backend/src/main/resources/content/faqs.json`, at `GET /api/content/faqs`) carry the server answers.
+- None of this makes the demo a secure records system, and no text says it is.
+
 ## 6. Security and privacy gaps
 
 This is a prototype and must not hold real patient data.

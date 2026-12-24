@@ -25,6 +25,10 @@ registerDict({
     'Keep prescriptions and reports together in one place (demo: stored only in this browser)',
     'पर्चे और रिपोर्ट एक ही जगह रखें (डेमो: सिर्फ़ इसी ब्राउज़र में)',
   ],
+  'tour.welcome.point.records@server': [
+    'Keep prescriptions and reports together in one place (demo: use sample documents only)',
+    'पर्चे और रिपोर्ट एक ही जगह रखें (डेमो: सिर्फ़ सैंपल दस्तावेज़ इस्तेमाल करें)',
+  ],
   'tour.welcome.time': ['The tour takes under a minute.', 'टूर में एक मिनट से भी कम समय लगता है।'],
   'tour.welcome.start': ['Take a quick tour', 'छोटा-सा टूर देखें'],
   'tour.welcome.later': ['Maybe later', 'बाद में'],

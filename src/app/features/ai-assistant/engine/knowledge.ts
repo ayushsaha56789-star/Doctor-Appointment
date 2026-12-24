@@ -78,7 +78,12 @@ function recordsHow(ctx: AssistantContext): Draft {
     intent: 'records.how',
     p: [
       T('Go to Medical Records and choose Upload to add a report, scan or prescription. Prescriptions from your visits are saved there too.', '"मेडिकल रिकॉर्ड" में जाएं और रिपोर्ट, स्कैन या पर्चा जोड़ने के लिए "अपलोड" चुनें। आपकी विज़िट के पर्चे भी वहीं सेव होते हैं।'),
-      T('To share, attach records while booking or from the record page. Files stay in this browser, so please use sample documents only.', 'साझा करने के लिए, बुकिंग के समय या रिकॉर्ड पेज से रिकॉर्ड जोड़ें। फ़ाइलें इसी ब्राउज़र में रहती हैं, इसलिए कृपया सिर्फ़ सैंपल दस्तावेज़ इस्तेमाल करें।'),
+      ctx.server
+        ? T(
+            "To share, attach records while booking or from the record page. For this demo, files are kept in the MediEase server's database, so please use sample documents only.",
+            'साझा करने के लिए, बुकिंग के समय या रिकॉर्ड पेज से रिकॉर्ड जोड़ें। इस डेमो में फ़ाइलें MediEase सर्वर के डेटाबेस में रखी जाती हैं, इसलिए कृपया सिर्फ़ सैंपल दस्तावेज़ इस्तेमाल करें।',
+          )
+        : T('To share, attach records while booking or from the record page. Files stay in this browser, so please use sample documents only.', 'साझा करने के लिए, बुकिंग के समय या रिकॉर्ड पेज से रिकॉर्ड जोड़ें। फ़ाइलें इसी ब्राउज़र में रहती हैं, इसलिए कृपया सिर्फ़ सैंपल दस्तावेज़ इस्तेमाल करें।'),
       ...(ctx.role === 'guest' ? [loginLine] : []),
     ],
     actions: roleOnly(ctx, 'patient', [A.go(T('Medical Records', 'मेडिकल रिकॉर्ड'), 'upload', PT.records, 'primary')]),
@@ -111,15 +116,28 @@ export const INTENTS: Intent[] = [
   {
     id: 'demo.accounts',
     match: R('\\bdemo\\b', '\\breset\\b.{0,15}\\b(data|app|everything|demo)', '\\bsample data', '\\btest (account|login|user)s?', '\\bstart over', 'डेमो', 'डेटा.{0,10}रीसेट', 'रीसेट.{0,10}डेटा'),
-    build: () => ({
+    build: (ctx) => ({
       intent: 'demo.accounts',
-      p: [
-        T(
-          `Try the app with the demo accounts ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}. They all use the password ${DEMO_PASSWORD}.`,
-          `ऐप को इन डेमो खातों से आज़माएं: ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}। सभी का पासवर्ड ${DEMO_PASSWORD} है।`,
-        ),
-        T('To start over, use Reset demo data in Settings. It restores the sample data in this browser.', 'फिर से शुरू करने के लिए सेटिंग्स में "डेमो डेटा रीसेट करें" चुनें। इससे इस ब्राउज़र में सैंपल डेटा वापस आ जाता है।'),
-      ],
+      // With the server, as the server's MediAssist says it: the password is left to the README,
+      // and demo accounts are shared, so changes are seen by others.
+      p: ctx.server
+        ? [
+            T(
+              `Try the app with the demo accounts ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}. They all share one password, which is in the project's README.`,
+              `ऐप को इन डेमो खातों से आज़माएं: ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}। सभी का पासवर्ड एक ही है, जो प्रोजेक्ट की README फ़ाइल में दिया है।`,
+            ),
+            T(
+              'Demo accounts are shared, so anything you change with one is saved on the server, where others using it can see it.',
+              'डेमो खाते साझा हैं, इसलिए उनसे किया गया हर बदलाव सर्वर पर सेव होता है, जहां उन्हें इस्तेमाल करने वाले दूसरे लोग भी उसे देख सकते हैं।',
+            ),
+          ]
+        : [
+            T(
+              `Try the app with the demo accounts ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}. They all use the password ${DEMO_PASSWORD}.`,
+              `ऐप को इन डेमो खातों से आज़माएं: ${DEMO_ACCOUNTS.map((a) => a.email).join(', ')}। सभी का पासवर्ड ${DEMO_PASSWORD} है।`,
+            ),
+            T('To start over, use Reset demo data in Settings. It restores the sample data in this browser.', 'फिर से शुरू करने के लिए सेटिंग्स में "डेमो डेटा रीसेट करें" चुनें। इससे इस ब्राउज़र में सैंपल डेटा वापस आ जाता है।'),
+          ],
       actions: [A.go(T('Go to login', 'लॉगिन पेज'), 'user-round', ASSISTANT_ROUTES.guest.login)],
       suggestions: [S.tour, S.privacy],
     }),
@@ -127,13 +145,18 @@ export const INTENTS: Intent[] = [
   {
     id: 'privacy.data',
     match: R('\\bprivacy', '\\bprivate\\b', '\\bdata\\b.{0,10}\\b(safe|secure|stored|saved)', '\\b(safe|secure)\\b.{0,10}\\bdata', '\\blocal ?storage', '\\bencrypt', '\\bwho can see', 'गोपनीयता', 'डेटा.{0,10}(सुरक्षित|कहां)', 'प्राइवेसी'),
-    build: () => ({
+    build: (ctx) => ({
       intent: 'privacy.data',
       p: [
-        T(
-          "This is a prototype: your data, including passwords, is stored unencrypted in this browser's local storage. Please use sample data only, not real health details.",
-          'यह एक प्रोटोटाइप है: पासवर्ड समेत आपका डेटा इस ब्राउज़र की लोकल स्टोरेज में बिना एन्क्रिप्शन के रहता है। कृपया असली स्वास्थ्य जानकारी नहीं, सिर्फ़ सैंपल डेटा इस्तेमाल करें।',
-        ),
+        ctx.server
+          ? T(
+              "This is a demo: your data is stored on the MediEase server, which isn't set up for real health information. Please use sample data only. Passwords are kept only as one-way hashes.",
+              'यह एक डेमो है: आपका डेटा MediEase सर्वर पर रहता है, जो असली स्वास्थ्य जानकारी के लिए तैयार नहीं है। कृपया सिर्फ़ सैंपल डेटा इस्तेमाल करें। पासवर्ड सिर्फ़ एकतरफ़ा हैश के रूप में रखे जाते हैं।',
+            )
+          : T(
+              "This is a prototype: your data, including passwords, is stored unencrypted in this browser's local storage. Please use sample data only, not real health details.",
+              'यह एक प्रोटोटाइप है: पासवर्ड समेत आपका डेटा इस ब्राउज़र की लोकल स्टोरेज में बिना एन्क्रिप्शन के रहता है। कृपया असली स्वास्थ्य जानकारी नहीं, सिर्फ़ सैंपल डेटा इस्तेमाल करें।',
+            ),
         T('Records you share are visible only to the doctors you choose.', 'आपके साझा किए रिकॉर्ड सिर्फ़ आपके चुने हुए डॉक्टर देख सकते हैं।'),
       ],
       suggestions: [S.demo],
@@ -458,10 +481,15 @@ export const INTENTS: Intent[] = [
       'कंसल्टेशन',
       'वीडियो',
     ),
-    build: () => ({
+    build: (ctx) => ({
       intent: 'doctor.consultation',
       p: [
-        T('Open the visit from Appointments and choose Start consultation. Video visits open the video room, which is a simulation in this demo.', '"अपॉइंटमेंट" से विज़िट खोलें और "परामर्श शुरू करें" चुनें। वीडियो विज़िट में वीडियो रूम खुलता है, जो इस डेमो में एक सिमुलेशन है।'),
+        ctx.server
+          ? T(
+              "Open the visit from Appointments and choose Start consultation. Video visits open the video room, a live call with the patient that MediEase doesn't record.",
+              '"अपॉइंटमेंट" से विज़िट खोलें और "परामर्श शुरू करें" चुनें। वीडियो विज़िट में वीडियो रूम खुलता है, जहां मरीज़ से लाइव कॉल होती है, जिसे MediEase रिकॉर्ड नहीं करता।',
+            )
+          : T('Open the visit from Appointments and choose Start consultation. Video visits open the video room, which is a simulation in this demo.', '"अपॉइंटमेंट" से विज़िट खोलें और "परामर्श शुरू करें" चुनें। वीडियो विज़िट में वीडियो रूम खुलता है, जो इस डेमो में एक सिमुलेशन है।'),
         T("Add notes and a prescription, then mark the visit complete. If the patient doesn't come, mark it as a no-show.", 'नोट्स और पर्चा जोड़ें, फिर विज़िट को पूरा मार्क करें। अगर मरीज़ न आए, तो उसे "नहीं आए" मार्क करें।'),
       ],
       actions: [A.go(T('Appointments', 'अपॉइंटमेंट'), 'stethoscope', DR.appointments, 'primary')],
@@ -724,7 +752,9 @@ export const INTENTS: Intent[] = [
           `Book a doctor with the video option, then open the appointment and tap Join up to ${P.videoJoinEarlyMinutes} minutes before the start. Allow camera and microphone access when the browser asks.`,
           `वीडियो विकल्प वाले डॉक्टर को बुक करें, फिर अपॉइंटमेंट खोलें और शुरू होने से ${P.videoJoinEarlyMinutes} मिनट पहले तक "जुड़ें" दबाएं। ब्राउज़र पूछे तो कैमरा और माइक्रोफ़ोन की अनुमति दें।`,
         ),
-        T('The video room in this demo is a simulation, so no real call is made.', 'इस डेमो में वीडियो रूम एक सिमुलेशन है, कोई असली कॉल नहीं होती।'),
+        ctx.server
+          ? T("The call runs live in your browser. MediEase doesn't record calls or keep the chat.", 'कॉल आपके ब्राउज़र में लाइव चलती है। MediEase न कॉल रिकॉर्ड करता है, न चैट सेव करता है।')
+          : T('The video room in this demo is a simulation, so no real call is made.', 'इस डेमो में वीडियो रूम एक सिमुलेशन है, कोई असली कॉल नहीं होती।'),
       ],
       actions: [
         A.findDoctor(ctx.role, 'mode=video', T('Video doctors', 'वीडियो डॉक्टर')),

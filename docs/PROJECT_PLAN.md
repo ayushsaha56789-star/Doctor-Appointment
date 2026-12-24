@@ -708,6 +708,10 @@ The order follows the development instructions in spec §21.
   - What the server sends is checked first: plain text, known icons and buttons, and links inside the app only.
   - Chat history stays on the device, and the chat says the server doesn't keep messages. Without the server, MediAssist works in the browser as before.
   - Checked in headless Chrome against the backend, 27 checks: guest and patient, Hindi, the limit, an emergency while limited, the server unreachable or failing, a mixed answer cleaned, a missed emergency, and without the server.
+- **B13, texts that are true with the server ✅**
+  - Texts that say where data is kept or that the call is simulated have a server version, shown when the app runs on the server. These include sign-in and sign-up, the home page, booking and appointment notes, profile and family, the sidebar, the tour, help, the FAQs and MediAssist's built-in answers. Without the server, the texts are as before.
+  - The server versions say the data is kept on a demo server and is not a secure records system, and that video calls are live and not recorded.
+  - Checked in headless Chrome in both modes: the pages, a Hindi text, and MediAssist's built-in answers while the server can't answer.
 - Next: each area switched from localStorage to the API: the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.

@@ -154,6 +154,10 @@ registerDict({
     'Video calls open {n} minutes early. The call is simulated inside the app.',
     'वीडियो कॉल {n} मिनट पहले खुलती है। कॉल ऐप के अंदर सिम्युलेटेड है।',
   ],
+  'booking.policy.video@server': [
+    'Video calls open {n} minutes early, inside the app. The call isn’t recorded.',
+    'वीडियो कॉल {n} मिनट पहले, ऐप के अंदर खुलती है। कॉल रिकॉर्ड नहीं होती।',
+  ],
   'booking.agree': ['I have read the booking policies', 'मैंने बुकिंग नियम पढ़ लिए हैं'],
   'booking.agreeRequired': ['Please accept the policies to continue.', 'आगे बढ़ने के लिए नियम स्वीकार करें।'],
   'booking.sharedCount': ['{n} records shared', '{n} रिकॉर्ड साझा'],

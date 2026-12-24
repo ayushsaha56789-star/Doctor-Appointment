@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { ConfirmService } from '@core/confirm.service';
 import { I18nService } from '@core/i18n/i18n.service';
 import { StorageService } from '@core/storage.service';
@@ -50,6 +51,7 @@ export class AssistantService {
   private readonly doctors = inject(DoctorService);
   private readonly notifications = inject(NotificationService);
   private readonly reminders = inject(ReminderService);
+  private readonly backend = inject(BackendService);
 
   /** Each account has its own history; guests share one. */
   private readonly storageKey = computed(() => `assistant.history.${this.auth.user()?.id ?? 'guest'}`);
@@ -107,6 +109,7 @@ export class AssistantService {
     role: this.auth.role() ?? 'guest',
     userName: firstName(this.auth.user()?.name),
     facts: this.facts(),
+    server: this.backend.isApi(),
   }));
 
   /** The welcome message. Not saved: it follows the language and the latest facts. */

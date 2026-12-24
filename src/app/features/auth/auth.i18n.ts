@@ -22,12 +22,17 @@ registerDict({
     'All doctors and patients are fictional. Your data stays in this browser, and no SMS, email or real payment is ever sent.',
     'सभी डॉक्टर और मरीज़ काल्पनिक हैं। आपका डेटा इसी ब्राउज़र में रहता है और कोई SMS, ईमेल या असली भुगतान नहीं भेजा जाता।',
   ],
+  'auth.brand.demoBody@server': [
+    'All doctors and patients are fictional. Your data is kept on the MediEase demo server, and no SMS, email or real payment is ever sent.',
+    'सभी डॉक्टर और मरीज़ काल्पनिक हैं। आपका डेटा MediEase के डेमो सर्वर पर रहता है और कोई SMS, ईमेल या असली भुगतान नहीं भेजा जाता।',
+  ],
   'auth.brand.cardConfirmed': ['Appointment confirmed', 'अपॉइंटमेंट कन्फ़र्म'],
   'auth.brand.cardWhen': ['Cardiology · Tomorrow, 10:30 AM', 'कार्डियोलॉजी · कल, सुबह 10:30'],
   'auth.brand.cardReminder': ['Medicine reminder', 'दवा का रिमाइंडर'],
   'auth.brand.cardDose': ['Vitamin D3 · 9:00 PM', 'विटामिन D3 · रात 9:00'],
   'auth.brand.cardRating': ['4.9 average rating', 'औसत रेटिंग 4.9'],
   'auth.mobileDemo': ['Demo prototype: your data stays in this browser.', 'डेमो प्रोटोटाइप: आपका डेटा इसी ब्राउज़र में रहता है।'],
+  'auth.mobileDemo@server': ['Demo prototype: your data is kept on the MediEase demo server.', 'डेमो प्रोटोटाइप: आपका डेटा MediEase के डेमो सर्वर पर रहता है।'],
   'auth.footer': ['© {year} MediEase · Demo prototype with fictional data', '© {year} MediEase · काल्पनिक डेटा वाला डेमो प्रोटोटाइप'],
 
   // Shared fields
@@ -80,6 +85,10 @@ registerDict({
   'auth.reg.terms': [
     'I understand this is a demo prototype and my details are stored only in this browser.',
     'मैं समझता/समझती हूँ कि यह डेमो प्रोटोटाइप है और मेरी जानकारी सिर्फ़ इसी ब्राउज़र में रहती है।',
+  ],
+  'auth.reg.terms@server': [
+    'I understand this is a demo prototype and my details are kept on a demo server, not in a secure medical records system.',
+    'मैं समझता/समझती हूँ कि यह डेमो प्रोटोटाइप है और मेरी जानकारी एक डेमो सर्वर पर रहती है, किसी सुरक्षित मेडिकल रिकॉर्ड सिस्टम में नहीं।',
   ],
   'auth.reg.termsError': ['Please tick this box to continue.', 'आगे बढ़ने के लिए यह बॉक्स चुनें।'],
   'auth.reg.submit': ['Create account', 'खाता बनाएँ'],

@@ -53,6 +53,11 @@ export interface AssistantContext {
   /** Current router URL, e.g. "/patient/appointments". */
   route?: string;
   facts?: AssistantFacts;
+  /**
+   * The app runs on the MediEase server (`?api=1`): data is kept there, not in the browser, and
+   * video visits are live calls. Answers about storage and video follow it.
+   */
+  server?: boolean;
 }
 
 /** Icons the UI's registry is guaranteed to have. */

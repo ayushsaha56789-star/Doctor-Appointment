@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, isDevMode, signal } from '@angular/core';
 import type { L10n, Lang } from '@models';
+import { BackendService } from '../api/backend.service';
 import { SettingsService } from '../settings.service';
 import { COMMON_DICT } from './dict/common';
 
@@ -12,9 +13,15 @@ export type I18nParams = Readonly<Record<string, string | number | null | undefi
  * One registry for every dictionary. Feature files call `registerDict()` at module
  * top level, so their keys exist before any of their components render. The
  * version signal lets already-rendered text pick up keys that arrive later.
+ *
+ * A text that is only true without the server ("saved in this browser") gets a
+ * second entry, `key@server`, with what is true when the app runs on the MediEase
+ * server. `t(key)` picks it in API mode, so the pages showing it need no change.
  */
 const REGISTRY = new Map<string, DictEntry>(Object.entries(COMMON_DICT));
 const version = signal(0);
+/** Suffix of a key's wording for API mode. */
+const SERVER_VARIANT = '@server';
 
 export function registerDict(...dicts: Dict[]): void {
   for (const dict of dicts) {
@@ -33,6 +40,7 @@ function interpolate(text: string, params: I18nParams): string {
 @Injectable({ providedIn: 'root' })
 export class I18nService {
   private readonly settings = inject(SettingsService);
+  private readonly backend = inject(BackendService);
   private readonly warned = new Set<string>();
 
   readonly lang = this.settings.lang;
@@ -48,7 +56,7 @@ export class I18nService {
   t(key: string, params?: I18nParams): string {
     const lang = this.lang();
     version();
-    const entry = REGISTRY.get(key);
+    const entry = (this.backend.isApi() && REGISTRY.get(key + SERVER_VARIANT)) || REGISTRY.get(key);
     let text: string;
     if (entry) {
       text = (lang === 'hi' ? entry[1] : entry[0]) || entry[0];

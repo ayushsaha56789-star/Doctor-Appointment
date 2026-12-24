@@ -11,6 +11,7 @@ registerDict({
   'shell.prefs': ['Preferences', 'पसंद'],
   'shell.demo': ['Demo prototype', 'डेमो प्रोटोटाइप'],
   'shell.demoHint': ['Data stays in this browser.', 'डेटा सिर्फ़ इसी ब्राउज़र में रहता है।'],
+  'shell.demoHint@server': ['Sample data on a demo server.', 'डेमो सर्वर पर सैंपल डेटा।'],
   'shell.area.patient': ['Patient portal', 'मरीज़ पोर्टल'],
   'shell.area.doctor': ['Doctor portal', 'डॉक्टर पोर्टल'],
   'shell.area.admin': ['Admin console', 'एडमिन कंसोल'],
@@ -67,6 +68,7 @@ registerDict({
   'shell.profile.help': ['Help & support', 'मदद और सहायता'],
   'shell.profile.loggedOut': ['You’ve logged out', 'आप लॉग आउट हो गए हैं'],
   'shell.profile.loggedOutHint': ['See you soon. Your demo data is still saved in this browser.', 'फिर मिलेंगे। आपका डेमो डेटा इसी ब्राउज़र में सहेजा है।'],
+  'shell.profile.loggedOutHint@server': ['See you soon. Your demo data is kept with your account.', 'फिर मिलेंगे। आपका डेमो डेटा आपके खाते के साथ सहेजा है।'],
 
   // Route titles shown in the top bar (keys are the route `title` values)
   'shell.rt.Dashboard': ['Dashboard', 'डैशबोर्ड'],
