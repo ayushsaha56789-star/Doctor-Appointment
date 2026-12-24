@@ -670,7 +670,9 @@ The order follows the development instructions in spec §21.
   - Doctor: a visit's notes and prescription, and follow-up dates, are saved on the server. The consult page reads them when it opens and shows the server's field errors on its forms. The record viewer downloads a patient's file when it is opened.
   - Doctor: the availability page reads and saves the weekly hours, slot length, days off and booking settings. It counts the bookings still on the saved days off.
   - The API calls were checked with the demo accounts against the backend: saves, version conflicts, field errors and dose marks.
-  - These wait for the appointments to come from the server: the doctor's patient list, patient details, follow-ups and prescriptions pages, and the visits in the patient's records timeline.
+  - Doctor: the prescriptions page waits for the server's list and offers a retry if it fails. The patient list and patient details take each person's age, gender and health details from `/api/doctor/patients`, family members included.
+  - With the appointments read from the server (B13.4), the doctor's patient list, patient details and follow-ups, and the visits in the patient's records timeline, show the server's data. Saving the hours makes open pages read the free times again.
+  - Checked in headless Chrome against the backend: the doctor's prescriptions, availability, patients, patient details and follow-ups pages, and the patient's timeline.
 - **B13.3, the doctor catalogue through the server ✅**
   - Backend: `GET` and `PUT /api/doctor/profile`, the signed-in doctor's own profile with its approval status (readable while pending). Saving replaces the bio, fees, consultation types, languages, expertise, services and awards; text is trimmed and repeated list entries dropped. The video fee is required with video and removed without it.
   - Backend: the fee limit and fee sorting use the fee for the chosen consultation type, or the lowest fee the doctor offers, as the app's cards show. Cards and profiles list the 3 soonest free slots (`nextSlots`).
@@ -686,7 +688,7 @@ The order follows the development instructions in spec §21.
   - Moving a booking reads the times for that appointment, so its own time shows as free. Cancelling shows the server's refund, then reads the payments and reminders again. The doctor's accept, reject, complete and no-show go to the server; a refused action reads the appointment again.
   - With the server, admin actions on appointments stay in the browser until the admin phase.
   - Checked in headless Chrome against the backend (26 checks: sign-in, coupons, a lost answer, a taken time, reschedule, cancel, refusals and the doctor's actions) and without the server.
-- Next: each area switched from localStorage to the API: notifications, video and MediAssist, the doctor's patient lists and follow-ups, and the admin area.
+- Next: each area switched from localStorage to the API: notifications, video and MediAssist, and the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

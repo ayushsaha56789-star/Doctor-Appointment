@@ -4,6 +4,7 @@ import { BackendService } from '@core/api/backend.service';
 import type { Doctor, ID, ISODate, WeeklySchedule } from '@models';
 import { AuthService } from './auth.service';
 import { ApiError, DbService, isApiError } from './db.service';
+import { DoctorService } from './doctor.service';
 
 /** Consecutive days off, with the requested or confirmed bookings still on them. */
 export interface LeaveRunView {
@@ -39,6 +40,7 @@ export class ScheduleService {
   private readonly api = inject(ApiClient);
   private readonly backend = inject(BackendService);
   private readonly auth = inject(AuthService);
+  private readonly doctors = inject(DoctorService);
 
   private readonly doctorId = computed(() => this.auth.user()?.doctorId);
   /** What was last read or saved: the version to send back, and the saved days off with their bookings. */
@@ -69,6 +71,8 @@ export class ScheduleService {
     const body = { ...draft, version: s?.doctorId === doctorId ? s.version : undefined };
     try {
       this.keep(doctorId, await this.api.put<ScheduleView>('/api/doctor/schedule', body));
+      // New hours or days off change the free slots: pages showing them read them again.
+      this.doctors.forgetTimes(doctorId);
     } catch (err) {
       // Saved elsewhere in the meantime: the next save is based on the schedule as it is now.
       if (isApiError(err) && err.code === 'conflict') await this.load().catch(() => undefined);
