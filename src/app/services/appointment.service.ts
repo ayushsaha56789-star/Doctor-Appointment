@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, untracked } from '@angular/core';
 import { ApiClient, randomId } from '@core/api/api-client';
 import type { AppointmentView, CancelResultView, Page, PaymentView, PriceView } from '@core/api/api-types';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import { toAppointment, toPayment } from '@core/api/mappers';
 import { ClockService } from '@core/clock.service';
 import { POLICIES } from '@core/policies';
@@ -100,6 +101,7 @@ export class AppointmentService {
   private readonly notifications = inject(NotificationService);
   private readonly clock = inject(ClockService);
   private readonly backend = inject(BackendService);
+  private readonly server = inject(ServerStatus);
   private readonly clinical = inject(ClinicalService);
   private readonly api = inject(ApiClient);
   private readonly records = inject(RecordService);
@@ -137,6 +139,10 @@ export class AppointmentService {
   private readonly readOnNews = effect(() => {
     const news = this.notifications.arrived();
     if (news && APPOINTMENT_NEWS.has(news.type)) untracked(() => this.readAgain());
+  });
+  /** With the server: after it couldn't be reached, the lists may have changed meanwhile. */
+  private readonly readWhenBack = effect(() => {
+    if (this.server.back() && untracked(() => this.patientId() || this.doctorId())) untracked(() => this.readAgain());
   });
   private rereading = false;
   private rereadAgain = false;

@@ -712,6 +712,15 @@ The order follows the development instructions in spec §21.
   - Texts that say where data is kept or that the call is simulated have a server version, shown when the app runs on the server. These include sign-in and sign-up, the home page, booking and appointment notes, profile and family, the sidebar, the tour, help, the FAQs and MediAssist's built-in answers. Without the server, the texts are as before.
   - The server versions say the data is kept on a demo server and is not a secure records system, and that video calls are live and not recorded.
   - Checked in headless Chrome in both modes: the pages, a Hindi text, and MediAssist's built-in answers while the server can't answer.
+- **B13, fixes from testing ✅**
+  - The app's booking window is the server's: today and the next 29 days. A failed read of free days or times shows an error with Try again, on the booking page, the reschedule dialog and the doctor's profile, instead of loading forever.
+  - The server accepts UPI IDs that are a mobile number. It counts a payment label's digits however they are written (separators, other spaces, full-width digits), and a UPI payment's label must be a UPI ID. When the server refuses a label, the app goes back to the payment step and marks the field.
+  - Appointment lists read again when a notification about an appointment arrives, so the doctor's requests page updates without being reopened.
+- **B13, when the server can't be reached ✅**
+  - A call that doesn't reach the server (no network, or a proxy's or host's own error page) starts a check of `GET /api/config`. If that fails too, a bar at the top of every page says the server can't be reached and changes can't be saved, with Try again.
+  - The server is checked again on its own, after a growing wait of up to 30 seconds, and at once when the browser is back online or the tab is shown again. When it answers, a toast says so; the appointments, any free times that failed, and the live notifications are read again.
+  - A single failed call while the server answers shows no bar. Without the server, there is no bar and no check.
+  - Checked in headless Chrome against the backend (17 checks: a single failure, the server unreachable, a host's 502 page, Try again, back on its own, free times read again, Hindi, browser-only mode).
 - Next: each area switched from localStorage to the API: the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.

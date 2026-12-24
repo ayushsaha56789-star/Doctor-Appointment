@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { ApiClient } from '@core/api/api-client';
 import type { NotificationPageView, NotificationView, UnreadCountView } from '@core/api/api-types';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import { toNotification } from '@core/api/mappers';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
@@ -51,6 +52,7 @@ export class NotificationService {
   private readonly auth = inject(AuthService);
   private readonly backend = inject(BackendService);
   private readonly api = inject(ApiClient);
+  private readonly server = inject(ServerStatus);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
 
@@ -239,7 +241,7 @@ export class NotificationService {
       const steady = Date.now() - started >= STEADY_MS;
       if (steady) wait = RETRY_FIRST_MS;
       if (steady && (reason === 'expired' || reason === 'signed-out')) continue;
-      await pause(wait / 2 + Math.random() * (wait / 2), stop);
+      await pause(wait / 2 + Math.random() * (wait / 2), stop, this.server);
       wait = Math.min(wait * 2, RETRY_MOST_MS);
     }
   }
@@ -307,16 +309,18 @@ export class NotificationService {
   }
 }
 
-/** Resolves after `ms`, at once when the browser is back online, or when stopped. */
-function pause(ms: number, stop: AbortSignal): Promise<void> {
+/** Resolves after `ms`, at once when the browser is back online or the server is back, or when stopped. */
+function pause(ms: number, stop: AbortSignal, server: ServerStatus): Promise<void> {
   return new Promise((resolve) => {
     const done = () => {
       clearTimeout(timer);
       window.removeEventListener('online', done);
       stop.removeEventListener('abort', done);
+      offBack();
       resolve();
     };
     const timer = setTimeout(done, ms);
+    const offBack = server.onBack(done);
     window.addEventListener('online', done);
     stop.addEventListener('abort', done);
   });

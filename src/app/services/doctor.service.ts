@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal, untracked } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import type {
   DoctorCardView,
@@ -10,6 +10,7 @@ import type {
   SpecializationView,
 } from '@core/api/api-types';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import { fromCard, toDoctor, toHospital, toSpecialization } from '@core/api/mappers';
 import type {
   ConsultMode,
@@ -86,6 +87,7 @@ export class DoctorService {
   private readonly auth = inject(AuthService);
   private readonly notifications = inject(NotificationService);
   private readonly backend = inject(BackendService);
+  private readonly server = inject(ServerStatus);
   private readonly api = inject(ApiClient);
 
   /** Every doctor, including pending and inactive (admin views). */
@@ -117,6 +119,13 @@ export class DoctorService {
   /** Days (`days|doctorId`) and slots (`slots|slotKey`) whose last read failed. */
   private readonly timesFailed = signal<ReadonlySet<string>>(new Set());
   private catalogue: Promise<void> | null = null;
+  /** With the server: when it is back after a miss, the days and slots that failed are read again. */
+  private readonly retryWhenBack = effect(() => {
+    if (!this.server.back()) return;
+    untracked(() => {
+      for (const id of new Set([...this.timesFailed()].map((key) => key.split('|')[1]))) this.retryTimes(id);
+    });
+  });
 
   /** doctorId → set of "date|time" keys already taken. */
   private readonly taken = computed(() => {

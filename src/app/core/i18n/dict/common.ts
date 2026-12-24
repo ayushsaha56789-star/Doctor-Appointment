@@ -44,6 +44,12 @@ export const COMMON_DICT = {
     'Couldn’t load the free times. Check your connection, then try again.',
     'खाली समय लोड नहीं हो पाए। अपना कनेक्शन जाँचें, फिर से कोशिश करें।',
   ],
+  'common.serverDown': [
+    'Can’t reach the MediEase server. Changes can’t be saved until it’s back.',
+    'MediEase सर्वर से संपर्क नहीं हो पा रहा। सर्वर वापस आने तक बदलाव सहेजे नहीं जा सकते।',
+  ],
+  'common.serverChecking': ['Checking…', 'जाँच हो रही है…'],
+  'common.serverBack': ['Connected to the server again.', 'सर्वर से फिर जुड़ गए।'],
   'common.viewAll': ['View all', 'सभी देखें'],
   'common.viewDetails': ['View details', 'विवरण देखें'],
   'common.learnMore': ['Learn more', 'और जानें'],

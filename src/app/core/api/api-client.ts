@@ -1,7 +1,8 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import type { L10n } from '@models';
 import { ApiError } from './api-error';
 import type { ApiErrorBody, SessionResponse } from './api-types';
+import { ServerStatus, notFromServer } from './server-status';
 
 export type QueryValue = string | number | boolean | null | undefined;
 
@@ -46,12 +47,15 @@ const UNEXPECTED: L10n = {
  * - The access token is kept in memory only. It is renewed with the httpOnly refresh
  *   cookie shortly before it expires, and once more if the server refuses it; one
  *   renewal at a time, shared by every request waiting for it.
+ * - Every call tells `ServerStatus` whether the server answered, for the banner shown
+ *   while it can't be reached.
  */
 @Injectable({ providedIn: 'root' })
 export class ApiClient {
   private token: { value: string; expiresAt: number } | null = null;
   private renewing: Promise<SessionResponse | null> | null = null;
   private listener: SessionListener | null = null;
+  private readonly status = inject(ServerStatus);
 
   /** Registers the one listener for session changes (the `AuthService`). */
   onSession(listener: SessionListener): void {
@@ -169,8 +173,9 @@ export class ApiClient {
       headers.set('Content-Type', 'application/json');
       body = JSON.stringify(options.body);
     }
+    let res: Response;
     try {
-      return await fetch(withQuery(path, options.query), {
+      res = await fetch(withQuery(path, options.query), {
         method,
         headers,
         body,
@@ -181,8 +186,12 @@ export class ApiClient {
       });
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') throw err;
+      this.status.missed();
       throw new ApiError('offline', OFFLINE, { status: 0 });
     }
+    if (notFromServer(res)) this.status.missed();
+    else this.status.reached();
+    return res;
   }
 }
 
