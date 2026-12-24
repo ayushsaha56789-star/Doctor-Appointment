@@ -93,6 +93,10 @@ registerDict({
     'The call goes straight between you and your doctor. It isn’t recorded, and the chat during the call isn’t stored.',
     'कॉल सीधे आपके और आपके डॉक्टर के बीच होती है। इसे रिकॉर्ड नहीं किया जाता, और कॉल के दौरान की चैट सहेजी नहीं जाती।',
   ],
+  'help.g.video.r3Relay': [
+    'The call goes between you and your doctor, or through a relay server on networks where you can’t connect directly. The relay passes it on encrypted. The call isn’t recorded, and the chat during the call isn’t stored.',
+    'कॉल आपके और आपके डॉक्टर के बीच होती है, या जिन नेटवर्क पर आप सीधे नहीं जुड़ पाते, वहाँ एक रिले सर्वर से होकर। रिले उसे एन्क्रिप्टेड रूप में ही आगे भेजता है। कॉल रिकॉर्ड नहीं की जाती, और कॉल के दौरान की चैट सहेजी नहीं जाती।',
+  ],
   'help.g.video.r4': ['After the call you’ll see a summary with the doctor’s notes, any prescription and follow-up advice.', 'कॉल के बाद डॉक्टर के नोट्स, पर्चा और फ़ॉलो-अप सलाह के साथ सारांश दिखता है।'],
 
   'help.g.records.title': ['Health records', 'स्वास्थ्य रिकॉर्ड'],

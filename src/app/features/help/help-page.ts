@@ -166,6 +166,7 @@ export class HelpPage {
     const p = POLICIES;
     // With the server, data is kept there and video calls are real.
     const api = this.backend.isApi();
+    const relay = api && this.backend.config()?.videoRelay === true;
     const role = this.role();
     const doctorsLink = role === 'patient' ? '/patient/doctors' : '/doctors';
     const all: Guide[] = [
@@ -214,7 +215,7 @@ export class HelpPage {
         items: [
           { key: 'help.g.video.r1', params: { min: p.videoJoinEarlyMinutes } },
           { key: 'help.g.video.r2' },
-          { key: api ? 'help.g.video.r3Api' : 'help.g.video.r3' },
+          { key: relay ? 'help.g.video.r3Relay' : api ? 'help.g.video.r3Api' : 'help.g.video.r3' },
           { key: 'help.g.video.r4' },
         ],
       },

@@ -170,6 +170,8 @@ export class ReviewService {
   private readonly versions = new Map<ID, number>();
   private readonly mineState = signal<MineState | null>(null);
   private readonly votes = signal<{ owner: ID; ids: ReadonlySet<ID> } | null>(null);
+  /** API mode: the shown reviews the signed-in account wrote (the server's list has no author ids). */
+  private readonly written = signal<{ owner: ID; ids: ReadonlySet<ID> } | null>(null);
   /** API mode: each doctor's rating and count from the server's last answer. */
   private readonly ratings = signal<Readonly<Record<ID, { rating: number; reviewCount: number }>>>({});
 
@@ -234,6 +236,15 @@ export class ReviewService {
     return v && v.owner === this.owner() ? v.ids : NO_VOTES;
   });
 
+  /** Whether the signed-in account can mark a review as helpful: not its own review, nor one of its own profile. */
+  canVote(r: Review): boolean {
+    const user = this.auth.user();
+    if (user?.doctorId && user.doctorId === r.doctorId) return false;
+    if (user?.patientId && user.patientId === r.patientId) return false;
+    const w = this.written();
+    return !(w && w.owner === this.owner() && w.ids.has(r.id));
+  }
+
   /** What the server sent for the account now signed in (another account's answer is ignored). */
   private readonly mineLoaded = computed(() => {
     const state = this.mineState();
@@ -295,7 +306,7 @@ export class ReviewService {
     this.keepRating(doctorId, first.rating, first.reviewCount);
   }
 
-  /** A doctor's published reviews, and which of them the signed-in account marked as helpful. */
+  /** A doctor's published reviews, and which of them the signed-in account marked as helpful or wrote. */
   async loadForDoctor(doctorId: ID): Promise<void> {
     if (!this.backend.isApi()) return;
     const path = `/api/doctors/${encodeURIComponent(doctorId)}/reviews`;
@@ -306,9 +317,10 @@ export class ReviewService {
     this.keepRating(doctorId, first.rating, first.reviewCount);
     const owner = this.auth.user()?.id;
     if (!owner) return;
-    const voted = await this.api.get<{ reviewIds: ID[] }>('/api/reviews/helpful', { query: { doctorId } });
+    const voted = await this.api.get<{ reviewIds: ID[]; ownReviewIds?: ID[] }>('/api/reviews/helpful', { query: { doctorId } });
     if (this.auth.user()?.id !== owner) return;
     this.votes.update((v) => ({ owner, ids: new Set([...(v?.owner === owner ? v.ids : []), ...voted.reviewIds]) }));
+    this.written.update((w) => ({ owner, ids: new Set([...(w?.owner === owner ? w.ids : []), ...(voted.ownReviewIds ?? [])]) }));
   }
 
   // ---- Changes -------------------------------------------------------------------------

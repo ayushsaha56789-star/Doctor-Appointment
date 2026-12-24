@@ -35,6 +35,8 @@ export interface FaqItem {
   a: L10n;
   /** The answer with the server, where it differs (where data is kept, the video call). */
   aServer?: L10n;
+  /** The answer with the server when it has a relay for video calls, where it differs. */
+  aRelay?: L10n;
   /** Omit to show to everyone. */
   roles?: Role[];
 }

@@ -400,6 +400,11 @@ registerDict({
   'myrev.toast.added': ['Thanks for your review!', 'समीक्षा के लिए धन्यवाद!'],
   'myrev.toast.addedBody': ['{doctor} is now rated {rating}.', '{doctor} की रेटिंग अब {rating} है।'],
   'myrev.toast.updated': ['Review updated', 'समीक्षा अपडेट हुई'],
+  'myrev.conflict': ['This review was changed elsewhere', 'यह समीक्षा कहीं और बदली गई'],
+  'myrev.conflictBody': [
+    'It was saved from another tab or device. The form now shows the saved review, so make your changes again.',
+    'इसे किसी दूसरे टैब या डिवाइस से सहेजा गया था। फ़ॉर्म में अब सहेजी गई समीक्षा है, इसलिए अपने बदलाव फिर से करें।',
+  ],
   'myrev.toast.deleted': ['Review deleted', 'समीक्षा हटाई गई'],
   'myrev.del.title': ['Delete your review?', 'अपनी समीक्षा हटाएँ?'],
   'myrev.del.body': ['It will be removed from {doctor}’s profile and their rating will update.', 'यह {doctor} की प्रोफ़ाइल से हट जाएगी और उनकी रेटिंग अपडेट होगी।'],

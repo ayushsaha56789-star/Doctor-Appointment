@@ -282,6 +282,16 @@ class ReviewRepository {
                 .param("user", userId).param("doctor", doctorId).query(String.class).list();
     }
 
+    /** The doctor's published reviews written by this account. */
+    List<String> ownReviews(String userId, String doctorId) {
+        return jdbc.sql("""
+                        select r.id from reviews r join patients p on p.id = r.patient_id
+                         where p.user_id = :user and r.doctor_id = :doctor and r.status = 'published'
+                         order by r.date, r.id
+                        """)
+                .param("user", userId).param("doctor", doctorId).query(String.class).list();
+    }
+
     // ---- Mapping ----------------------------------------------------------------------------------
 
     private ReviewRow review(ResultSet rs, int n) throws SQLException {

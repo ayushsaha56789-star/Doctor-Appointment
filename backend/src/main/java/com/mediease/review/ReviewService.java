@@ -88,10 +88,10 @@ public class ReviewService {
         return new HelpfulVote(reviewId, count, true);
     }
 
-    /** Which of a doctor's published reviews the signed-in account marked as helpful. */
+    /** Which of a doctor's published reviews the signed-in account marked as helpful, and which it wrote. */
     @Transactional(readOnly = true)
     public VotedReviews voted(String userId, String doctorId) {
-        return new VotedReviews(repo.votedReviews(userId, doctorId));
+        return new VotedReviews(repo.votedReviews(userId, doctorId), repo.ownReviews(userId, doctorId));
     }
 
     // ---- Patients ---------------------------------------------------------------------------------

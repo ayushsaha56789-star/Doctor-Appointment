@@ -536,18 +536,26 @@
                       }
                       <div class="rev-foot">
                         @let done = helpful().has(r.id);
-                        <button
-                          type="button"
-                          class="btn btn-ghost btn-sm helpful"
-                          [class.is-done]="done"
-                          [attr.aria-pressed]="done"
-                          [attr.aria-label]="done ? ('doctors.reviews.helpfulDone' | t) : ('doctors.reviews.helpfulAria' | t)"
-                          (click)="markHelpful(r)"
-                        >
-                          <me-icon name="thumbs-up" [size]="15" />
-                          {{ 'doctors.reviews.helpful' | t }}
-                          <span class="tabular">({{ r.helpfulCount | num }})</span>
-                        </button>
+                        @if (!canVote(r)) {
+                          <span class="helpful-count small">
+                            <me-icon name="thumbs-up" [size]="15" />
+                            {{ 'doctors.reviews.helpful' | t }}
+                            <span class="tabular">({{ r.helpfulCount | num }})</span>
+                          </span>
+                        } @else {
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-sm helpful"
+                            [class.is-done]="done"
+                            [attr.aria-pressed]="done"
+                            [attr.aria-label]="done ? ('doctors.reviews.helpfulDone' | t) : ('doctors.reviews.helpfulAria' | t)"
+                            (click)="markHelpful(r)"
+                          >
+                            <me-icon name="thumbs-up" [size]="15" />
+                            {{ 'doctors.reviews.helpful' | t }}
+                            <span class="tabular">({{ r.helpfulCount | num }})</span>
+                          </button>
+                        }
                       </div>
                     </li>
                   }

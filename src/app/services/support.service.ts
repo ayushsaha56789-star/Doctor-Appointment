@@ -49,12 +49,16 @@ export class SupportService {
     return id ? this.tickets().filter((t) => t.userId === id) : [];
   });
 
-  /** The FAQs for a role. With the server, an answer that differs there (where data is kept, the video call) is used instead. */
+  /**
+   * The FAQs for a role. With the server, an answer that differs there (where data is kept, the video
+   * call) is used instead, and the video answer mentions the relay when the server has one.
+   */
   faqsFor(role: Role | null): FaqItem[] {
     const api = this.backend.isApi();
+    const relay = api && this.backend.config()?.videoRelay === true;
     return this.faqs
       .filter((f) => !f.roles || (role && f.roles.includes(role)))
-      .map((f) => (api && f.aServer ? { ...f, a: f.aServer } : f));
+      .map((f) => (relay && f.aRelay ? { ...f, a: f.aRelay } : api && f.aServer ? { ...f, a: f.aServer } : f));
   }
 
   /** With the server: reads the signed-in account's tickets into the cache. */

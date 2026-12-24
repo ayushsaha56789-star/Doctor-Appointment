@@ -262,16 +262,19 @@ export class ReviewsForm {
     effect(() => {
       if (!this.open()) return;
       const r = this.review();
-      untracked(() => {
-        this.submitted.set(false);
-        this.busy.set(false);
-        this.shake.set(false);
-        this.tags.set(r ? [...r.tags] : []);
-        this.form.reset({ rating: r?.rating ?? 0, title: r?.title ?? '', comment: r?.comment ?? '' });
-        this.commentLength.set((r?.comment ?? '').trim().length);
-      });
+      untracked(() => this.fill(r));
     });
     this.form.controls.comment.valueChanges.subscribe((v) => this.commentLength.set(v.trim().length));
+  }
+
+  /** Fills the form with a review, or empties it for a new one. */
+  private fill(r: Review | null): void {
+    this.submitted.set(false);
+    this.busy.set(false);
+    this.shake.set(false);
+    this.tags.set(r ? [...r.tags] : []);
+    this.form.reset({ rating: r?.rating ?? 0, title: r?.title ?? '', comment: r?.comment ?? '' });
+    this.commentLength.set((r?.comment ?? '').trim().length);
   }
 
   protected tagLabel(tag: string): string {
@@ -319,6 +322,14 @@ export class ReviewsForm {
       }
       this.open.set(false);
     } catch (err) {
+      // Changed in another tab or device: the review was read again, so the form shows what was saved.
+      const existing = this.review();
+      const saved = existing && isApiError(err) && err.code === 'conflict' ? this.reviews.byId(existing.id) : undefined;
+      if (saved) {
+        this.fill(saved);
+        this.toast.warning(this.i18n.t('myrev.conflict'), this.i18n.t('myrev.conflictBody'));
+        return;
+      }
       showServerErrors(this.form, err);
       this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
     } finally {

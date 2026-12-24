@@ -820,6 +820,13 @@
     background: var(--primary-soft);
   }
 }
+.helpful-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.6rem;
+  color: var(--text-2);
+}
 .more {
   justify-self: center;
 }

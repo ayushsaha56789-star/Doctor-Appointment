@@ -87,6 +87,10 @@ export const FAQS: FaqItem[] = [
       en: `Open the appointment and press Join up to ${P.videoJoinEarlyMinutes} minutes before the start time. The call goes straight between you and the doctor and isn’t recorded.`,
       hi: `अपॉइंटमेंट खोलें और शुरू होने से ${P.videoJoinEarlyMinutes} मिनट पहले तक "जुड़ें" दबाएँ। कॉल सीधे आपके और डॉक्टर के बीच होती है और रिकॉर्ड नहीं की जाती।`,
     },
+    aRelay: {
+      en: `Open the appointment and press Join up to ${P.videoJoinEarlyMinutes} minutes before the start time. The call goes between you and the doctor, or through a relay server on networks where you can’t connect directly. The relay passes it on encrypted, and the call isn’t recorded.`,
+      hi: `अपॉइंटमेंट खोलें और शुरू होने से ${P.videoJoinEarlyMinutes} मिनट पहले तक "जुड़ें" दबाएँ। कॉल आपके और डॉक्टर के बीच होती है, या जिन नेटवर्क पर आप सीधे नहीं जुड़ पाते, वहाँ एक रिले सर्वर से होकर। रिले उसे एन्क्रिप्टेड रूप में ही आगे भेजता है, और कॉल रिकॉर्ड नहीं की जाती।`,
+    },
   },
   {
     id: 'faq10', category: 'consultation',

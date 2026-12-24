@@ -674,6 +674,9 @@ The order follows the development instructions in spec §21.
   - With the appointments read from the server (B13.4), the doctor's patient list, patient details and follow-ups, and the visits in the patient's records timeline, show the server's data. Saving the hours makes open pages read the free times again.
   - Checked in headless Chrome against the backend: the doctor's prescriptions, availability, patients, patient details and follow-ups pages, and the patient's timeline.
   - When the server answers again after it couldn't be reached, the family, records, reminders and prescriptions, the doctor's patients and saved hours, and the reviews and help tickets on the page are read again. Checked in headless Chrome by blocking the API and then letting it through, on 8 patient and doctor pages.
+  - Your own reviews, and a doctor's own profile, show the helpful count without the Helpful button: `GET /api/reviews/helpful` also returns `ownReviewIds`, the reviews the account wrote. Checked in headless Chrome as the patient and as the doctor.
+  - When a review edit is refused because the review was changed in another tab or device, the form shows the saved review and says so.
+  - When the server has a TURN relay, the video help and FAQ say the call can go through a relay, which passes it on encrypted.
 - **B13.3, the doctor catalogue through the server ✅**
   - Backend: `GET` and `PUT /api/doctor/profile`, the signed-in doctor's own profile with its approval status (readable while pending). Saving replaces the bio, fees, consultation types, languages, expertise, services and awards; text is trimmed and repeated list entries dropped. The video fee is required with video and removed without it.
   - Backend: the fee limit and fee sorting use the fee for the chosen consultation type, or the lowest fee the doctor offers, as the app's cards show. Cards and profiles list the 3 soonest free slots (`nextSlots`).

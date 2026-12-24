@@ -31,7 +31,7 @@ class HelpfulVoteController {
     }
 
     @GetMapping("/helpful")
-    @Operation(summary = "Which of a doctor's reviews this account marked as helpful")
+    @Operation(summary = "Which of a doctor's reviews this account marked as helpful, and which it wrote")
     VotedReviews voted(@AuthenticationPrincipal Jwt jwt, @RequestParam String doctorId) {
         return reviews.voted(jwt.getSubject(), doctorId);
     }

@@ -424,7 +424,12 @@ class ReviewApiTest extends ClinicTest {
         publicReviews(doctor, "").andExpect(jsonPath("$.items[0].helpfulCount").value(3));
         getAs(reader.token(), "/api/reviews/helpful?doctorId=" + doctor.id())
                 .andExpect(jsonPath("$.reviewIds", hasSize(1)))
-                .andExpect(jsonPath("$.reviewIds[0]").value(id));
+                .andExpect(jsonPath("$.reviewIds[0]").value(id))
+                .andExpect(jsonPath("$.ownReviewIds", hasSize(0)));
+        getAs(author.token(), "/api/reviews/helpful?doctorId=" + doctor.id())
+                .andExpect(jsonPath("$.reviewIds", hasSize(0)))
+                .andExpect(jsonPath("$.ownReviewIds", hasSize(1)))
+                .andExpect(jsonPath("$.ownReviewIds[0]").value(id));
 
         postAs(author.token(), "/api/reviews/" + id + "/helpful", null)
                 .andExpect(status().isForbidden())
@@ -439,6 +444,7 @@ class ReviewApiTest extends ClinicTest {
         moderation.setStatus(ADMIN, id, "hidden");
         postAs(reader.token(), "/api/reviews/" + id + "/helpful", null).andExpect(status().isNotFound());
         getAs(reader.token(), "/api/reviews/helpful?doctorId=" + doctor.id()).andExpect(jsonPath("$.reviewIds", hasSize(0)));
+        getAs(author.token(), "/api/reviews/helpful?doctorId=" + doctor.id()).andExpect(jsonPath("$.ownReviewIds", hasSize(0)));
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------

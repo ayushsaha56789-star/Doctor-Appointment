@@ -358,6 +358,10 @@ export class DoctorProfilePage {
   ]);
   /** Reviews this account marked as helpful (one vote each). */
   protected readonly helpful = this.reviewService.voted;
+  /** Its own reviews, and those of its own profile, show the count without the button. */
+  protected canVote(r: Review): boolean {
+    return this.reviewService.canVote(r);
+  }
 
   protected setReviewSort(value: string | null): void {
     if (value === 'newest' || value === 'highest' || value === 'lowest') {
