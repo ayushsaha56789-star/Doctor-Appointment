@@ -66,6 +66,17 @@ registerDict({
   'adm.edit.notFound': ['Doctor not found', 'डॉक्टर नहीं मिले'],
   'adm.edit.notFoundMsg': ['This doctor doesn’t exist or was removed. Go back to the list to pick another.', 'यह डॉक्टर मौजूद नहीं हैं या हटा दिए गए। सूची पर लौटकर कोई और चुनें।'],
   'adm.edit.backToList': ['Back to doctors', 'डॉक्टरों पर लौटें'],
+  'adm.edit.newOff': ['Adding a doctor isn’t available yet', 'डॉक्टर जोड़ना अभी उपलब्ध नहीं है'],
+  'adm.edit.newOffMsg': [
+    'Creating a doctor’s profile and login isn’t ready with the server yet. You can edit and verify the doctors already in the list.',
+    'सर्वर के साथ डॉक्टर की प्रोफ़ाइल और लॉगिन बनाना अभी तैयार नहीं है। सूची में मौजूद डॉक्टरों को आप बदल और सत्यापित कर सकते हैं।',
+  ],
+  'adm.edit.conflict': ['This profile was changed by someone else', 'यह प्रोफ़ाइल किसी और ने बदल दी'],
+  'adm.edit.conflictMsg': [
+    'It changed after you opened it, so your changes weren’t saved. Load the latest version, then make your changes again.',
+    'आपके खोलने के बाद इसमें बदलाव हुआ, इसलिए आपके बदलाव सहेजे नहीं गए। नया संस्करण लोड करें और फिर से बदलाव करें।',
+  ],
+  'adm.edit.loadLatest': ['Load the latest', 'नया संस्करण लोड करें'],
   'adm.edit.sec.basics': ['Basics', 'बुनियादी जानकारी'],
   'adm.edit.sec.practice': ['Practice and fees', 'प्रैक्टिस और शुल्क'],
   'adm.edit.sec.about': ['About', 'परिचय'],

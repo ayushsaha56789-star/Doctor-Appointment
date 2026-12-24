@@ -1,11 +1,14 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { type AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, type ValidationErrors, type ValidatorFn, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { isApiError } from '@core/api/api-error';
+import { BackendService } from '@core/api/backend.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
-import type { ConsultMode, DayKey, Doctor, PortraitBg, PortraitFacialHair, PortraitHair, PortraitHairColor, PortraitSeed, WeeklySchedule } from '@models';
+import type { ConsultMode, DayKey, Doctor, L10n, PortraitBg, PortraitFacialHair, PortraitHair, PortraitHairColor, PortraitSeed, WeeklySchedule } from '@models';
+import { type AdminDoctor, type AdminDoctorForm, AdminService } from '@services/admin.service';
 import { DEMO_PASSWORD } from '@services/auth.service';
 import { ApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
@@ -16,8 +19,11 @@ import { FieldError } from '@shared/ui/field-error';
 import { Icon } from '@shared/ui/icon';
 import { PageHeader } from '@shared/ui/page-header';
 import { Segmented } from '@shared/ui/segmented';
+import { Skeleton } from '@shared/ui/skeleton';
 import { StatusBadge } from '@shared/ui/status-badge';
 import { type DoctorAction, injectDoctorActions } from './admin-doctor-actions';
+import { AdminLoadFailed } from './admin-load-failed';
+import { serverList } from './admin-server';
 import './admin-doctors.i18n';
 
 const WEEK: readonly DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -47,16 +53,20 @@ const someDay: ValidatorFn = (g: AbstractControl): ValidationErrors | null =>
 
 const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 
-/** Admin: add a doctor (with a login) or edit any doctor's profile. */
+/**
+ * Admin: add a doctor (with a login) or edit any doctor's profile. With the server, the
+ * profile is read from and saved to `/api/admin/doctors/{id}`, and a save made after someone
+ * else changed the profile is refused; adding a doctor is only in the browser-only demo.
+ */
 @Component({
   selector: 'me-admin-doctor-edit-page',
-  imports: [ReactiveFormsModule, RouterLink, TPipe, L10nPipe, FORMAT_PIPES, DoctorPortrait, EmptyState, FieldError, Icon, PageHeader, Segmented, StatusBadge],
+  imports: [ReactiveFormsModule, RouterLink, TPipe, L10nPipe, FORMAT_PIPES, AdminLoadFailed, DoctorPortrait, EmptyState, FieldError, Icon, PageHeader, Segmented, Skeleton, StatusBadge],
   styleUrl: './admin.scss',
   template: `
     <div class="container">
       <me-page-header
         [title]="(isNew() ? 'adm.edit.titleNew' : 'adm.edit.titleEdit') | t"
-        [description]="notFound() ? '' : ((isNew() ? 'adm.edit.descNew' : 'adm.edit.descEdit') | t)"
+        [description]="notFound() || newOff() ? '' : ((isNew() ? 'adm.edit.descNew' : 'adm.edit.descEdit') | t)"
         [eyebrow]="'adm.eyebrow' | t"
         [icon]="isNew() ? 'user-plus' : 'pencil'"
         tone="teal"
@@ -71,7 +81,27 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
         <me-empty-state icon="search-x" tone="amber" [title]="'adm.edit.notFound' | t" [message]="'adm.edit.notFoundMsg' | t">
           <a class="btn btn-primary" routerLink="/admin/doctors"><me-icon name="arrow-left" />{{ 'adm.edit.backToList' | t }}</a>
         </me-empty-state>
+      } @else if (newOff()) {
+        <me-empty-state icon="user-plus" tone="blue" [title]="'adm.edit.newOff' | t" [message]="'adm.edit.newOffMsg' | t">
+          <a class="btn btn-primary" routerLink="/admin/doctors"><me-icon name="arrow-left" />{{ 'adm.edit.backToList' | t }}</a>
+        </me-empty-state>
+      } @else if (loadFailed()) {
+        <me-admin-load-failed (retry)="server.reload()" />
+      } @else if (waiting()) {
+        <div class="card" aria-busy="true"><me-skeleton variant="list" [count]="8" /></div>
       } @else {
+        @if (conflict()) {
+          <div class="alert warning conflict" role="alert">
+            <me-icon name="triangle-alert" [size]="18" />
+            <div>
+              <strong>{{ 'adm.edit.conflict' | t }}</strong>
+              <p>{{ 'adm.edit.conflictMsg' | t }}</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm alert-action" (click)="loadLatest()">
+              <me-icon name="refresh-cw" [size]="15" />{{ 'adm.edit.loadLatest' | t }}
+            </button>
+          </div>
+        }
         <form class="edit" [formGroup]="form" (ngSubmit)="save()" novalidate>
           <div class="main">
             <!-- Basics -->
@@ -260,6 +290,8 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
               </div>
               @if (submitted() && c.schedule.errors?.['noDays']) {
                 <p class="field-error" role="alert"><me-icon name="circle-alert" [size]="15" />{{ 'adm.edit.noDays' | t }}</p>
+              } @else if (serverError(c.schedule); as msg) {
+                <p class="field-error" role="alert"><me-icon name="circle-alert" [size]="15" />{{ msg }}</p>
               }
             </section>
 
@@ -366,7 +398,7 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
                 <span class="badge warning dot unsaved" animate.enter="anim-fade-in">{{ 'adm.edit.unsaved' | t }}</span>
               }
               <a class="btn btn-ghost" routerLink="/admin/doctors">{{ 'common.cancel' | t }}</a>
-              <button type="submit" class="btn btn-primary" [disabled]="saving()" [attr.aria-busy]="saving()">
+              <button type="submit" class="btn btn-primary" [disabled]="saving() || conflict()" [attr.aria-busy]="saving()">
                 @if (saving()) {
                   <span class="spinner sm" aria-hidden="true"></span>{{ 'adm.saving' | t }}
                 } @else {
@@ -433,6 +465,13 @@ const pick = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list
   `,
   styles: `
     @use 'mixins' as *;
+    .conflict {
+      margin-bottom: 1.25rem;
+      align-items: center;
+      p {
+        margin: 0.15rem 0 0;
+      }
+    }
     .edit {
       display: grid;
       gap: 1.25rem;
@@ -749,7 +788,10 @@ export class AdminDoctorEditPage {
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly actions = injectDoctorActions();
+  private readonly admin = inject(AdminService);
+  private readonly injector = inject(Injector);
+  private readonly actions = injectDoctorActions((d) => this.statusChanged(d));
+  protected readonly api = inject(BackendService).isApi;
 
   protected readonly week = WEEK;
   protected readonly modes = MODES;
@@ -765,6 +807,24 @@ export class AdminDoctorEditPage {
 
   protected readonly submitted = signal(false);
   protected readonly saving = signal(false);
+  /** With the server: a save was refused because the profile changed since it was read. */
+  protected readonly conflict = signal(false);
+
+  /** With the server: the doctor as last read (the one before stays while the next loads). */
+  protected readonly server = serverList(
+    () => {
+      const id = this.id();
+      return this.api() && id ? { id } : null;
+    },
+    (q) => this.admin.doctor(String(q['id'])),
+  );
+  /** With the server: every specialization, hidden ones too. */
+  private readonly serverSpecs = serverList(
+    () => (this.api() && this.id() ? {} : null),
+    () => this.admin.specializations(),
+  );
+  /** With the server: the version the form was filled from, which a save sends back. */
+  private version: number | null = null;
 
   private day(on = false, start = '09:00', end = '17:00') {
     return this.fb.group({ on, start, end }, { validators: dayRange });
@@ -830,11 +890,23 @@ export class AdminDoctorEditPage {
   });
 
   protected readonly isNew = computed(() => !this.id());
-  protected readonly doctor = computed(() => {
+  protected readonly doctor = computed<Doctor | AdminDoctor | undefined>(() => {
     const id = this.id();
-    return id ? this.doctors.byId(id) : undefined;
+    if (!id) return undefined;
+    if (!this.api()) return this.doctors.byId(id);
+    const d = this.server.value();
+    return d?.id === id ? d : undefined;
   });
-  protected readonly notFound = computed(() => !!this.id() && !this.doctor());
+  protected readonly notFound = computed(() => {
+    if (!this.id() || this.doctor()) return false;
+    if (!this.api()) return true;
+    const err = this.server.error();
+    return isApiError(err) && err.code === 'not-found';
+  });
+  /** With the server, adding a doctor (with a login) isn't offered yet. */
+  protected readonly newOff = computed(() => this.api() && this.isNew());
+  protected readonly loadFailed = computed(() => this.api() && !!this.id() && !this.doctor() && this.server.failed() && !this.notFound());
+  protected readonly waiting = computed(() => this.api() && !!this.id() && !this.doctor() && !this.server.failed());
   protected readonly busy = computed(() => {
     const d = this.doctor();
     return !!d && this.actions.busy().has(d.id);
@@ -852,10 +924,17 @@ export class AdminDoctorEditPage {
   ]);
   protected readonly slotOptions = computed(() => ['15', '20', '30'].map((n) => ({ value: n, label: this.i18n.t('adm.edit.minutes', { n }) })));
 
-  protected readonly specOptions = computed(() =>
-    [...this.doctors.allSpecializations()].sort((a, b) => this.i18n.l(a.name).localeCompare(this.i18n.l(b.name))),
+  private readonly specs = computed<readonly { id: string; name: L10n }[]>(() =>
+    this.api() ? (this.serverSpecs.value() ?? []) : this.doctors.allSpecializations(),
   );
-  protected readonly hospitalOptions = computed(() => [...this.doctors.hospitals()].sort((a, b) => a.name.localeCompare(b.name)));
+  protected readonly specOptions = computed(() => [...this.specs()].sort((a, b) => this.i18n.l(a.name).localeCompare(this.i18n.l(b.name))));
+  /** Every hospital, and the doctor's own even if the list doesn't have it. */
+  protected readonly hospitalOptions = computed(() => {
+    const list = this.doctors.hospitals().map((h) => ({ id: h.id, name: h.name, city: h.city }));
+    const d = this.doctor();
+    if (d && 'hospitalName' in d && !list.some((h) => h.id === d.hospitalId)) list.push({ id: d.hospitalId, name: d.hospitalName, city: d.hospitalCity });
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  });
   protected readonly languageOptions = computed(() => {
     const extra = this.doctors.all().flatMap((d) => d.languages);
     const chosen = this.v().languages;
@@ -863,9 +942,9 @@ export class AdminDoctorEditPage {
   });
 
   protected readonly displayName = computed(() => normaliseName(this.v().name) || 'Dr. …');
-  protected readonly previewSpec = computed(() => this.i18n.l(this.doctors.specialization(this.v().specializationId)?.name) || '—');
+  protected readonly previewSpec = computed(() => this.i18n.l(this.specs().find((s) => s.id === this.v().specializationId)?.name) || '—');
   protected readonly previewHospital = computed(() => {
-    const h = this.doctors.hospital(this.v().hospitalId);
+    const h = this.hospitalOptions().find((o) => o.id === this.v().hospitalId);
     return h ? `${h.name}, ${h.city}` : '';
   });
   /** First working day, offered as the source for "copy hours to all days". */
@@ -902,7 +981,9 @@ export class AdminDoctorEditPage {
     this.tick.update((n) => n + 1);
   }
 
-  private load(d: Doctor | undefined): void {
+  private load(d: Doctor | AdminDoctor | undefined): void {
+    this.version = d && 'version' in d ? d.version : null;
+    this.conflict.set(false);
     if (!d) {
       this.shuffle();
       this.syncVideoFee(this.c.modes.value);
@@ -945,6 +1026,13 @@ export class AdminDoctorEditPage {
     this.syncVideoFee(d.modes);
     this.form.markAsPristine();
     this.form.markAsUntouched();
+  }
+
+  /** What the server said about a group of fields (the schedule), if anything. */
+  protected serverError(ctrl: AbstractControl): string | null {
+    this.tick();
+    const e = ctrl.errors?.['server'] as { message?: string } | undefined;
+    return e?.message ?? null;
   }
 
   protected showErr(ctrl: AbstractControl): boolean {
@@ -995,8 +1083,24 @@ export class AdminDoctorEditPage {
     this.c.portrait.markAsDirty();
   }
 
-  protected act(d: Doctor, action: DoctorAction): void {
+  protected act(d: Doctor | AdminDoctor, action: DoctorAction): void {
     void this.actions.run(d, action);
+  }
+
+  /**
+   * With the server, after a status change (or a refusal): the status shown is read again.
+   * A change of status counts as a change of the profile, so the form's version moves on
+   * with it, unless someone else changed the profile too (then a save is refused).
+   */
+  private statusChanged(saved?: AdminDoctor): void {
+    if (saved && this.version !== null && saved.version <= this.version + 1) this.version = saved.version;
+    this.server.reload();
+  }
+
+  /** After a refused save: fills the form again from the profile as it is now. */
+  protected loadLatest(): void {
+    this.loadedFor = null;
+    this.server.reload();
   }
 
   protected async save(): Promise<void> {
@@ -1045,7 +1149,18 @@ export class AdminDoctorEditPage {
 
     this.saving.set(true);
     try {
-      if (current) {
+      if (current && this.api()) {
+        // As the server takes it: a Hindi bio left blank uses the English one.
+        const { bio, videoFee, ...rest } = profile;
+        const form: AdminDoctorForm = { ...rest, videoFee: videoFee ?? null, bioEn: bio.en, bioHi: v.bioHi.trim() || undefined };
+        const saved = await this.admin.updateDoctor(current.id, form, this.version ?? ('version' in current ? current.version : 0));
+        this.version = saved.version;
+        this.server.reload();
+        if (saved.status === 'active') void this.doctors.loadProfile(saved.id).catch(() => undefined);
+        this.form.markAsPristine();
+        this.tick.update((n) => n + 1);
+        this.toast.success(this.i18n.t('adm.edit.saved'), saved.name);
+      } else if (current) {
         await this.doctors.update(current.id, profile);
         this.form.markAsPristine();
         this.tick.update((n) => n + 1);
@@ -1062,6 +1177,13 @@ export class AdminDoctorEditPage {
         void this.router.navigate(['/admin/doctors'], { queryParams: { q: created.name.replace(/^Dr\.?\s*/i, '') } });
       }
     } catch (err) {
+      if (isApiError(err) && err.code === 'conflict') {
+        // The notice at the top says what happened and offers the latest version.
+        this.conflict.set(true);
+        afterNextRender(() => this.host.nativeElement.querySelector('.conflict')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), { injector: this.injector });
+        return;
+      }
+      if (isApiError(err) && err.code === 'validation-failed') this.showServerErrors(err.fields);
       if (err instanceof ApiError && err.code === 'email-taken') {
         this.c.email.setErrors({ taken: { message: this.i18n.l(err.text) } });
         this.focusFirstError();
@@ -1070,6 +1192,17 @@ export class AdminDoctorEditPage {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** Puts the server's message for each field on its control, for a field the form has. */
+  private showServerErrors(fields: Record<string, string>): void {
+    const controls = this.form.controls as Record<string, AbstractControl>;
+    for (const [field, message] of Object.entries(fields)) {
+      controls[field.split('.')[0]]?.setErrors({ server: { message } });
+    }
+    this.tick.update((n) => n + 1);
+    // The fields are marked invalid on the next render.
+    afterNextRender(() => this.focusFirstError(), { injector: this.injector });
   }
 
   private focusFirstError(): void {

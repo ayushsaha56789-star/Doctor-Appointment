@@ -15,6 +15,8 @@ export interface ServerList<T> {
   readonly loading: Signal<boolean>;
   /** The last read failed (the banner says when the server can't be reached). */
   readonly failed: Signal<boolean>;
+  /** Why the last read failed, until a read succeeds. */
+  readonly error: Signal<unknown>;
   /** Reads the same query again (after a change). */
   reload(): void;
 }
@@ -29,6 +31,7 @@ export function serverList<T>(query: () => AdminQuery | null, load: (q: AdminQue
   const value = signal<T | undefined>(undefined);
   const loading = signal(false);
   const failed = signal(false);
+  const error = signal<unknown>(undefined);
   const again = signal(0);
   let lastSearch: unknown;
 
@@ -46,11 +49,13 @@ export function serverList<T>(query: () => AdminQuery | null, load: (q: AdminQue
           if (stop.signal.aborted) return;
           value.set(v);
           failed.set(false);
+          error.set(undefined);
           loading.set(false);
         },
         (err: unknown) => {
           if (stop.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return;
           failed.set(true);
+          error.set(err);
           loading.set(false);
         },
       );
@@ -62,7 +67,13 @@ export function serverList<T>(query: () => AdminQuery | null, load: (q: AdminQue
   });
 
   inject(DestroyRef).onDestroy(inject(ServerStatus).onBack(() => again.update((n) => n + 1)));
-  return { value: value.asReadonly(), loading: loading.asReadonly(), failed: failed.asReadonly(), reload: () => again.update((n) => n + 1) };
+  return {
+    value: value.asReadonly(),
+    loading: loading.asReadonly(),
+    failed: failed.asReadonly(),
+    error: error.asReadonly(),
+    reload: () => again.update((n) => n + 1),
+  };
 }
 
 /**

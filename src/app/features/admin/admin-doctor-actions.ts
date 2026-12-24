@@ -5,7 +5,7 @@ import { I18nService } from '@core/i18n/i18n.service';
 import { BackendService } from '@core/api/backend.service';
 import { ToastService } from '@core/toast.service';
 import type { DoctorStatus, ID } from '@models';
-import { AdminService } from '@services/admin.service';
+import { type AdminDoctor, AdminService } from '@services/admin.service';
 import { ApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
 import './admin-doctors.i18n';
@@ -15,10 +15,11 @@ export type DoctorAction = 'verify' | 'reject' | 'deactivate' | 'reactivate';
 /**
  * Verify / reject / deactivate / reactivate a doctor with a confirm dialog,
  * a per-doctor busy flag and a toast. With the server, `changed` is called after
- * each change (and after a refusal, which may mean the list is out of date), so
- * the page can read its list again. Call in an injection context.
+ * each change, with the doctor as the server now has them, and after a refusal
+ * (which may mean the list is out of date) without one, so the page can read its
+ * list again. Call in an injection context.
  */
-export function injectDoctorActions(changed?: () => void) {
+export function injectDoctorActions(changed?: (doctor?: AdminDoctor) => void) {
   const doctors = inject(DoctorService);
   const admin = inject(AdminService);
   const backend = inject(BackendService);
@@ -56,8 +57,9 @@ export function injectDoctorActions(changed?: () => void) {
     });
     if (!ok) return false;
     setBusy(doctor.id, true);
+    let saved: AdminDoctor | undefined;
     try {
-      if (backend.isApi()) await admin.setDoctorStatus(doctor.id, spec.status);
+      if (backend.isApi()) saved = await admin.setDoctorStatus(doctor.id, spec.status);
       else await doctors.setStatus(doctor.id, spec.status);
       const name = doctor.name;
       if (spec.status === 'active') {
@@ -76,7 +78,7 @@ export function injectDoctorActions(changed?: () => void) {
       return false;
     } finally {
       setBusy(doctor.id, false);
-      if (backend.isApi()) changed?.();
+      if (backend.isApi()) changed?.(saved);
     }
   }
 
