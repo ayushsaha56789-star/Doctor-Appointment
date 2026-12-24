@@ -30,4 +30,6 @@ export interface Prescription {
   tests: string[];
   followUpDate?: ISODate;
   notes?: string;
+  /** With the server: the booking code of the visit it was written at. */
+  code?: string;
 }

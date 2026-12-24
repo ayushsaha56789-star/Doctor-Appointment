@@ -15,6 +15,7 @@ import type {
 } from '@models';
 import { AppointmentService } from '@services/appointment.service';
 import { AuthService } from '@services/auth.service';
+import { ClinicalService } from '@services/clinical.service';
 import { DoctorService } from '@services/doctor.service';
 import { PatientService } from '@services/patient.service';
 import { RecordService } from '@services/record.service';
@@ -77,6 +78,7 @@ export class ClinicalData {
   private readonly patients = inject(PatientService);
   private readonly records = inject(RecordService);
   private readonly doctors = inject(DoctorService);
+  private readonly clinical = inject(ClinicalService);
   private readonly clock = inject(ClockService);
 
   readonly doctor = this.auth.doctor;
@@ -141,7 +143,7 @@ export class ClinicalData {
     const a = this.appts.byId(rx.appointmentId);
     const who = this.basics(rx.patientId, rx.memberId);
     return {
-      code: a?.code,
+      code: a?.code ?? rx.code,
       date: rx.date,
       patientName: rx.patientName,
       age: who?.age,
@@ -160,30 +162,48 @@ export class ClinicalData {
   /** Age and gender of an account holder or family member. */
   basics(patientId: ID, memberId?: ID): { age: number; gender: Gender } | undefined {
     const now = new Date(this.clock.now());
-    if (memberId) {
-      const m = this.patients.member(memberId);
-      return m ? { age: ageFrom(m.dob, now), gender: m.gender } : undefined;
-    }
-    const p = this.patients.byId(patientId);
-    return p ? { age: ageFrom(p.dob, now), gender: p.gender } : undefined;
+    const p = memberId ? this.patients.member(memberId) : this.patients.byId(patientId);
+    // With the server the doctor's patients are not in the cache, but their summaries are.
+    const who = p ?? this.clinical.summary(personKey(patientId, memberId));
+    return who ? { age: ageFrom(who.dob, now), gender: who.gender } : undefined;
   }
 
   private build(key: string, bookings: Appointment[]): ClinicalPerson | null {
     const first = bookings[0];
-    const owner = this.patients.byId(first.patientId);
-    if (!owner) return null;
-    const member = first.memberId ? this.patients.member(first.memberId) : undefined;
     const now = new Date(this.clock.now());
     const completed = bookings.filter((a) => a.status === 'completed');
     const upcoming = bookings.filter((a) => this.appts.isUpcoming(a));
     const base = {
       key,
-      patientId: owner.id,
+      patientId: first.patientId,
       bookings,
       visits: completed.length,
       lastVisit: completed[0],
       nextVisit: upcoming[upcoming.length - 1],
     };
+    const owner = this.patients.byId(first.patientId);
+    if (!owner) {
+      // With the server: the person's details come from the doctor's patient summaries.
+      const s = this.clinical.summary(key);
+      if (!s) return null;
+      return {
+        ...base,
+        memberId: s.memberId,
+        name: s.name,
+        gender: s.gender,
+        dob: s.dob,
+        age: ageFrom(s.dob, now),
+        relation: s.relation,
+        ownerName: s.ownerName,
+        bloodGroup: s.bloodGroup,
+        allergies: s.allergies ?? [],
+        conditions: s.conditions ?? [],
+        medications: s.medications ?? [],
+        phone: s.phone,
+        city: s.city,
+      };
+    }
+    const member = first.memberId ? this.patients.member(first.memberId) : undefined;
     if (first.memberId) {
       return {
         ...base,

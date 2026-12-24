@@ -4,12 +4,14 @@ import { ClockService } from '@core/clock.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import type { Prescription } from '@models';
 import { AppointmentService } from '@services/appointment.service';
+import { ClinicalService } from '@services/clinical.service';
 import { DateLabelPipe } from '@shared/pipes/format.pipes';
 import { EmptyState } from '@shared/ui/empty-state';
 import { Icon } from '@shared/ui/icon';
 import { PageHeader } from '@shared/ui/page-header';
 import { Pagination } from '@shared/ui/pagination';
 import { SearchInput } from '@shared/ui/search-input';
+import { Skeleton } from '@shared/ui/skeleton';
 import { StatCard } from '@shared/ui/stat-card';
 import { addDays } from '@shared/utils/dates';
 import { ClinicalData, RxDoc } from './clinical-data';
@@ -22,7 +24,7 @@ const PAGE_SIZE = 10;
 /** /doctor/prescriptions — every prescription the signed-in doctor wrote. */
 @Component({
   selector: 'me-doctor-prescriptions-page',
-  imports: [RouterLink, TPipe, DateLabelPipe, EmptyState, Icon, PageHeader, Pagination, SearchInput, StatCard, ClinicalRxPreview],
+  imports: [RouterLink, TPipe, DateLabelPipe, EmptyState, Icon, PageHeader, Pagination, SearchInput, Skeleton, StatCard, ClinicalRxPreview],
   template: `
     <div class="container">
       <me-page-header [title]="'drc.rxList.title' | t" [description]="'drc.rxList.desc' | t" icon="pill" />
@@ -68,11 +70,21 @@ const PAGE_SIZE = 10;
       </section>
 
       <p class="muted small count" aria-live="polite">
-        {{ (filtered().length === 1 ? 'common.oneResult' : 'common.results') | t: { n: filtered().length } }}
+        @if (read()) {
+          {{ (filtered().length === 1 ? 'common.oneResult' : 'common.results') | t: { n: filtered().length } }}
+        }
       </p>
 
-      <div id="rx-results">
-        @if (!filtered().length) {
+      <div id="rx-results" [attr.aria-busy]="!read() && !readFailed()">
+        @if (!read()) {
+          @if (readFailed()) {
+            <me-empty-state icon="circle-alert" [title]="'drc.rxList.loadFailed' | t" [message]="'drc.rxList.loadFailedMsg' | t">
+              <button type="button" class="btn btn-soft" (click)="retry()">{{ 'common.retry' | t }}</button>
+            </me-empty-state>
+          } @else {
+            <me-skeleton variant="list" [count]="4" />
+          }
+        } @else if (!filtered().length) {
           <me-empty-state
             [icon]="all().length ? 'search-x' : 'pill'"
             [title]="(all().length ? 'empty.noResults' : 'drc.rxList.emptyTitle') | t"
@@ -289,6 +301,10 @@ const PAGE_SIZE = 10;
 export class DoctorPrescriptionsPage {
   protected readonly data = inject(ClinicalData);
   private readonly appts = inject(AppointmentService);
+  private readonly clinical = inject(ClinicalService);
+  /** With the server: the list shows once the prescriptions have been read. */
+  protected readonly read = this.clinical.prescriptionsRead;
+  protected readonly readFailed = this.clinical.prescriptionsFailed;
   private readonly clock = inject(ClockService);
 
   protected readonly pageSize = PAGE_SIZE;
@@ -341,7 +357,11 @@ export class DoctorPrescriptionsPage {
   });
 
   protected code(rx: Prescription): string | undefined {
-    return this.appts.byId(rx.appointmentId)?.code;
+    return this.appts.byId(rx.appointmentId)?.code ?? rx.code;
+  }
+
+  protected retry(): void {
+    void this.clinical.loadPrescriptions().catch(() => undefined);
   }
 
   protected matches(name: string): boolean {

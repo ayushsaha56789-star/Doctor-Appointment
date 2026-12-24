@@ -1,7 +1,7 @@
-import { Injectable, computed, effect, inject, untracked } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import { BackendService } from '@core/api/backend.service';
-import type { ConsultationNote, ID, ISODate, ISODateTime, MedicineTiming, Prescription, TimeHM, Vitals } from '@models';
+import type { BloodGroup, ConsultationNote, Gender, ID, ISODate, ISODateTime, MedicineTiming, Prescription, Relation, TimeHM, Vitals } from '@models';
 import type { NoteInput, PrescriptionInput } from './appointment.service';
 import { AuthService } from './auth.service';
 import { DbService, isApiError } from './db.service';
@@ -83,12 +83,44 @@ interface PrescriptionPage {
   total: number;
 }
 
+/** Someone the doctor has a booking with (an account holder or a family member), as the server sums them up. */
+export interface PatientSummaryView {
+  /** `patientId` or `patientId~memberId`. */
+  key: string;
+  patientId: ID;
+  memberId?: ID;
+  name: string;
+  gender: Gender;
+  dob: ISODate;
+  age: number;
+  relation?: Relation;
+  ownerName?: string;
+  bloodGroup?: BloodGroup;
+  allergies?: string[];
+  conditions?: string[];
+  medications?: string[];
+  phone?: string;
+  city?: string;
+  bookings: number;
+  visits: number;
+  lastVisit?: VisitRef;
+  nextVisit?: VisitRef;
+}
+
+interface PatientPage {
+  items: PatientSummaryView[];
+  page: number;
+  size: number;
+  total: number;
+}
+
 /** A cached note or prescription keeps the version to send back when saving. */
 type Versioned<T> = T & { version?: number };
 
-const DOCTOR_RX_PAGE = 50;
+/** The largest page the doctor's lists allow. */
+const DOCTOR_PAGE = 50;
 /** Enough for any demo doctor; a longer list stops here rather than read for ever. */
-const DOCTOR_RX_MAX_PAGES = 20;
+const DOCTOR_MAX_PAGES = 20;
 
 /**
  * Consultation notes, prescriptions and follow-ups with the server (?api=1). The appointment
@@ -104,36 +136,81 @@ export class ClinicalService {
 
   private readonly doctorId = computed(() => this.auth.doctor()?.id);
   private readonly patientId = computed(() => this.auth.patient()?.id);
+  private readonly signedInId = computed(() => this.doctorId() ?? this.patientId());
+
+  /** Whose prescriptions are in the cache (the doctor's or the patient's id). */
+  private readonly rxReadFor = signal<ID | null>(null);
+  /** True once the signed-in doctor's or patient's prescriptions have been read (always, without the server). */
+  readonly prescriptionsRead = computed(() => !this.backend.isApi() || (!!this.signedInId() && this.rxReadFor() === this.signedInId()));
+  readonly prescriptionsFailed = signal(false);
+
+  /** With the server: the signed-in doctor's patients, by key, for their age, gender and health details. */
+  private readonly summaries = signal<{ doctorId: ID; byKey: ReadonlyMap<string, PatientSummaryView> } | null>(null);
 
   constructor() {
-    // With the server: the prescriptions the signed-in doctor wrote, or the patient's own,
-    // read once per sign-in (records, reminders and the clinical pages look them up by id).
+    // With the server: the prescriptions the signed-in doctor wrote, or the patient's own, read
+    // once per sign-in (records, reminders and the clinical pages look them up by id). A doctor's
+    // patients are read too: their details are not in the cache.
     effect(() => {
       const doctorId = this.doctorId();
       const patientId = this.patientId();
       if (!this.backend.isApi() || (!doctorId && !patientId)) return;
-      untracked(() => void this.loadPrescriptions().catch((err) => console.warn('[MediEase] Could not load the prescriptions', err)));
+      untracked(() => {
+        void this.loadPrescriptions().catch((err) => console.warn('[MediEase] Could not load the prescriptions', err));
+        if (doctorId) void this.loadPatients().catch((err) => console.warn('[MediEase] Could not load the patients', err));
+      });
     });
+  }
+
+  /** With the server: one of the signed-in doctor's patients by key (`patientId` or `patientId~memberId`). */
+  summary(key: string): PatientSummaryView | undefined {
+    const s = this.summaries();
+    return s && s.doctorId === this.doctorId() ? s.byKey.get(key) : undefined;
+  }
+
+  /** With the server: reads everyone with a booking with the signed-in doctor. */
+  async loadPatients(): Promise<void> {
+    const doctorId = this.doctorId();
+    if (!this.backend.isApi() || !doctorId) return;
+    const views: PatientSummaryView[] = [];
+    for (let page = 0; page < DOCTOR_MAX_PAGES; page++) {
+      const got = await this.api.get<PatientPage>('/api/doctor/patients', { query: { show: 'all', page, size: DOCTOR_PAGE } });
+      views.push(...got.items);
+      if (!got.items.length || views.length >= got.total) break;
+    }
+    if (this.doctorId() === doctorId) this.summaries.set({ doctorId, byKey: new Map(views.map((v) => [v.key, v])) });
   }
 
   /** With the server: reads the signed-in doctor's or patient's prescriptions into the cache. */
   async loadPrescriptions(): Promise<void> {
     if (!this.backend.isApi()) return;
+    this.prescriptionsFailed.set(false);
+    try {
+      await this.readPrescriptions();
+    } catch (err) {
+      this.prescriptionsFailed.set(true);
+      throw err;
+    }
+  }
+
+  private async readPrescriptions(): Promise<void> {
     const doctorId = this.doctorId();
     const patientId = this.patientId();
     if (doctorId) {
       const views: PrescriptionView[] = [];
-      for (let page = 0; page < DOCTOR_RX_MAX_PAGES; page++) {
-        const got = await this.api.get<PrescriptionPage>('/api/doctor/prescriptions', { query: { page, size: DOCTOR_RX_PAGE } });
+      for (let page = 0; page < DOCTOR_MAX_PAGES; page++) {
+        const got = await this.api.get<PrescriptionPage>('/api/doctor/prescriptions', { query: { page, size: DOCTOR_PAGE } });
         views.push(...got.items);
         if (!got.items.length || views.length >= got.total) break;
       }
       if (this.doctorId() !== doctorId) return;
       this.db.update('prescriptions', (all) => [...views.map(toPrescription), ...all.filter((p) => p.doctorId !== doctorId)]);
+      this.rxReadFor.set(doctorId);
     } else if (patientId) {
       const views = await this.api.get<PrescriptionView[]>('/api/patient/prescriptions');
       if (this.patientId() !== patientId) return;
       this.db.update('prescriptions', (all) => [...views.map(toPrescription), ...all.filter((p) => p.patientId !== patientId)]);
+      this.rxReadFor.set(patientId);
     }
   }
 

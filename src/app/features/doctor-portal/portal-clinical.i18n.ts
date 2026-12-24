@@ -276,6 +276,8 @@ registerDict({
   'drc.rxList.to': ['To', 'तक'],
   'drc.rxList.emptyTitle': ['No prescriptions yet', 'अभी कोई पर्चा नहीं'],
   'drc.rxList.emptyMsg': ['Prescriptions you write during a consult appear here.', 'परामर्श के दौरान लिखे पर्चे यहाँ दिखेंगे।'],
+  'drc.rxList.loadFailed': ['Couldn’t load your prescriptions', 'आपके पर्चे लोड नहीं हो सके'],
+  'drc.rxList.loadFailedMsg': ['Check your connection, then try again.', 'अपना कनेक्शन जाँचें, फिर से कोशिश करें।'],
   'drc.rxList.toAppts': ['Go to appointments', 'अपॉइंटमेंट पर जाएँ'],
   'drc.rxList.more': ['+{n} more', '+{n} और'],
   'drc.rxList.adviceOnly': ['Advice only, no medicines', 'केवल सलाह, कोई दवा नहीं'],
