@@ -15,7 +15,9 @@ import com.jayway.jsonpath.JsonPath;
 import com.mediease.auth.AccountStatusCache;
 import com.mediease.common.api.L10n;
 import com.mediease.support.IntegrationTest;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,6 +39,9 @@ class NotificationApiTest extends IntegrationTest {
 
     @Autowired
     private Notifications notifications;
+
+    @Autowired
+    private Clock clock;
 
     @Autowired
     private NotificationStreams streams;
@@ -62,6 +67,7 @@ class NotificationApiTest extends IntegrationTest {
         String user = newPatient();
         String first = push(user, Notifications.Type.APPOINTMENT, "Booked");
         String second = push(user, Notifications.Type.PAYMENT, "Paid");
+        nextTick();
         notifications.push(user, Notifications.Type.APPOINTMENT, L10n.of("Starts soon", "जल्द शुरू"),
                 L10n.of("Body", "विवरण"), "/patient/appointments", true);
         String third = latestId(user);
@@ -327,8 +333,21 @@ class NotificationApiTest extends IntegrationTest {
     }
 
     private String push(String userId, Notifications.Type type, String title) {
+        nextTick();
         notifications.push(userId, type, L10n.of(title, title), L10n.of("Body", "विवरण"), null);
         return latestId(userId);
+    }
+
+    /**
+     * Waits until the clock has moved on, so the next notification is newer than the last. On
+     * Windows the system clock can tick only every few milliseconds, and two notifications from the
+     * same tick would be ordered by their random ids.
+     */
+    private void nextTick() {
+        Instant start = clock.instant();
+        while (!clock.instant().isAfter(start)) {
+            Thread.onSpinWait();
+        }
     }
 
     private String latestId(String userId) {

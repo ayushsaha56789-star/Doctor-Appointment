@@ -119,6 +119,9 @@ class FoundationApiTest extends IntegrationTest {
     @Test
     void faqsAreFilteredByRole() throws Exception {
         mvc.perform(get("/api/content/faqs")).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(14)));
+        mvc.perform(get("/api/content/faqs"))
+                .andExpect(jsonPath("$[?(@.id == 'faq9')].a.en", everyItem(containsString("goes straight between you and the doctor"))))
+                .andExpect(jsonPath("$[?(@.id == 'faq9')].aRelay", hasSize(0)));
         mvc.perform(get("/api/content/faqs").param("role", "patient")).andExpect(jsonPath("$", hasSize(16)));
         mvc.perform(get("/api/content/faqs").param("role", "doctor")).andExpect(jsonPath("$", hasSize(15)));
         mvc.perform(get("/api/content/faqs").param("role", "admin")).andExpect(jsonPath("$", hasSize(14)));

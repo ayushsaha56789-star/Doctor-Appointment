@@ -1,10 +1,13 @@
 package com.mediease.content;
 
 import com.mediease.auth.Role;
+import com.mediease.video.VideoProperties;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.core.io.ClassPathResource;
@@ -14,6 +17,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Help-center FAQs, health tips and testimonials. They are static, bilingual and shipped with the
  * backend ({@code resources/content/*.json}, exported from the prototype), so they are read once.
+ *
+ * <p>An FAQ's {@code aRelay} is its answer when video calls can go through a TURN relay; it replaces
+ * {@code a} then, and is never sent itself.
  */
 @Service
 public class ContentService {
@@ -22,8 +28,9 @@ public class ContentService {
     private final List<Map<String, Object>> tips;
     private final List<Map<String, Object>> testimonials;
 
-    public ContentService(JsonMapper jsonMapper) {
-        this.faqs = read(jsonMapper, "content/faqs.json");
+    public ContentService(JsonMapper jsonMapper, VideoProperties video) {
+        boolean relay = video.turnUrl() != null;
+        this.faqs = read(jsonMapper, "content/faqs.json").stream().map(faq -> forRelay(faq, relay)).toList();
         this.tips = read(jsonMapper, "content/tips.json");
         this.testimonials = read(jsonMapper, "content/testimonials.json");
     }
@@ -45,6 +52,18 @@ public class ContentService {
 
     public List<Map<String, Object>> testimonials() {
         return testimonials;
+    }
+
+    private static Map<String, Object> forRelay(Map<String, Object> faq, boolean relay) {
+        if (!faq.containsKey("aRelay")) {
+            return faq;
+        }
+        Map<String, Object> copy = new LinkedHashMap<>(faq);
+        Object relayAnswer = copy.remove("aRelay");
+        if (relay) {
+            copy.put("a", relayAnswer);
+        }
+        return Collections.unmodifiableMap(copy);
     }
 
     @SuppressWarnings("unchecked")
