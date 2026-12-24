@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { BackendService } from '@core/api/backend.service';
 import { ClockService } from '@core/clock.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import type { Appointment, ISODate } from '@models';
+import { type AdminReportRow, AdminService, adminQuery } from '@services/admin.service';
 import { AppointmentService } from '@services/appointment.service';
 import { DoctorService } from '@services/doctor.service';
 import { FORMAT_PIPES } from '@shared/pipes/format.pipes';
@@ -12,9 +14,12 @@ import { Icon } from '@shared/ui/icon';
 import { PageHeader, type Crumb } from '@shared/ui/page-header';
 import { Pagination } from '@shared/ui/pagination';
 import { Segmented, type SegmentOption } from '@shared/ui/segmented';
+import { Skeleton } from '@shared/ui/skeleton';
 import { StatCard } from '@shared/ui/stat-card';
 import { addDays, daysBetween, parseISODate, toISODate } from '@shared/utils/dates';
 import { formatDate, formatNumber } from '@shared/utils/format';
+import { AdminLoadFailed } from './admin-load-failed';
+import { injectServerExport, serverList } from './admin-server';
 import { injectCsvExport } from './admin-utils';
 import './admin.i18n';
 import './admin-reports.i18n';
@@ -56,7 +61,7 @@ function addTo(row: ReportRow, a: Appointment): void {
 
 @Component({
   selector: 'me-reports-page',
-  imports: [TPipe, FORMAT_PIPES, PageHeader, Icon, Segmented, StatCard, ChartView, EmptyState, Pagination],
+  imports: [TPipe, FORMAT_PIPES, AdminLoadFailed, PageHeader, Icon, Segmented, Skeleton, StatCard, ChartView, EmptyState, Pagination],
   template: `
     <div class="container">
       <me-page-header
@@ -67,7 +72,7 @@ function addTo(row: ReportRow, a: Appointment): void {
         tone="blue"
         [crumbs]="crumbs()"
       >
-        <button type="button" class="btn btn-secondary" (click)="exportCsv()" [disabled]="!!range().error">
+        <button type="button" class="btn btn-secondary" (click)="exportCsv()" [disabled]="!!range().error || waiting()">
           <me-icon name="download" />{{ 'adm.exportCsv' | t }}
         </button>
       </me-page-header>
@@ -139,8 +144,13 @@ function addTo(row: ReportRow, a: Appointment): void {
         <div class="card">
           <me-empty-state icon="calendar-x" tone="amber" [title]="'adm.reports.invalidTitle' | t" [message]="range().error!" />
         </div>
+      } @else if (list.failed() && !list.value()) {
+        <me-admin-load-failed (retry)="list.reload()" />
+      } @else if (waiting()) {
+        <me-skeleton variant="stat" [count]="6" />
+        <div class="card chart-card"><me-skeleton variant="text" [count]="6" /></div>
       } @else {
-        <div class="stats">
+        <div class="stats" [attr.aria-busy]="list.loading()">
           @for (s of stats(); track s.key; let i = $index) {
             <me-stat-card
               animate.enter="anim-fade-up"
@@ -156,7 +166,7 @@ function addTo(row: ReportRow, a: Appointment): void {
         </div>
         <p class="sim-line rev-note"><span class="sim-tag">{{ 'adm.simTag' | t }}</span>{{ 'adm.reports.revenueNote' | t }}</p>
 
-        @if (!filtered().length) {
+        @if (!totals().total) {
           <div class="card">
             <me-empty-state icon="calendar-search" [title]="'adm.reports.empty' | t" [message]="'adm.reports.emptyHint' | t" />
           </div>
@@ -179,7 +189,7 @@ function addTo(row: ReportRow, a: Appointment): void {
             <div class="card-head">
               <div>
                 <h2>{{ 'adm.reports.tableTitle' | t }}</h2>
-                @if (group() === 'day') {
+                @if (shownGroup() === 'day') {
                   <p class="muted small note">{{ 'adm.reports.dayNote' | t }}</p>
                 }
               </div>
@@ -187,7 +197,7 @@ function addTo(row: ReportRow, a: Appointment): void {
                 <me-icon name="download" [size]="16" />{{ 'adm.exportCsv' | t }}
               </button>
             </div>
-            <div class="table-wrap rtable">
+            <div class="table-wrap rtable" [attr.aria-busy]="list.loading()">
               <table class="table">
                 <caption class="sr-only">{{ 'adm.reports.tableTitle' | t }} · {{ rangeText() }}</caption>
                 <thead>
@@ -441,7 +451,10 @@ export class ReportsPage {
   private readonly doctors = inject(DoctorService);
   private readonly i18n = inject(I18nService);
   private readonly clock = inject(ClockService);
+  private readonly admin = inject(AdminService);
   private readonly exportRows = injectCsvExport();
+  private readonly exportFromServer = injectServerExport();
+  protected readonly api = inject(BackendService).isApi;
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly preset = signal<Preset>('30');
@@ -499,13 +512,32 @@ export class ReportsPage {
     return this.i18n.t('adm.reports.rangeLine', { from: f, to: formatDate(to, 'medium', lang), n: daysBetween(from, to) + 1 });
   });
 
-  protected readonly filtered = computed(() => {
+  /** With the server: the chosen range and grouping, once the range is valid. */
+  private readonly query = computed(() => {
     const { from, to, error } = this.range();
-    if (error) return [];
+    return this.api() && !error ? adminQuery({ group: this.group(), from, to }) : null;
+  });
+  /** With the server: the report, worked out there (the one before stays while the next loads). */
+  protected readonly list = serverList(
+    () => this.query(),
+    (q, signal) => this.admin.report(q, signal),
+  );
+  /** With the server: the first read is under way. */
+  protected readonly waiting = computed(() => this.api() && !this.list.value());
+
+  /** How the rows on show are grouped: with the server, as in the report last read. */
+  protected readonly shownGroup = computed<Group>(() => (this.api() ? (this.list.value()?.group ?? this.group()) : this.group()));
+
+  /** Without the server: the appointments in the range. */
+  private readonly filtered = computed(() => {
+    const { from, to, error } = this.range();
+    if (error || this.api()) return [];
     return this.appointments.all().filter((a) => a.date >= from && a.date <= to);
   });
 
   protected readonly totals = computed(() => {
+    const report = this.api() ? this.list.value() : undefined;
+    if (report) return this.fromServer(report.totals, this.i18n.t('adm.reports.total'));
     const row = emptyRow('total', this.i18n.t('adm.reports.total'));
     for (const a of this.filtered()) addTo(row, a);
     return row;
@@ -513,11 +545,13 @@ export class ReportsPage {
 
   protected readonly stats = computed(() => {
     const t = this.totals();
-    const fees = this.filtered().reduce((sum, a) => sum + (a.paymentStatus === 'paid' ? a.platformFee : 0), 0);
+    const report = this.api() ? this.list.value() : undefined;
+    const fees = report ? report.platformFees : this.filtered().reduce((sum, a) => sum + (a.paymentStatus === 'paid' ? a.platformFee : 0), 0);
     const pct = (n: number) => (t.total ? Math.round((n / t.total) * 100) : 0);
     const rate = (n: number) => this.i18n.t('adm.reports.rate', { n: pct(n) });
     const { from, to } = this.range();
-    const avg = formatNumber(t.total / Math.max(1, daysBetween(from, to) + 1), this.i18n.lang(), 1);
+    const days = report ? report.days : daysBetween(from, to) + 1;
+    const avg = formatNumber(t.total / Math.max(1, days), this.i18n.lang(), 1);
     return [
       { key: 'total', label: this.i18n.t('adm.reports.sAppointments'), value: t.total, format: 'number' as const, icon: 'calendar-check', tone: 'blue' as const, hint: this.i18n.t('adm.reports.perDay', { n: avg }) },
       { key: 'done', label: this.i18n.t('adm.reports.sCompleted'), value: t.completed, format: 'number' as const, icon: 'circle-check', tone: 'green' as const, hint: rate(t.completed) },
@@ -530,8 +564,13 @@ export class ReportsPage {
 
   /** Every group, in display order (days chronological; others by volume). */
   protected readonly rows = computed<ReportRow[]>(() => {
-    const list = this.filtered();
     const lang = this.i18n.lang();
+    const report = this.api() ? this.list.value() : undefined;
+    if (report) {
+      // Days come as dates, every day of the range; doctors and specializations by volume.
+      return report.rows.map((r) => this.fromServer(r, report.group === 'day' ? formatDate(r.key, 'dayMonth', lang) : this.i18n.l(r.label)));
+    }
+    const list = this.filtered();
     const group = this.group();
     if (group === 'day') {
       const { from, to } = this.range();
@@ -564,22 +603,22 @@ export class ReportsPage {
   });
 
   /** Table rows: empty days are left out. */
-  protected readonly tableRows = computed(() => (this.group() === 'day' ? this.rows().filter((r) => r.total > 0) : this.rows()));
+  protected readonly tableRows = computed(() => (this.shownGroup() === 'day' ? this.rows().filter((r) => r.total > 0) : this.rows()));
   protected readonly pageRows = computed(() => {
     const start = (this.page() - 1) * PAGE_SIZE;
     return this.tableRows().slice(start, start + PAGE_SIZE);
   });
   protected readonly maxTotal = computed(() => Math.max(1, ...this.tableRows().map((r) => r.total)));
 
-  protected readonly chartKind = computed<ChartKind>(() => (this.group() === 'day' ? 'line' : 'hbar'));
-  private readonly chartRows = computed(() => (this.group() === 'day' ? this.rows() : this.rows().slice(0, CHART_TOP)));
+  protected readonly chartKind = computed<ChartKind>(() => (this.shownGroup() === 'day' ? 'line' : 'hbar'));
+  private readonly chartRows = computed(() => (this.shownGroup() === 'day' ? this.rows() : this.rows().slice(0, CHART_TOP)));
   protected readonly chartLabels = computed(() => this.chartRows().map((r) => r.label));
   protected readonly chartSeries = computed<ChartSeries[]>(() => [
     { label: this.i18n.t('adm.reports.series'), data: this.chartRows().map((r) => r.total) },
   ]);
-  protected readonly chartHeight = computed(() => (this.group() === 'day' ? 280 : Math.max(220, this.chartRows().length * 34 + 48)));
+  protected readonly chartHeight = computed(() => (this.shownGroup() === 'day' ? 280 : Math.max(220, this.chartRows().length * 34 + 48)));
   protected readonly chartTitle = computed(() => {
-    switch (this.group()) {
+    switch (this.shownGroup()) {
       case 'doctor':
         return this.i18n.t('adm.reports.chartDoctor', { n: Math.min(CHART_TOP, this.rows().length) });
       case 'spec':
@@ -588,9 +627,10 @@ export class ReportsPage {
         return this.i18n.t('adm.reports.chartDay');
     }
   });
-  protected readonly groupLabel = computed(() =>
-    this.i18n.t(this.group() === 'doctor' ? 'adm.col.doctor' : this.group() === 'spec' ? 'adm.col.specialization' : 'adm.col.date'),
-  );
+  protected readonly groupLabel = computed(() => {
+    const group = this.shownGroup();
+    return this.i18n.t(group === 'doctor' ? 'adm.col.doctor' : group === 'spec' ? 'adm.col.specialization' : 'adm.col.date');
+  });
 
   constructor() {
     // Back to the first page whenever the report changes.
@@ -619,6 +659,12 @@ export class ReportsPage {
 
   protected exportCsv(): void {
     if (this.range().error) return;
+    const query = this.query();
+    if (query) {
+      // The server writes the same file (days without appointments left out, then a total) and logs it.
+      void this.exportFromServer('reports', query, this.tableRows().length);
+      return;
+    }
     const { from, to } = this.range();
     const group = this.group();
     const header = [
@@ -635,5 +681,9 @@ export class ReportsPage {
       rows.push([this.i18n.t('adm.reports.total'), t.total, t.completed, t.cancelled, t.noShow, t.revenue]);
     }
     this.exportRows(`report-by-${group}-${from}-to-${to}-exported`, header, rows, `Appointments report by ${group} (${from} to ${to})`);
+  }
+
+  private fromServer(r: AdminReportRow, label: string): ReportRow {
+    return { key: r.key, label, total: r.total, completed: r.completed, cancelled: r.cancelled, noShow: r.noShow, revenue: r.revenue };
   }
 }

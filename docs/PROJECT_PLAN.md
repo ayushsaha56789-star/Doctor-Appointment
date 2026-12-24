@@ -761,7 +761,14 @@ The order follows the development instructions in spec §21.
     - Once the server was chosen, any error but 404 from `GET /api/config` is waited out, such as a proxy's 403 or 429 page or a 408. Before, only 5xx was. An error in the server's own format, such as being busy, also means the server is there.
     - Signed in, the login and register pages go on to `returnUrl` when it is one of the user's own pages, otherwise to the dashboard. After the demo was used while the server was down, the next visit therefore lands where it was, not on the dashboard.
     - Checked in headless Chrome: 10 checks for the server's answers and 12 for the return page. The 28 earlier checks still pass.
-- Next: each area switched from localStorage to the API: the admin area.
+- **B13, the admin specializations and reports pages through the server ✅**
+  - Specializations: the cards, including hidden ones, and their doctor counts come from the server. Adding and editing save there, then the public catalogue is read again, so search filters show the change at once.
+  - A name another specialization already has is refused under the name field, even when the page didn't know about it yet. Another field the server refuses shows its message under that field.
+  - If someone else saved the specialization after it was opened, the editor says so and keeps the changes unsaved. "Load the latest" opens the current version.
+  - Reports: the totals, the chart and the table by day, doctor or specialization come from the server for the chosen dates. The CSV export is the server's, too. A range the page already knows is wrong isn't sent.
+  - Both pages show a placeholder while loading, and a notice with Try again when the read fails.
+  - Checked in headless Chrome against the backend (42 checks: the server's lists and counts, add, the two kinds of taken name, an edit saved elsewhere, a field error, hiding, loading and failure, report totals and fees against the server, grouping, the export, empty and wrong ranges, browser-only mode).
+- Next: each area switched from localStorage to the API: the rest of the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

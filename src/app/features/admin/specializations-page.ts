@@ -1,14 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { type AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { isApiError } from '@core/api/api-error';
+import { BackendService } from '@core/api/backend.service';
 import { ConfirmService } from '@core/confirm.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
-import type { Specialization, Tone } from '@models';
-import { ApiError } from '@services/db.service';
+import type { L10n, Specialization, SpecializationId, Tone } from '@models';
+import { type AdminSpecialization, type AdminSpecializationInput, AdminService } from '@services/admin.service';
 import { DoctorService } from '@services/doctor.service';
 import { EmptyState } from '@shared/ui/empty-state';
 import { FieldError } from '@shared/ui/field-error';
@@ -17,7 +19,10 @@ import { Modal } from '@shared/ui/modal';
 import { PageHeader, type Crumb } from '@shared/ui/page-header';
 import { SearchInput } from '@shared/ui/search-input';
 import { Segmented, type SegmentOption } from '@shared/ui/segmented';
+import { Skeleton } from '@shared/ui/skeleton';
 import { StatusBadge } from '@shared/ui/status-badge';
+import { AdminLoadFailed } from './admin-load-failed';
+import { serverList } from './admin-server';
 import { matches } from './admin-utils';
 import './admin.i18n';
 import './admin-specializations.i18n';
@@ -67,6 +72,40 @@ const TONES: readonly Tone[] = ['teal', 'green', 'blue', 'amber', 'red', 'purple
 
 type Show = 'all' | 'active' | 'hidden';
 
+/** A card on the page: a specialization and how many doctors it has. */
+interface SpecRow {
+  id: SpecializationId;
+  name: L10n;
+  specialist: L10n;
+  description: L10n;
+  icon: string;
+  tone: Tone;
+  active: boolean;
+  activeDoctors: number;
+  /** Every doctor, pending and inactive included. */
+  doctors: number;
+  /** With the server: the version an edit sends back. */
+  version?: number;
+}
+
+/** What the editor holds. */
+interface SpecForm {
+  nameEn: string;
+  nameHi: string;
+  specialistEn: string;
+  specialistHi: string;
+  descEn: string;
+  descHi: string;
+  icon: string;
+  tone: Tone;
+  active: boolean;
+}
+
+function fromServer(s: AdminSpecialization): SpecRow {
+  const { id, name, specialist, description, icon, tone, active, activeDoctors, doctors, version } = s;
+  return { id, name, specialist, description, icon, tone, active, activeDoctors, doctors, version };
+}
+
 function slugify(text: string): string {
   return (
     text
@@ -80,7 +119,7 @@ function slugify(text: string): string {
 
 @Component({
   selector: 'me-admin-specializations-page',
-  imports: [ReactiveFormsModule, RouterLink, TPipe, L10nPipe, PageHeader, Icon, SearchInput, Segmented, StatusBadge, EmptyState, Modal, FieldError],
+  imports: [ReactiveFormsModule, RouterLink, TPipe, L10nPipe, AdminLoadFailed, PageHeader, Icon, SearchInput, Segmented, Skeleton, StatusBadge, EmptyState, Modal, FieldError],
   template: `
     <div class="container">
       <me-page-header
@@ -96,57 +135,63 @@ function slugify(text: string): string {
         </button>
       </me-page-header>
 
-      <div class="toolbar">
-        <div class="search">
-          <me-search-input [(value)]="query" [label]="'adm.specs.searchLabel' | t" [placeholder]="'adm.specs.searchPh' | t" />
-        </div>
-        <me-segmented size="sm" [label]="'adm.specs.show' | t" [options]="showOptions()" [value]="show()" (valueChange)="setShow($event)" />
-      </div>
-      <p class="result-line" aria-live="polite">
-        {{ visible().length === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: visible().length }) }}
-      </p>
-
-      @if (visible().length) {
-        <ul class="spec-grid" role="list">
-          @for (s of visible(); track s.id; let i = $index) {
-            <li class="card spec" [class.is-hidden]="!s.active" animate.enter="anim-fade-up" [style.--i]="i">
-              <div class="spec-top">
-                <span class="icon-tile" [class]="s.tone"><me-icon [name]="s.icon" [size]="24" /></span>
-                <me-status-badge [status]="s.active ? 'active' : 'hidden'" />
-              </div>
-              <h2 class="spec-name">{{ s.name | l10n }}</h2>
-              <p class="spec-who">{{ s.specialist | l10n }}</p>
-              <p class="spec-desc">{{ s.description | l10n }}</p>
-              <div class="spec-counts">
-                <p class="strong">
-                  <me-icon name="user-check" [size]="16" />
-                  {{ countOf(s.id).active === 1 ? ('adm.specs.activeDoctorOne' | t) : ('adm.specs.activeDoctors' | t: { n: countOf(s.id).active }) }}
-                </p>
-                <p class="muted tiny">
-                  {{ countOf(s.id).total > countOf(s.id).active ? ('adm.specs.totalDoctors' | t: { n: countOf(s.id).total }) : ('adm.specs.noOthers' | t) }}
-                </p>
-              </div>
-              <div class="spec-foot">
-                <button type="button" class="btn btn-secondary btn-sm" (click)="openEditor(s)" [attr.aria-label]="'adm.specs.editAria' | t: { name: (s.name | l10n) }">
-                  <me-icon name="pencil" [size]="16" />{{ 'adm.specs.edit' | t }}
-                </button>
-                @if (s.active) {
-                  <a class="card-link" routerLink="/doctors" [queryParams]="{ specialization: s.id }">
-                    {{ 'adm.specs.viewSearch' | t }}<me-icon name="arrow-up-right" [size]="15" />
-                  </a>
-                } @else {
-                  <span class="muted tiny hidden-note"><me-icon name="eye-off" [size]="15" />{{ 'adm.specs.hiddenNote' | t }}</span>
-                }
-              </div>
-            </li>
-          }
-        </ul>
+      @if (list.failed() && !list.value()) {
+        <me-admin-load-failed (retry)="list.reload()" />
+      } @else if (waiting()) {
+        <me-skeleton variant="card" [count]="6" />
       } @else {
-        <div class="card">
-          <me-empty-state icon="search-x" [title]="'adm.noMatch' | t" [message]="'adm.noMatchHint' | t">
-            <button type="button" class="btn btn-secondary btn-sm" (click)="clearFilters()">{{ 'adm.clearFilters' | t }}</button>
-          </me-empty-state>
+        <div class="toolbar">
+          <div class="search">
+            <me-search-input [(value)]="query" [label]="'adm.specs.searchLabel' | t" [placeholder]="'adm.specs.searchPh' | t" />
+          </div>
+          <me-segmented size="sm" [label]="'adm.specs.show' | t" [options]="showOptions()" [value]="show()" (valueChange)="setShow($event)" />
         </div>
+        <p class="result-line" aria-live="polite">
+          {{ visible().length === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: visible().length }) }}
+        </p>
+
+        @if (visible().length) {
+          <ul class="spec-grid" role="list" [attr.aria-busy]="list.loading()">
+            @for (s of visible(); track s.id; let i = $index) {
+              <li class="card spec" [class.is-hidden]="!s.active" animate.enter="anim-fade-up" [style.--i]="i">
+                <div class="spec-top">
+                  <span class="icon-tile" [class]="s.tone"><me-icon [name]="s.icon" [size]="24" /></span>
+                  <me-status-badge [status]="s.active ? 'active' : 'hidden'" />
+                </div>
+                <h2 class="spec-name">{{ s.name | l10n }}</h2>
+                <p class="spec-who">{{ s.specialist | l10n }}</p>
+                <p class="spec-desc">{{ s.description | l10n }}</p>
+                <div class="spec-counts">
+                  <p class="strong">
+                    <me-icon name="user-check" [size]="16" />
+                    {{ s.activeDoctors === 1 ? ('adm.specs.activeDoctorOne' | t) : ('adm.specs.activeDoctors' | t: { n: s.activeDoctors }) }}
+                  </p>
+                  <p class="muted tiny">
+                    {{ s.doctors > s.activeDoctors ? ('adm.specs.totalDoctors' | t: { n: s.doctors }) : ('adm.specs.noOthers' | t) }}
+                  </p>
+                </div>
+                <div class="spec-foot">
+                  <button type="button" class="btn btn-secondary btn-sm" (click)="openEditor(s)" [attr.aria-label]="'adm.specs.editAria' | t: { name: (s.name | l10n) }">
+                    <me-icon name="pencil" [size]="16" />{{ 'adm.specs.edit' | t }}
+                  </button>
+                  @if (s.active) {
+                    <a class="card-link" routerLink="/doctors" [queryParams]="{ specialization: s.id }">
+                      {{ 'adm.specs.viewSearch' | t }}<me-icon name="arrow-up-right" [size]="15" />
+                    </a>
+                  } @else {
+                    <span class="muted tiny hidden-note"><me-icon name="eye-off" [size]="15" />{{ 'adm.specs.hiddenNote' | t }}</span>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        } @else {
+          <div class="card">
+            <me-empty-state icon="search-x" [title]="'adm.noMatch' | t" [message]="'adm.noMatchHint' | t">
+              <button type="button" class="btn btn-secondary btn-sm" (click)="clearFilters()">{{ 'adm.clearFilters' | t }}</button>
+            </me-empty-state>
+          </div>
+        }
       }
     </div>
 
@@ -157,6 +202,18 @@ function slugify(text: string): string {
       icon="stethoscope"
       size="lg"
     >
+      @if (conflict()) {
+        <div class="alert warning conflict" role="alert">
+          <me-icon name="triangle-alert" [size]="18" />
+          <div>
+            <strong>{{ 'adm.specs.conflict' | t }}</strong>
+            <p>{{ 'adm.specs.conflictMsg' | t }}</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm alert-action" [disabled]="loadingLatest()" [attr.aria-busy]="loadingLatest()" (click)="loadLatest()">
+            <me-icon name="refresh-cw" [size]="15" />{{ 'adm.specs.loadLatest' | t }}
+          </button>
+        </div>
+      }
       <form id="spec-form" class="form-grid" [formGroup]="form" (ngSubmit)="save()" novalidate>
         <div class="preview span-2" aria-hidden="true">
           <span class="icon-tile lg" [class]="value().tone"><me-icon [name]="value().icon" [size]="28" /></span>
@@ -182,10 +239,12 @@ function slugify(text: string): string {
           <label class="field-label" for="spec-who-en">{{ 'adm.specs.specEn' | t }} <span class="opt">({{ 'common.optional' | t }})</span></label>
           <input id="spec-who-en" class="input" formControlName="specialistEn" maxlength="60" aria-describedby="spec-who-hint" />
           <span class="field-hint" id="spec-who-hint">{{ 'adm.specs.specHint' | t }}</span>
+          <me-field-error [control]="form.controls.specialistEn" />
         </div>
         <div class="field">
           <label class="field-label" for="spec-who-hi">{{ 'adm.specs.specHi' | t }} <span class="opt">({{ 'common.optional' | t }})</span></label>
           <input id="spec-who-hi" class="input" formControlName="specialistHi" lang="hi" maxlength="60" />
+          <me-field-error [control]="form.controls.specialistHi" />
         </div>
         <div class="field">
           <label class="field-label" for="spec-desc-en">{{ 'adm.specs.descEn' | t }} <span class="req" aria-hidden="true">*</span></label>
@@ -237,7 +296,7 @@ function slugify(text: string): string {
 
       <div modal-footer class="foot-row">
         <button type="button" class="btn btn-ghost" (click)="editorOpen.set(false)">{{ 'common.cancel' | t }}</button>
-        <button type="submit" form="spec-form" class="btn btn-primary" [disabled]="saving()">
+        <button type="submit" form="spec-form" class="btn btn-primary" [disabled]="saving() || conflict()" [attr.aria-busy]="saving()">
           @if (saving()) {
             <span class="spinner" aria-hidden="true"></span>{{ 'adm.saving' | t }}
           } @else {
@@ -460,6 +519,13 @@ function slugify(text: string): string {
     .tone-opt:hover .swatch {
       transform: translateY(-2px);
     }
+    .conflict {
+      margin-bottom: 1rem;
+      align-items: center;
+    }
+    .conflict p {
+      margin: 0.15rem 0 0;
+    }
     .foot-row {
       display: flex;
       flex-wrap: wrap;
@@ -471,6 +537,7 @@ function slugify(text: string): string {
 })
 export class AdminSpecializationsPage {
   private readonly doctors = inject(DoctorService);
+  private readonly admin = inject(AdminService);
   private readonly i18n = inject(I18nService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
@@ -482,8 +549,20 @@ export class AdminSpecializationsPage {
   protected readonly query = signal('');
   protected readonly show = signal<Show>('all');
   protected readonly editorOpen = signal(false);
-  protected readonly editing = signal<Specialization | null>(null);
+  protected readonly editing = signal<SpecRow | null>(null);
   protected readonly saving = signal(false);
+
+  protected readonly api = inject(BackendService).isApi;
+  /** With the server: every specialization, hidden ones too, with its doctor counts. */
+  protected readonly list = serverList(
+    () => (this.api() ? {} : null),
+    () => this.admin.specializations(),
+  );
+  /** With the server: the first read is under way. */
+  protected readonly waiting = computed(() => this.api() && !this.list.value());
+  /** With the server: a save was refused because the specialization changed since the editor opened. */
+  protected readonly conflict = signal(false);
+  protected readonly loadingLatest = signal(false);
 
   protected readonly crumbs = computed<Crumb[]>(() => [
     { label: this.i18n.t('adm.crumb.dashboard'), link: '/admin/dashboard' },
@@ -518,7 +597,7 @@ export class AdminSpecializationsPage {
     return ((hi ? v.specialistHi || v.specialistEn : v.specialistEn || v.specialistHi) ?? '').trim() || this.previewName();
   });
 
-  /** id → active doctors and all doctors (pending and inactive included). */
+  /** Without the server: id → active doctors and all doctors (pending and inactive included). */
   private readonly counts = computed(() => {
     const map = new Map<string, { active: number; total: number }>();
     for (const d of this.doctors.all()) {
@@ -530,7 +609,14 @@ export class AdminSpecializationsPage {
     return map;
   });
 
-  private readonly all = computed(() => this.doctors.allSpecializations());
+  private readonly all = computed<SpecRow[]>(() => {
+    if (this.api()) return (this.list.value() ?? []).map(fromServer);
+    const counts = this.counts();
+    return this.doctors.allSpecializations().map(({ id, name, specialist, description, icon, tone, active }) => {
+      const c = counts.get(id);
+      return { id, name, specialist, description, icon, tone, active, activeDoctors: c?.active ?? 0, doctors: c?.total ?? 0 };
+    });
+  });
 
   protected readonly showOptions = computed<SegmentOption[]>(() => {
     const list = this.all();
@@ -552,10 +638,6 @@ export class AdminSpecializationsPage {
     });
   });
 
-  protected countOf(id: string): { active: number; total: number } {
-    return this.counts().get(id) ?? { active: 0, total: 0 };
-  }
-
   protected setShow(value: string | null): void {
     this.show.set((value as Show) ?? 'all');
   }
@@ -565,8 +647,9 @@ export class AdminSpecializationsPage {
     this.show.set('all');
   }
 
-  protected openEditor(spec: Specialization | null): void {
+  protected openEditor(spec: SpecRow | null): void {
     this.editing.set(spec);
+    this.conflict.set(false);
     this.form.reset({
       nameEn: spec?.name.en ?? '',
       nameHi: spec?.name.hi ?? '',
@@ -595,21 +678,11 @@ export class AdminSpecializationsPage {
     }
 
     const name = { en: nameEn, hi: v.nameHi.trim() };
-    const spec: Specialization = {
-      id: editing?.id ?? this.uniqueId(slugify(nameEn)),
-      name,
-      specialist: { en: v.specialistEn.trim() || name.en, hi: v.specialistHi.trim() || name.hi },
-      description: { en: v.descEn.trim(), hi: v.descHi.trim() },
-      icon: v.icon,
-      tone: v.tone,
-      commonConcerns: editing?.commonConcerns ?? [],
-      active: v.active,
-    };
-
-    if (editing?.active && !spec.active) {
+    const active = v.active;
+    if (editing?.active && !active) {
       const ok = await this.confirm.confirm({
-        title: this.i18n.t('adm.specs.hideTitle', { name: this.i18n.l(spec.name) }),
-        message: this.i18n.t('adm.specs.hideMsg', { n: this.countOf(spec.id).active }),
+        title: this.i18n.t('adm.specs.hideTitle', { name: this.i18n.l(name) }),
+        message: this.i18n.t('adm.specs.hideMsg', { n: editing.activeDoctors }),
         confirmText: this.i18n.t('adm.specs.hideConfirm'),
         cancelText: this.i18n.t('common.cancel'),
         tone: 'danger',
@@ -620,23 +693,105 @@ export class AdminSpecializationsPage {
 
     this.saving.set(true);
     try {
-      await this.doctors.saveSpecialization(spec);
-      const label = this.i18n.l(spec.name);
+      const label = this.i18n.l(this.api() ? (await this.saveToServer(editing, v)).name : await this.saveHere(editing, v));
       this.toast.success(
         this.i18n.t(editing ? 'adm.specs.updated' : 'adm.specs.added'),
-        this.i18n.t(!spec.active ? 'adm.specs.hiddenMsg' : editing ? 'adm.specs.updatedMsg' : 'adm.specs.addedMsg', { name: label }),
+        this.i18n.t(!active ? 'adm.specs.hiddenMsg' : editing ? 'adm.specs.updatedMsg' : 'adm.specs.addedMsg', { name: label }),
       );
       this.editorOpen.set(false);
       if (!editing) {
         // Make sure the new card is visible.
-        if ((this.show() === 'active' && !spec.active) || (this.show() === 'hidden' && spec.active)) this.show.set('all');
+        if ((this.show() === 'active' && !active) || (this.show() === 'hidden' && active)) this.show.set('all');
         this.query.set('');
       }
     } catch (err) {
-      this.toast.error(this.i18n.t('adm.specs.saveFailed'), err instanceof ApiError ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      if (isApiError(err) && err.code === 'conflict') {
+        // The notice at the top of the editor says what happened and offers the latest version.
+        this.conflict.set(true);
+        this.list.reload();
+        return;
+      }
+      if (isApiError(err) && err.code === 'validation-failed') this.showServerErrors(err.fields);
+      this.toast.error(this.i18n.t('adm.specs.saveFailed'), isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
     } finally {
       this.saving.set(false);
     }
+  }
+
+  /** With the server: the specialization as last read, in the editor, without the changes that were refused. */
+  protected async loadLatest(): Promise<void> {
+    const id = this.editing()?.id;
+    if (!id || this.loadingLatest()) return;
+    this.loadingLatest.set(true);
+    try {
+      const latest = (await this.admin.specializations()).find((s) => s.id === id);
+      this.list.reload();
+      if (latest) this.openEditor(fromServer(latest));
+      else this.editorOpen.set(false);
+    } catch (err) {
+      this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+    } finally {
+      this.loadingLatest.set(false);
+    }
+  }
+
+  /** With the server: adds or edits it there, then reads the list (and the public one) again. */
+  private async saveToServer(editing: SpecRow | null, v: SpecForm): Promise<AdminSpecialization> {
+    const input: AdminSpecializationInput = {
+      nameEn: v.nameEn.trim(),
+      nameHi: v.nameHi.trim(),
+      specialistEn: v.specialistEn.trim(),
+      specialistHi: v.specialistHi.trim(),
+      descEn: v.descEn.trim(),
+      descHi: v.descHi.trim(),
+      icon: v.icon,
+      tone: v.tone,
+      active: v.active,
+    };
+    const saved = editing
+      ? await this.admin.updateSpecialization(editing.id, { ...input, version: editing.version })
+      : await this.admin.createSpecialization(input);
+    this.list.reload();
+    // Search and its filters list the shown specializations.
+    void this.doctors.loadCatalogue().catch(() => undefined);
+    return saved;
+  }
+
+  /** Without the server: saves it in this browser, with an id made from the English name. */
+  private async saveHere(editing: SpecRow | null, v: SpecForm): Promise<L10n> {
+    const name = { en: v.nameEn.trim(), hi: v.nameHi.trim() };
+    const before = editing ? this.doctors.allSpecializations().find((s) => s.id === editing.id) : undefined;
+    const spec: Specialization = {
+      id: editing?.id ?? this.uniqueId(slugify(name.en)),
+      name,
+      specialist: { en: v.specialistEn.trim() || name.en, hi: v.specialistHi.trim() || name.hi },
+      description: { en: v.descEn.trim(), hi: v.descHi.trim() },
+      icon: v.icon,
+      tone: v.tone,
+      commonConcerns: before?.commonConcerns ?? [],
+      active: v.active,
+    };
+    await this.doctors.saveSpecialization(spec);
+    return spec.name;
+  }
+
+  /**
+   * Puts the server's message for each field on its control. The form checks every rule but
+   * one before sending, so an error on a filled-in English name means it is taken.
+   */
+  private showServerErrors(fields: Record<string, string>): void {
+    const controls = this.form.controls as Record<string, AbstractControl>;
+    for (const [field, message] of Object.entries(fields)) {
+      const control = controls[field];
+      if (!control) continue;
+      if (field === 'nameEn' && !control.errors) {
+        control.setErrors({ duplicate: true });
+        this.list.reload();
+      } else {
+        control.setErrors({ ...(control.errors ?? {}), server: { message } });
+      }
+    }
+    this.form.markAllAsTouched();
   }
 
   private uniqueId(base: string): string {

@@ -55,6 +55,12 @@ registerDict({
   ],
   'adm.specs.hideConfirm': ['Hide it', 'छिपाएँ'],
   'adm.specs.saveFailed': ['Couldn’t save', 'सहेजा नहीं जा सका'],
+  'adm.specs.conflict': ['This specialization was changed by someone else', 'यह विशेषज्ञता किसी और ने बदल दी'],
+  'adm.specs.conflictMsg': [
+    'It changed after you opened it, so your changes weren’t saved. Load the latest version, then make your changes again.',
+    'आपके खोलने के बाद इसमें बदलाव हुआ, इसलिए आपके बदलाव सहेजे नहीं गए। नया संस्करण लोड करें और फिर से बदलाव करें।',
+  ],
+  'adm.specs.loadLatest': ['Load the latest', 'नया संस्करण लोड करें'],
 
   // Tones
   'adm.specs.tone.teal': ['Teal', 'हरा-नीला'],
