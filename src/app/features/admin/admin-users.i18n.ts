@@ -44,4 +44,17 @@ registerDict({
   'adm.users.copyFailed': ['Couldn’t copy. Select the text and copy it yourself.', 'कॉपी नहीं हो सका। टेक्स्ट चुनकर खुद कॉपी करें।'],
   'adm.users.selfHint': ['This is your account', 'यह आपका खाता है'],
   'adm.users.empty': ['No accounts yet', 'अभी कोई खाता नहीं'],
+  'adm.users.descApi': ['Every login on the platform: roles, status and password reset links.', 'प्लेटफ़ॉर्म का हर लॉगिन: भूमिकाएँ, स्थिति और पासवर्ड रीसेट लिंक।'],
+  'adm.users.confirmSuspendMsgApi': [
+    'They’re signed out everywhere at once and can’t sign in until an admin activates the account again. A doctor’s profile stops taking bookings meanwhile.',
+    'वे हर जगह से तुरंत साइन आउट हो जाएँगे और जब तक कोई एडमिन खाता फिर से सक्रिय न करे, साइन इन नहीं कर पाएँगे। तब तक डॉक्टर की प्रोफ़ाइल पर बुकिंग नहीं होगी।',
+  ],
+  'adm.users.confirmLinkTitle': ['Send a password reset link to {name}?', '{name} को पासवर्ड रीसेट लिंक भेजें?'],
+  'adm.users.confirmLinkMsg': [
+    'A link to choose a new password is recorded in the app’s email outbox. No email is sent. Their current password keeps working until the link is used.',
+    'नया पासवर्ड चुनने का लिंक ऐप के ईमेल आउटबॉक्स में दर्ज होगा। कोई ईमेल नहीं भेजा जाता। लिंक इस्तेमाल होने तक मौजूदा पासवर्ड चलता रहेगा।',
+  ],
+  'adm.users.sendLink': ['Send reset link', 'रीसेट लिंक भेजें'],
+  'adm.users.linkRecorded': ['Reset link recorded', 'रीसेट लिंक दर्ज हुआ'],
+  'adm.users.linkRecordedMsg': ['No email is sent: the link for {name} is kept in the email outbox.', 'कोई ईमेल नहीं भेजा जाता: {name} का लिंक ईमेल आउटबॉक्स में रखा गया है।'],
 });

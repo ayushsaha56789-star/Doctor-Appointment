@@ -352,6 +352,16 @@ export class AdminService {
     return this.api.get<AdminUserPage>('/api/admin/users', { query, signal });
   }
 
+  /** Suspends or reactivates an account, which signs it out everywhere (`409 self` for your own). */
+  setUserStatus(id: ID, status: AdminUser['status']): Promise<AdminUser> {
+    return this.api.patch<AdminUser>(`/api/admin/users/${encodeURIComponent(id)}/status`, { status });
+  }
+
+  /** Records a password reset link in the email outbox; no email is sent (`409 not-active` while suspended). */
+  async sendPasswordReset(id: ID): Promise<void> {
+    await this.api.post<void>(`/api/admin/users/${encodeURIComponent(id)}/password-reset`, {});
+  }
+
   patients(query: AdminQuery, signal?: AbortSignal): Promise<AdminPatientPage> {
     return this.api.get<AdminPatientPage>('/api/admin/patients', { query, signal });
   }
@@ -360,12 +370,25 @@ export class AdminService {
     return this.api.get<AdminPatientDetail>(`/api/admin/patients/${encodeURIComponent(id)}`);
   }
 
+  /** Activates or deactivates a patient; deactivating suspends their account and signs them out. */
+  setPatientStatus(id: ID, status: AdminPatient['status']): Promise<AdminPatientDetail> {
+    return this.api.patch<AdminPatientDetail>(`/api/admin/patients/${encodeURIComponent(id)}/status`, { status });
+  }
+
   doctors(query: AdminQuery, signal?: AbortSignal): Promise<AdminDoctorPage> {
     return this.api.get<AdminDoctorPage>('/api/admin/doctors', { query, signal });
   }
 
   doctor(id: ID): Promise<AdminDoctor> {
     return this.api.get<AdminDoctor>(`/api/admin/doctors/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * Adds a doctor with a sign-in: pending unless `publish`, and with an invite link (valid for
+   * 7 days) recorded in the email outbox instead of a password. `409 email-taken` when in use.
+   */
+  createDoctor(doctor: AdminDoctorForm, email: string, phone: string, publish: boolean): Promise<AdminDoctor> {
+    return this.api.post<AdminDoctor>('/api/admin/doctors', { doctor, email, phone, publish });
   }
 
   /** Saves a doctor's profile; `409 conflict` when it was changed since `version` was read. */
