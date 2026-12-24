@@ -197,12 +197,15 @@ After a booking, a move, a cancellation or a refusal, the client calls `DoctorSe
 
 | Method | HTTP | Body | Response | Role |
 | --- | --- | --- | --- | --- |
-| `mine`, `unreadCount` | `GET /api/notifications` | none | `AppNotification[]` | signed in |
-| `markRead(id, read)` | `PATCH /api/notifications/{id}` | `{ read }` | `204` | owner |
-| `markAllRead()` | `POST /api/notifications/read-all` | none | `204` | signed in |
-| `remove(id)` | `DELETE /api/notifications/{id}` | none | `204` | owner |
-| `clearAll()` | `DELETE /api/notifications` | none | `204` | signed in |
-| `push`, `pushToPatient`, `pushToDoctor`, `pushToAdmins` | none: server-internal | `NotifyInput` | n/a | server only |
+| `mine`, `unreadCount` | `loadMine()` reads every page of `GET /api/notifications?size=50` on sign-in; the live stream keeps it up to date | none | `NotificationPage` (`items`, `total`, `all`, `unread`, `types`) | signed in |
+| `live` | `GET /api/notifications/stream`, `text/event-stream`, read with `fetch` so the `Authorization` header is sent | none | events `unread` `{ unread }`, `notification` (`NotificationView`) and `end` `{ reason }` | signed in |
+| `markRead(id, read)` | `POST /api/notifications/{id}/read` or `/unread` | none | `{ unread }` | owner |
+| `markAllRead()` | `POST /api/notifications/read-all` | none | `{ unread }` | signed in |
+| `remove(id)` | `DELETE /api/notifications/{id}` | none | `{ unread }` | owner |
+| `clearAll()` | `DELETE /api/notifications` | none | `{ unread }` | signed in |
+| `push`, `pushToPatient`, `pushToDoctor`, `pushToAdmins` | none: with the server they do nothing, and the server writes the notifications itself when an appointment changes or a reminder is due | `NotifyInput` | n/a | server only |
+
+With the server, the whole list (up to 1,000) is kept in the cache, so the bell and the notifications page work as before. A change is shown at once and then sent; if the server refuses it, the list is read again, with a message unless the notification was already gone. The stream sends the unread count when it opens and whenever it changes, and each new notification as it is made. If the count differs from the cache's (a change in another tab), the list is read again. Missed events are not sent again, so the list is read again after a reconnect. A dropped stream reconnects after a growing wait of up to 30 seconds, or as soon as the browser is back online. The server keeps at most 5 streams per account; when a newer tab takes this one's place (`end` `replaced`), it reconnects when the tab is shown again. When the token expires (`expired`) it is renewed and the stream reopened at once. Signing out closes it.
 
 ### SupportService (`src/app/services/support.service.ts`)
 
@@ -378,7 +381,7 @@ The UI prevents these cases, but the service methods do not check them. A real A
 
 ### Notifications
 
-- **Today:** in-app only. Rows are written to the `notifications` collection. No email or SMS is sent, and no scheduler fires reminders; reminders appear only when the app is open. The only outside path is the `.ics` export with a `VALARM` in `src/app/features/appointments/appt-utils.ts`. Support tickets and password resets send nothing.
+- **Today:** in-app only. With the server, it writes the notifications, and the app receives them over a live stream (`GET /api/notifications/stream`). The server also shows a visit's reminder at the time the patient chose. Without the server, rows are written to the browser's `notifications` collection, and reminders appear only when the app is open. No email or SMS is sent. The only outside path is the `.ics` export with a `VALARM` in `src/app/features/appointments/appt-utils.ts`. Support tickets and password resets send nothing.
 - **Replace with:** a server-side notification service, with email, SMS or push for booking, confirmation, reminders, cancellations, refunds and password reset. Add a job scheduler for `reminderMinutesBefore` and medicine doses, and user opt-in settings.
 
 ### Record file storage

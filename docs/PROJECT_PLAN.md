@@ -688,7 +688,13 @@ The order follows the development instructions in spec §21.
   - Moving a booking reads the times for that appointment, so its own time shows as free. Cancelling shows the server's refund, then reads the payments and reminders again. The doctor's accept, reject, complete and no-show go to the server; a refused action reads the appointment again.
   - With the server, admin actions on appointments stay in the browser until the admin phase.
   - Checked in headless Chrome against the backend (26 checks: sign-in, coupons, a lost answer, a taken time, reschedule, cancel, refusals and the doctor's actions) and without the server.
-- Next: each area switched from localStorage to the API: notifications, video and MediAssist, and the admin area.
+- **B13.5, notifications through the server, live ✅**
+  - On sign-in, the notifications are read from the server and a live stream opens. A new notification, such as a booking's, shows in the bell without a reload.
+  - Marking as read or unread, marking all, removing and clearing are shown at once and sent to the server. If the server refuses, the list is read again.
+  - A change in another tab reaches this one through the stream's unread count. After a reconnect the list is read again, since missed events are not resent. A dropped stream retries after a growing wait of up to 30 seconds. A tab whose stream a newer tab took reconnects when shown again. Signing out closes the stream.
+  - Without the server, notifications stay in the browser as before.
+  - Checked in headless Chrome against the backend (14 checks: the first read, a live notification, another tab, each change, a refusal, a replaced stream and sign-out) and without the server. The dev server's proxy passes the stream on without holding it back.
+- Next: each area switched from localStorage to the API: video and MediAssist, and the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

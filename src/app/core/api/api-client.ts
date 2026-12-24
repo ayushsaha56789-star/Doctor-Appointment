@@ -157,7 +157,8 @@ export class ApiClient {
 
   private async send(method: string, path: string, options: RequestOptions, token?: string): Promise<Response> {
     const headers = new Headers(options.headers);
-    headers.set('Accept', 'application/json');
+    // The live stream asks for `text/event-stream` instead.
+    if (!headers.has('Accept')) headers.set('Accept', 'application/json');
     headers.set('X-Request-Id', randomId());
     if (token) headers.set('Authorization', `Bearer ${token}`);
     if (options.idempotencyKey) headers.set('Idempotency-Key', options.idempotencyKey);

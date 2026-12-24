@@ -1,10 +1,11 @@
-import type { Appointment, Doctor, DoctorStatus, Hospital, Patient, Payment, Specialization, User } from '@models';
+import type { AppNotification, Appointment, Doctor, DoctorStatus, Hospital, ID, Patient, Payment, Specialization, User } from '@models';
 import type {
   AccountView,
   AppointmentView,
   DoctorCardView,
   DoctorProfileView,
   HospitalView,
+  NotificationView,
   PaymentView,
   ProfileView,
   SpecializationView,
@@ -113,4 +114,9 @@ export function toAppointment(view: AppointmentView): Appointment {
 export function toPayment(view: PaymentView): Payment {
   const { appointmentCode: _code, patientName: _patient, doctorName: _doctor, ...payment } = view;
   return { ...payment, simulated: true };
+}
+
+/** A notification as the app keeps it, with its owner (the signed-in account). */
+export function toNotification(view: NotificationView, userId: ID): AppNotification {
+  return { ...view, userId, priority: view.priority ?? 'normal' };
 }

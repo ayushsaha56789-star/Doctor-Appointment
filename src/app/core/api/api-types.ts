@@ -1,4 +1,4 @@
-import type { Appointment, Doctor, DoctorStatus, Hospital, ISODate, ISODateTime, L10n, Patient, Payment, Role, Specialization } from '@models';
+import type { AppNotification, Appointment, Doctor, DoctorStatus, Hospital, ISODate, ISODateTime, L10n, NotificationType, Patient, Payment, Role, Specialization } from '@models';
 
 /** `GET /api/config`: what the app needs before signing in. */
 export interface ServerConfig {
@@ -143,4 +143,19 @@ export interface PriceView {
   total: number;
   /** The coupon applied, when a valid one was given. */
   coupon?: string;
+}
+
+/** `GET /api/notifications` and the live stream's `notification` event: the app's `AppNotification` without its owner. */
+export type NotificationView = Omit<AppNotification, 'userId'>;
+
+/** `GET /api/notifications`: a page, newest first, with the account's counts (`all`, `unread`, and per type). */
+export interface NotificationPageView extends Page<NotificationView> {
+  all: number;
+  unread: number;
+  types: Partial<Record<NotificationType, number>>;
+}
+
+/** The read, unread and remove calls, and the live stream's `unread` event: how many are unread now. */
+export interface UnreadCountView {
+  unread: number;
 }
