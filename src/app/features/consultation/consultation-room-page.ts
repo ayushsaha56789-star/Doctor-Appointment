@@ -118,6 +118,8 @@ export class ConsultationRoomPage {
 
   /** With the server the call is real; without it, simulated. */
   protected readonly live = this.backend.isApi;
+  /** With the server: whether the call can go through a relay, which the note before joining says. */
+  protected readonly relay = computed(() => this.backend.config()?.videoRelay === true);
   protected readonly joinEarly = POLICIES.videoJoinEarlyMinutes;
   protected readonly ready = this.db.ready;
   protected readonly now = tickingNow(1000);

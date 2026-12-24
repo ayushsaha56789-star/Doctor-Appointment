@@ -55,6 +55,10 @@ registerDict({
     'The server only introduces your two browsers: the call goes between them and is never recorded. Chat messages are passed on, not saved.',
     'सर्वर बस आपके दोनों ब्राउज़र को जोड़ता है: कॉल उन्हीं के बीच चलती है और कभी रिकॉर्ड नहीं होती। चैट संदेश आगे भेजे जाते हैं, सहेजे नहीं जाते।',
   ],
+  'consult.live.noteRelay': [
+    'The server introduces your two browsers. The call goes between them, or through a relay server on networks where they can’t connect directly. The relay passes it on encrypted, and the call is never recorded. Chat messages are passed on, not saved.',
+    'सर्वर आपके दोनों ब्राउज़र को जोड़ता है। कॉल उन्हीं के बीच चलती है, या जिन नेटवर्क पर वे सीधे नहीं जुड़ पाते, वहाँ एक रिले सर्वर से होकर। रिले उसे एन्क्रिप्टेड रूप में ही आगे भेजता है, और कॉल कभी रिकॉर्ड नहीं होती। चैट संदेश आगे भेजे जाते हैं, सहेजे नहीं जाते।',
+  ],
   'consult.live.privacy': ['Nothing is recorded. Your camera and microphone reach {name} only after you join.', 'कुछ भी रिकॉर्ड नहीं होता। आपका कैमरा और माइक्रोफ़ोन जुड़ने के बाद ही {name} तक पहुँचते हैं।'],
   'consult.live.inRoom': ['In the room', 'रूम में'],
   'consult.live.here': ['{name} is here', '{name} मौजूद हैं'],
@@ -66,7 +70,10 @@ registerDict({
     'You’re in the room. The call starts as soon as {name} joins, and they can see that you’re waiting.',
     'आप रूम में हैं। {name} के जुड़ते ही कॉल शुरू होगी, और उन्हें दिखता है कि आप इंतज़ार कर रहे हैं।',
   ],
-  'consult.live.chatNote': ['Messages go straight to {name} and aren’t saved: they’re gone when you leave.', 'संदेश सीधे {name} तक जाते हैं और सहेजे नहीं जाते: बाहर निकलने पर मिट जाते हैं।'],
+  'consult.live.chatNote': [
+    'Messages go only to {name}. The MediEase server passes them on without saving them: they’re gone when you leave.',
+    'संदेश सिर्फ़ {name} तक जाते हैं। MediEase सर्वर उन्हें बिना सहेजे आगे भेजता है: बाहर निकलने पर वे मिट जाते हैं।',
+  ],
   'consult.live.chatAlone': ['{name} isn’t in the room right now, so the message wasn’t sent.', '{name} अभी रूम में नहीं हैं, इसलिए संदेश नहीं भेजा गया।'],
   'consult.live.chatNotSent': ['The message wasn’t sent: the connection to the room dropped. Try again in a moment.', 'संदेश नहीं भेजा गया: रूम से कनेक्शन टूट गया। थोड़ी देर में फिर कोशिश करें।'],
   'consult.live.link.connecting': ['Connecting…', 'जुड़ रहे हैं…'],

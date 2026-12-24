@@ -423,7 +423,7 @@
             </div>
 
             @if (live()) {
-              <p class="sim-note tiny"><span class="live-tag">{{ 'consult.live.short' | t }}</span>{{ 'consult.live.note' | t }}</p>
+              <p class="sim-note tiny"><span class="live-tag">{{ 'consult.live.short' | t }}</span>{{ (relay() ? 'consult.live.noteRelay' : 'consult.live.note') | t }}</p>
             } @else {
               <p class="sim-note tiny"><span class="sim-tag">{{ 'consult.simShort' | t }}</span>{{ 'consult.simLabel' | t }}</p>
             }

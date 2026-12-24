@@ -2,6 +2,7 @@ package com.mediease.policy;
 
 import com.mediease.common.time.ClinicTime;
 import com.mediease.demo.DemoStatus;
+import com.mediease.video.VideoProperties;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Clock;
@@ -13,7 +14,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** What a client needs before signing in: the booking rules, demo coupons and whether DEMO DATA is loaded. */
+/**
+ * What a client needs before signing in: the booking rules, demo coupons, whether DEMO DATA is loaded,
+ * and whether video calls can pass through a relay.
+ */
 @RestController
 @RequestMapping("/api/config")
 @Tag(name = "Config")
@@ -21,14 +25,20 @@ class ConfigController {
 
     private final Clock clock;
     private final DemoStatus demoStatus;
+    private final boolean videoRelay;
 
-    ConfigController(Clock clock, DemoStatus demoStatus) {
+    ConfigController(Clock clock, DemoStatus demoStatus, VideoProperties video) {
         this.clock = clock;
         this.demoStatus = demoStatus;
+        this.videoRelay = video.turnUrl() != null;
     }
 
+    /**
+     * @param videoRelay whether a TURN relay is set up, so that a video call can go through it on a
+     *                   network where the two browsers can't connect directly (the app's texts say so)
+     */
     record Config(String timeZone, boolean simulatedPayments, PolicyValues policies, List<Policies.Coupon> coupons,
-                  Demo demo, Instant serverTime) {
+                  Demo demo, boolean videoRelay, Instant serverTime) {
     }
 
     record PolicyValues(int platformFee, int bookingWindowDays, int maxReschedules, int rescheduleCutoffHours,
@@ -53,7 +63,8 @@ class ConfigController {
         Demo demo = demoStatus.current()
                 .map(s -> new Demo(true, s.seededAt(), s.accounts()))
                 .orElseGet(() -> new Demo(false, null, List.of()));
-        Config body = new Config(ClinicTime.INDIA.getId(), true, POLICY_VALUES, Policies.COUPONS, demo, clock.instant());
+        Config body = new Config(ClinicTime.INDIA.getId(), true, POLICY_VALUES, Policies.COUPONS, demo, videoRelay,
+                clock.instant());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 }

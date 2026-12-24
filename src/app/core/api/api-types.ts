@@ -23,6 +23,8 @@ export interface ServerConfig {
   coupons: { code: string; label: L10n; flat?: number; percent?: number; max?: number; firstBookingOnly: boolean }[];
   /** The demo sign-ins, when the server has loaded DEMO DATA. The password is in the README. */
   demo: { seeded: boolean; seededAt?: ISODateTime; accounts: { role: Role; email: string }[] };
+  /** Whether a video call can go through a relay (TURN) on a network where a direct connection fails. */
+  videoRelay?: boolean;
   serverTime: ISODateTime;
 }
 

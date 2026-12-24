@@ -111,6 +111,7 @@ class FoundationApiTest extends IntegrationTest {
                 .andExpect(jsonPath("$.demo.seededAt", notNullValue()))
                 .andExpect(jsonPath("$.demo.accounts", hasSize(3)))
                 .andExpect(jsonPath("$.demo.accounts[*].role", everyItem(matchesPattern("patient|doctor|admin"))))
+                .andExpect(jsonPath("$.videoRelay").value(false))
                 .andExpect(jsonPath("$.serverTime", notNullValue()))
                 .andExpect(content().string(not(containsString("Demo@123"))));
     }
