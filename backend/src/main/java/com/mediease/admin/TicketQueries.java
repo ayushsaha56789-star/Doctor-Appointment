@@ -48,7 +48,8 @@ class TicketQueries {
         jdbc.sql("select status, count(*) as n from support_tickets group by status")
                 .query((rs, n) -> statuses.put(rs.getString("status"), rs.getInt("n")))
                 .list();
-        List<TicketView> items = jdbc.sql(SELECT + " where " + where.sql() + """
+        // The text block starts on a new line, so it carries no leading space of its own.
+        List<TicketView> items = jdbc.sql(SELECT + " where " + where.sql() + " " + """
                          order by case status when 'open' then 0 when 'in-progress' then 1 else 2 end,
                                   created_at desc, id
                          limit :limit offset :offset""")

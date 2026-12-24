@@ -256,7 +256,8 @@ export interface AdminSpecialization {
   description: L10n;
   icon: string;
   tone: Tone;
-  commonConcerns: string[];
+  /** Each in English and Hindi, as the server keeps them. */
+  commonConcerns: L10n[];
   active: boolean;
   sortOrder: number;
   activeDoctors: number;

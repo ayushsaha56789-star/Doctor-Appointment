@@ -45,8 +45,8 @@ class PatientAdminService {
                         select p.id, p.user_id, p.name, p.email, p.phone, p.gender, p.dob, p.city, p.blood_group,
                                p.status, p.created_at,
                                (select count(*) from appointments a where a.patient_id = p.id) as visits
-                          from patients p where\s""" + where.sql() + """
-                         order by p.created_at desc, p.id limit :limit offset :offset""")
+                          from patients p where\s""" + where.sql()
+                        + " order by p.created_at desc, p.id limit :limit offset :offset")
                 .params(where.params())
                 .param("limit", size)
                 .param("offset", Paging.offset(page, size))

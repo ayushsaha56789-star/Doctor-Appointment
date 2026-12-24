@@ -54,4 +54,8 @@ registerDict({
   'adm.patients.rel.sibling': ['Sibling', 'भाई-बहन'],
   'adm.patients.rel.grandparent': ['Grandparent', 'दादा-दादी / नाना-नानी'],
   'adm.patients.rel.other': ['Other', 'अन्य'],
+  'adm.patients.confirmOffMsgApi': [
+    'They’re signed out everywhere at once and can’t sign in or book until you reactivate them. Their records and appointments stay as they are.',
+    'वे हर जगह से तुरंत साइन आउट हो जाएँगे और जब तक आप दोबारा सक्रिय नहीं करते, साइन इन या बुकिंग नहीं कर पाएँगे। उनके रिकॉर्ड और अपॉइंटमेंट जैसे हैं वैसे ही रहेंगे।',
+  ],
 });

@@ -184,6 +184,12 @@ class AdminApiTest extends ClinicTest {
     @Test
     void deactivatingAPatientSuspendsTheirAccount() throws Exception {
         Person patient = patient("Pia Patient " + tag());
+        // With no filters, and with filters but no search (the clause joins the rest of the query).
+        query("/api/admin/patients")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isNotEmpty())
+                .andExpect(jsonPath("$.statuses.all").isNumber());
+        query("/api/admin/patients", "status", "active", "city", "Pune").andExpect(status().isOk());
         query("/api/admin/patients", "q", patient.name())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
@@ -529,6 +535,8 @@ class AdminApiTest extends ClinicTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].subject").value("Slot vanished"));
+        getAs(admin.token(), "/api/admin/tickets").andExpect(status().isOk()).andExpect(jsonPath("$.items").isNotEmpty());
+        getAs(admin.token(), "/api/admin/tickets?status=open").andExpect(status().isOk()).andExpect(jsonPath("$.items").isNotEmpty());
         patch("/api/admin/tickets/" + id + "/status", Map.of("status", "in-progress"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("in-progress"));

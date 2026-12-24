@@ -1,9 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { isApiError } from '@core/api/api-error';
+import { BackendService } from '@core/api/backend.service';
 import { ConfirmService } from '@core/confirm.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
 import type { Appointment, Patient } from '@models';
+import { type AdminAppointment, type AdminPatient, type AdminPatientDetail, AdminService, adminQuery } from '@services/admin.service';
 import { AppointmentService } from '@services/appointment.service';
 import { ApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
@@ -16,14 +19,20 @@ import { Modal } from '@shared/ui/modal';
 import { PageHeader } from '@shared/ui/page-header';
 import { Pagination } from '@shared/ui/pagination';
 import { SearchInput } from '@shared/ui/search-input';
+import { Skeleton } from '@shared/ui/skeleton';
 import { StatusBadge } from '@shared/ui/status-badge';
 import { Tooltip } from '@shared/ui/tooltip';
 import { ageFrom } from '@shared/utils/dates';
+import { AdminLoadFailed } from './admin-load-failed';
+import { serverList } from './admin-server';
 import { matches } from './admin-utils';
 import './admin-patients.i18n';
 
 const PAGE_SIZE = 10;
 type StatusFilter = '' | Patient['status'];
+
+/** A patient as the table shows it (from the server's page, or the browser's list). */
+type PatientRow = Pick<AdminPatient, 'id' | 'name' | 'email' | 'phone' | 'gender' | 'dob' | 'city' | 'status' | 'createdAt' | 'visits'>;
 
 interface Counts {
   total: number;
@@ -33,10 +42,14 @@ interface Counts {
   noShow: number;
 }
 
-/** Admin: patient accounts with search, status filter, a detail drawer and activate / deactivate. */
+/**
+ * Admin: patient accounts with search, status filter, a detail drawer and activate / deactivate.
+ * With the server, the list is filtered and paged by `/api/admin/patients`, the drawer reads the
+ * patient's details, and deactivating suspends their account and signs them out.
+ */
 @Component({
   selector: 'me-admin-patients-page',
-  imports: [TPipe, FORMAT_PIPES, Avatar, EmptyState, Icon, Modal, PageHeader, Pagination, SearchInput, StatusBadge, Tooltip],
+  imports: [TPipe, FORMAT_PIPES, AdminLoadFailed, Avatar, EmptyState, Icon, Modal, PageHeader, Pagination, SearchInput, Skeleton, StatusBadge, Tooltip],
   template: `
     <div class="container">
       <me-page-header
@@ -101,7 +114,7 @@ interface Counts {
 
       <div class="toolbar">
         <p class="result-line" aria-live="polite">
-          {{ filtered().length === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (filtered().length | num) }) }}
+          {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
         </p>
         @if (hasFilters()) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="clearFilters()">
@@ -110,8 +123,12 @@ interface Counts {
         }
       </div>
 
-      @if (pageRows().length) {
-        <div class="table-wrap rtable">
+      @if (list.failed() && !list.value()) {
+        <me-admin-load-failed (retry)="list.reload()" />
+      } @else if (waiting()) {
+        <div class="card" aria-busy="true"><me-skeleton variant="list" [count]="6" /></div>
+      } @else if (pageRows().length) {
+        <div class="table-wrap rtable" [attr.aria-busy]="list.loading()">
           <table class="table">
             <caption class="sr-only">{{ 'adm.patients.title' | t }}</caption>
             <thead>
@@ -147,11 +164,17 @@ interface Counts {
                   </td>
                   <td [attr.data-label]="'adm.col.age' | t">
                     <span class="contact">
-                      <span class="nowrap">{{ 'adm.patients.yrs' | t: { n: age(p) } }}</span>
-                      <span class="muted small">{{ 'gender.' + p.gender | t }}</span>
+                      @if (p.dob) {
+                        <span class="nowrap">{{ 'adm.patients.yrs' | t: { n: age(p) } }}</span>
+                      } @else {
+                        <span class="muted">{{ 'adm.patients.notSet' | t }}</span>
+                      }
+                      @if (p.gender) {
+                        <span class="muted small">{{ 'gender.' + p.gender | t }}</span>
+                      }
                     </span>
                   </td>
-                  <td class="num" [attr.data-label]="'adm.patients.visitsCol' | t">{{ visitCount(p.id) | num }}</td>
+                  <td class="num" [attr.data-label]="'adm.patients.visitsCol' | t">{{ p.visits | num }}</td>
                   <td [attr.data-label]="'adm.col.joined' | t"><span class="nowrap">{{ p.createdAt | dateLabel: 'medium' }}</span></td>
                   <td [attr.data-label]="'adm.col.status' | t"><me-status-badge [status]="p.status" /></td>
                   <td class="actions-cell">
@@ -190,12 +213,12 @@ interface Counts {
             </tbody>
           </table>
         </div>
-        <me-pagination class="pager" [total]="filtered().length" [pageSize]="pageSize" [(page)]="page" />
+        <me-pagination class="pager" [total]="total()" [pageSize]="pageSize" [(page)]="page" />
       } @else {
         <div class="card">
           <me-empty-state
             icon="search-x"
-            [title]="(patients.all().length ? 'adm.noMatch' : 'adm.patients.empty') | t"
+            [title]="(anyPatients() ? 'adm.noMatch' : 'adm.patients.empty') | t"
             [message]="'adm.noMatchHint' | t"
           >
             @if (hasFilters()) {
@@ -207,17 +230,19 @@ interface Counts {
     </div>
 
     <me-modal
-      [open]="!!selected()"
+      [open]="!!selectedRow()"
       (openChange)="onDrawer($event)"
       variant="drawer"
       size="lg"
       [sheet]="false"
-      [title]="selected()?.name ?? ''"
-      [subtitle]="selected()?.email ?? ''"
+      [title]="selected()?.name ?? selectedRow()?.name ?? ''"
+      [subtitle]="selected()?.email ?? selectedRow()?.email ?? ''"
       icon="user-round"
       tone="teal"
     >
-      @if (selected(); as p) {
+      @if (detailFailed()) {
+        <me-admin-load-failed (retry)="loadDetail()" />
+      } @else if (selected(); as p) {
         <div class="drawer">
           <section class="d-section" animate.enter="anim-fade-up" style="--i: 0">
             <div class="d-head">
@@ -225,11 +250,23 @@ interface Counts {
               <me-status-badge [status]="p.status" />
             </div>
             <dl class="facts">
-              <div><dt>{{ 'adm.col.age' | t }}</dt><dd>{{ 'adm.patients.yrs' | t: { n: age(p) } }} · {{ 'gender.' + p.gender | t }}</dd></div>
-              <div><dt>{{ 'adm.patients.dob' | t }}</dt><dd>{{ p.dob | dateLabel: 'medium' }}</dd></div>
+              <div>
+                <dt>{{ 'adm.col.age' | t }}</dt>
+                <dd>
+                  @if (p.dob) {
+                    {{ 'adm.patients.yrs' | t: { n: age(p) } }}
+                  } @else {
+                    {{ 'adm.patients.notSet' | t }}
+                  }
+                  @if (p.gender) {
+                    · {{ 'gender.' + p.gender | t }}
+                  }
+                </dd>
+              </div>
+              <div><dt>{{ 'adm.patients.dob' | t }}</dt><dd>{{ p.dob ? (p.dob | dateLabel: 'medium') : ('adm.patients.notSet' | t) }}</dd></div>
               <div><dt>{{ 'adm.patients.blood' | t }}</dt><dd>{{ p.bloodGroup || ('adm.patients.notSet' | t) }}</dd></div>
-              <div><dt>{{ 'adm.col.city' | t }}</dt><dd>{{ p.city }}</dd></div>
-              <div><dt>{{ 'adm.patients.phone' | t }}</dt><dd class="tabular">{{ p.phone }}</dd></div>
+              <div><dt>{{ 'adm.col.city' | t }}</dt><dd>{{ p.city || ('adm.patients.notSet' | t) }}</dd></div>
+              <div><dt>{{ 'adm.patients.phone' | t }}</dt><dd class="tabular">{{ p.phone || ('adm.patients.notSet' | t) }}</dd></div>
               <div><dt>{{ 'adm.patients.memberSince' | t }}</dt><dd>{{ p.createdAt | dateLabel: 'medium' }}</dd></div>
               <div class="span-2"><dt>{{ 'adm.col.email' | t }}</dt><dd class="break">{{ p.email }}</dd></div>
             </dl>
@@ -332,6 +369,8 @@ interface Counts {
           </section>
           <p class="muted tiny">{{ 'adm.patients.loginFollows' | t: { name: p.name } }}</p>
         </div>
+      } @else {
+        <div class="drawer" aria-busy="true"><me-skeleton variant="list" [count]="5" /></div>
       }
       <div modal-footer class="foot-row">
         <button type="button" class="btn btn-ghost" (click)="close()">{{ 'common.close' | t }}</button>
@@ -576,12 +615,14 @@ interface Counts {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdminPatientsPage {
-  protected readonly patients = inject(PatientService);
+  private readonly patients = inject(PatientService);
   private readonly appts = inject(AppointmentService);
   private readonly doctors = inject(DoctorService);
+  private readonly admin = inject(AdminService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
+  protected readonly api = inject(BackendService).isApi;
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly q = signal('');
@@ -589,8 +630,16 @@ export class AdminPatientsPage {
   protected readonly city = signal('');
   protected readonly page = linkedSignal({ source: () => `${this.q()}|${this.status()}|${this.city()}`, computation: () => 1 });
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
-  private readonly selectedId = signal<string | null>(null);
-  protected readonly selected = computed(() => this.patients.byId(this.selectedId()) ?? null);
+
+  /** With the server: this page of patients, the count of each status and every city. */
+  protected readonly list = serverList(
+    () =>
+      this.api()
+        ? { ...adminQuery({ status: this.status(), city: this.city(), q: this.q().trim() }), page: this.page() - 1, size: PAGE_SIZE }
+        : null,
+    (q, signal) => this.admin.patients(q, signal),
+  );
+  protected readonly waiting = computed(() => this.api() && !this.list.value());
 
   protected readonly crumbs = computed(() => [
     { label: this.i18n.t('adm.crumb.dashboard'), link: '/admin/dashboard' },
@@ -598,25 +647,35 @@ export class AdminPatientsPage {
   ]);
 
   private readonly sorted = computed(() => [...this.patients.all()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-  protected readonly cities = computed(() => [...new Set(this.patients.all().map((p) => p.city))].sort());
+  protected readonly cities = computed(() =>
+    this.api() ? (this.list.value()?.cities ?? []) : [...new Set(this.patients.all().map((p) => p.city))].sort(),
+  );
 
   private readonly visitCounts = computed(() => {
     const map = new Map<string, number>();
+    if (this.api()) return map;
     for (const a of this.appts.all()) map.set(a.patientId, (map.get(a.patientId) ?? 0) + 1);
     return map;
   });
 
-  protected readonly statusChips = computed(() => {
+  private readonly statusCounts = computed(() => {
+    if (this.api()) return this.list.value()?.statuses ?? { all: 0, active: 0, inactive: 0 };
     const all = this.patients.all();
     const active = all.filter((p) => p.status === 'active').length;
+    return { all: all.length, active, inactive: all.length - active };
+  });
+
+  protected readonly statusChips = computed(() => {
+    const n = this.statusCounts();
     return [
-      { value: '' as StatusFilter, label: this.i18n.t('adm.patients.total'), count: all.length, tone: 'all' },
-      { value: 'active' as StatusFilter, label: this.i18n.t('status.active'), count: active, tone: 'on' },
-      { value: 'inactive' as StatusFilter, label: this.i18n.t('status.inactive'), count: all.length - active, tone: 'off' },
+      { value: '' as StatusFilter, label: this.i18n.t('adm.patients.total'), count: n.all, tone: 'all' },
+      { value: 'active' as StatusFilter, label: this.i18n.t('status.active'), count: n.active, tone: 'on' },
+      { value: 'inactive' as StatusFilter, label: this.i18n.t('status.inactive'), count: n.inactive, tone: 'off' },
     ];
   });
 
-  protected readonly filtered = computed(() => {
+  private readonly filtered = computed(() => {
+    if (this.api()) return [];
     const q = this.q();
     const status = this.status();
     const city = this.city();
@@ -625,28 +684,67 @@ export class AdminPatientsPage {
     );
   });
 
-  protected readonly pageRows = computed(() => {
+  protected readonly total = computed(() => (this.api() ? (this.list.value()?.total ?? 0) : this.filtered().length));
+
+  protected readonly pageRows = computed<readonly PatientRow[]>(() => {
+    if (this.api()) return this.list.value()?.items ?? [];
     const rows = this.filtered();
     const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
     const page = Math.min(this.page(), pages);
-    return rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    return rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((p) => ({ ...p, visits: this.visitCount(p.id) }));
   });
 
   protected readonly hasFilters = computed(() => !!(this.q() || this.status() || this.city()));
 
+  /** Whether there are patients at all (for the empty state's title). */
+  protected readonly anyPatients = computed(() => (this.api() ? this.statusCounts().all > 0 || this.hasFilters() : this.patients.all().length > 0));
+
+  constructor() {
+    // With the server: a change can empty the last page (deactivating its only match); show the one before.
+    effect(() => {
+      const v = this.list.value();
+      if (v && !v.items.length && v.total > 0) this.page.set(Math.ceil(v.total / PAGE_SIZE));
+    });
+  }
+
   // ---- Drawer -----------------------------------------------------------------
+
+  /** The row the drawer was opened from, so its title shows while the details load. */
+  protected readonly selectedRow = signal<Pick<PatientRow, 'id' | 'name' | 'email'> | null>(null);
+  private readonly selectedId = computed(() => this.selectedRow()?.id ?? null);
+  /** With the server: the open patient's details, and whether reading them failed. */
+  private readonly detail = signal<AdminPatientDetail | null>(null);
+  protected readonly detailFailed = signal(false);
+  private detailRead = 0;
+
+  private readonly openDetail = computed(() => {
+    const d = this.detail();
+    return d && d.profile.id === this.selectedId() ? d : null;
+  });
+
+  protected readonly selected = computed<Patient | null>(() => {
+    const id = this.selectedId();
+    if (!id) return null;
+    return this.api() ? (this.openDetail()?.profile ?? null) : (this.patients.byId(id) ?? null);
+  });
 
   protected readonly family = computed(() => {
     const id = this.selectedId();
-    return id ? this.patients.familyOf(id) : [];
+    if (!id) return [];
+    return this.api() ? (this.openDetail()?.family ?? []) : this.patients.familyOf(id);
   });
   private readonly selectedAppts = computed(() => {
     const id = this.selectedId();
-    return id ? this.appts.forPatient(id) : [];
+    return id && !this.api() ? this.appts.forPatient(id) : [];
   });
-  protected readonly recent = computed(() => this.selectedAppts().slice(0, 5));
+  protected readonly recent = computed<readonly (Appointment | AdminAppointment)[]>(() =>
+    (this.api() ? (this.openDetail()?.recent ?? []) : this.selectedAppts()).slice(0, 5),
+  );
   protected readonly countTiles = computed(() => {
-    const c = this.selectedAppts().reduce<Counts>(
+    const v = this.openDetail()?.visits;
+    const c = v
+      ? { total: v.all, upcoming: v.upcoming, completed: v.completed, cancelled: v.cancelled, noShow: v.noShow }
+      : this.selectedAppts().reduce<Counts>(
       (acc, a) => {
         acc.total++;
         if (a.status === 'pending' || a.status === 'confirmed') acc.upcoming++;
@@ -666,32 +764,49 @@ export class AdminPatientsPage {
     ];
   });
 
-  protected age(p: Patient): number {
-    return ageFrom(p.dob);
+  protected age(p: { dob?: string }): number {
+    return p.dob ? ageFrom(p.dob) : 0;
   }
 
   protected ageOf(dob: string): number {
     return ageFrom(dob);
   }
 
-  protected visitCount(id: string): number {
+  private visitCount(id: string): number {
     return this.visitCounts().get(id) ?? 0;
   }
 
-  protected doctorName(a: Appointment): string {
-    return this.doctors.byId(a.doctorId)?.name ?? '';
+  protected doctorName(a: Appointment | AdminAppointment): string {
+    return 'doctorName' in a ? a.doctorName : (this.doctors.byId(a.doctorId)?.name ?? '');
   }
 
-  protected open(p: Patient): void {
-    this.selectedId.set(p.id);
+  protected open(p: PatientRow): void {
+    this.selectedRow.set({ id: p.id, name: p.name, email: p.email });
+    void this.loadDetail();
+  }
+
+  /** With the server: reads the open patient's details (a later read wins over an earlier one). */
+  protected async loadDetail(): Promise<void> {
+    const id = this.selectedId();
+    if (!id || !this.api()) return;
+    const read = ++this.detailRead;
+    this.detailFailed.set(false);
+    try {
+      const d = await this.admin.patient(id);
+      if (read === this.detailRead) this.detail.set(d);
+    } catch {
+      if (read === this.detailRead) this.detailFailed.set(true);
+    }
   }
 
   protected close(): void {
-    this.selectedId.set(null);
+    this.selectedRow.set(null);
+    this.detailRead++;
+    this.detailFailed.set(false);
   }
 
   protected onDrawer(open: boolean): void {
-    if (!open) this.selectedId.set(null);
+    if (!open) this.close();
   }
 
   protected clearFilters(): void {
@@ -700,11 +815,12 @@ export class AdminPatientsPage {
     this.city.set('');
   }
 
-  protected async toggle(p: Patient): Promise<void> {
+  protected async toggle(p: Pick<PatientRow, 'id' | 'name' | 'status'>): Promise<void> {
     const off = p.status === 'active';
+    const api = this.api();
     const ok = await this.confirm.confirm({
       title: this.i18n.t(off ? 'adm.patients.confirmOffTitle' : 'adm.patients.confirmOnTitle', { name: p.name }),
-      message: this.i18n.t(off ? 'adm.patients.confirmOffMsg' : 'adm.patients.confirmOnMsg'),
+      message: this.i18n.t(off ? (api ? 'adm.patients.confirmOffMsgApi' : 'adm.patients.confirmOffMsg') : 'adm.patients.confirmOnMsg'),
       confirmText: this.i18n.t(off ? 'adm.patients.deactivate' : 'adm.patients.activate'),
       cancelText: this.i18n.t('common.cancel'),
       tone: off ? 'danger' : 'primary',
@@ -713,12 +829,18 @@ export class AdminPatientsPage {
     if (!ok) return;
     this.setBusy(p.id, true);
     try {
-      await this.patients.setStatus(p.id, off ? 'inactive' : 'active');
+      if (api) {
+        const d = await this.admin.setPatientStatus(p.id, off ? 'inactive' : 'active');
+        if (this.selectedId() === p.id) this.detail.set(d);
+      } else {
+        await this.patients.setStatus(p.id, off ? 'inactive' : 'active');
+      }
       this.toast.success(this.i18n.t(off ? 'adm.patients.deactivated' : 'adm.patients.activated'), this.i18n.t('adm.patients.loginFollows', { name: p.name }));
     } catch (err) {
-      this.toast.error(err instanceof ApiError ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      this.toast.error(err instanceof ApiError || isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
     } finally {
       this.setBusy(p.id, false);
+      if (api) this.list.reload();
     }
   }
 
