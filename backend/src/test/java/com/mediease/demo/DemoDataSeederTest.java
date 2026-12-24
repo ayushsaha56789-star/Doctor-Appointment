@@ -136,11 +136,14 @@ class DemoDataSeederTest extends IntegrationTest {
 
     @Test
     void startsAtIsTheWallClockTimeInTheHospitalsZone() {
-        assertThat(count("""
+        // The seed's rows only: other test classes share the database and move their own visits'
+        // times directly, and they may run first.
+        assertThat(countOf("""
                 select count(*) from appointments a join hospitals h on h.id = a.hospital_id
-                where (a.starts_at at time zone h.time_zone) <> (a.date + a.time)
-                   or a.ends_at <> a.starts_at + make_interval(mins => a.duration_min)
-                """)).isZero();
+                where a.id in (:ids)
+                  and ((a.starts_at at time zone h.time_zone) <> (a.date + a.time)
+                       or a.ends_at <> a.starts_at + make_interval(mins => a.duration_min))
+                """, "appointments")).isZero();
         assertThat(count("select count(*) from hospitals where time_zone <> 'Asia/Kolkata'")).isZero();
     }
 
@@ -158,7 +161,8 @@ class DemoDataSeederTest extends IntegrationTest {
                 .param("id", record.get("id")).query().singleRow();
         assertThat(row).containsEntry("file_name", file.get("name")).containsEntry("file_mime", file.get("mime"));
 
-        assertThat(count("select count(*) from reviews where reply_text is not null"))
+        // The seed's reviews only, since other test classes reply to reviews of their own.
+        assertThat(countOf("select count(*) from reviews where id in (:ids) and reply_text is not null", "reviews"))
                 .isEqualTo(seed.get("reviews").stream().filter(r -> r.get("doctorReply") != null).count());
         assertThat(count("select count(*) from specializations where name ->> 'hi' is null")).isZero();
     }

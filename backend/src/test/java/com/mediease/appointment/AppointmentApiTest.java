@@ -1,6 +1,7 @@
 package com.mediease.appointment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
@@ -11,6 +12,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.mediease.activity.ActivityLog.Actor;
+import com.mediease.appointment.AppointmentService.Caller;
+import com.mediease.common.error.ApiException;
+import com.mediease.common.error.ErrorCode;
 import com.mediease.common.id.Ids;
 import com.mediease.common.time.ClinicTime;
 import com.mediease.support.IntegrationTest;
@@ -51,6 +56,9 @@ class AppointmentApiTest extends IntegrationTest {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @Autowired
+    private AppointmentService appointments;
 
     private record Person(String id, String userId, String name, String token) {
     }
@@ -554,6 +562,61 @@ class AppointmentApiTest extends IntegrationTest {
         assertThat(notifications(patient)).anySatisfy(n -> assertThat(n)
                 .containsEntry("title", "Appointment cancelled").containsEntry("priority", "high"));
         assertThat(notifications(doctor)).noneSatisfy(n -> assertThat(n).containsEntry("title", "Appointment cancelled by patient"));
+    }
+
+    // ---- An admin's side (the admin pages call these) -------------------------------------------
+
+    @Test
+    void anAdminSeesCancelsAndAnswersAnyAppointment() throws Exception {
+        Person patient = patient("Rhea Kapoor");
+        Person doctor = doctor(true, "in-person");
+        Person requests = doctor(false, "in-person");
+        Caller admin = Caller.admin(new Actor("u-admin-test", "Test Admin", "admin"));
+        LocalDate day = today().plusDays(2);
+
+        Map<String, Object> booked = read(book(patient, booking(doctor, day, "10:00", "in-person", "upi"))
+                .andExpect(status().isCreated()).andReturn());
+        String id = (String) booked.get("id");
+        assertThat(appointments.view(admin, id).patientName()).isEqualTo("Rhea Kapoor");
+        assertThatThrownBy(() -> appointments.list(admin, null)).isInstanceOf(IllegalArgumentException.class);
+
+        // Within the patient's no-refund window, an admin's cancellation still refunds in full.
+        moveStart(id, Instant.now().plus(Duration.ofHours(1)));
+        CancelResult cancelled = appointments.cancel(admin, id, "Clinic closed for the day");
+        assertThat(cancelled.refund()).isEqualTo(549);
+        assertThat(cancelled.appointment().cancelledBy()).isEqualTo("admin");
+        assertThat(cancelled.appointment().history()).anySatisfy(e -> assertThat(e.type() + "|" + e.by())
+                .isEqualTo("cancelled|admin"));
+        assertThat(notifications(patient)).anySatisfy(n -> assertThat(n)
+                .containsEntry("title", "Appointment cancelled").containsEntry("priority", "high")
+                .containsEntry("body", doctor.name() + " · " + booked.get("code")
+                        + " was cancelled by MediEase. A simulated refund of ₹549 was issued."));
+        assertThat(notifications(doctor)).anySatisfy(n -> assertThat(n)
+                .containsEntry("title", "An admin changed an appointment")
+                .containsEntry("body", "Rhea Kapoor · " + SlotText.of(cancelled.appointment().date(),
+                        LocalTime.parse(cancelled.appointment().time())).en()
+                        + " (" + booked.get("code") + ") was cancelled by MediEase."));
+        assertThat(jdbc.sql("select level from activity_log where actor_id = 'u-admin-test' and action = 'appointment.cancelled'")
+                .query(String.class).list()).containsExactly("warning");
+
+        // A request: the admin may accept it for the doctor, and the doctor hears of it.
+        String request = (String) read(book(patient, booking(requests, day, "11:00", "in-person", "upi"))
+                .andExpect(status().isCreated()).andReturn()).get("id");
+        AppointmentView accepted = appointments.accept(admin, request);
+        assertThat(accepted.status()).isEqualTo("confirmed");
+        assertThat(accepted.history().getLast().by()).isEqualTo("admin");
+        assertThat(notifications(requests)).anySatisfy(n -> assertThat(n)
+                .containsEntry("title", "An admin changed an appointment")
+                .hasEntrySatisfying("body", body -> assertThat((String) body).endsWith(" was confirmed by MediEase.")));
+        // The doctor's own answer tells nobody that an admin acted.
+        String own = (String) read(book(patient, booking(requests, day, "12:00", "in-person", "upi"))
+                .andExpect(status().isCreated()).andReturn()).get("id");
+        doctorPost(requests, "/api/doctor/appointments/" + own + "/accept", null).andExpect(status().isOk());
+        assertThat(notifications(requests).stream().filter(n -> "An admin changed an appointment".equals(n.get("title"))))
+                .hasSize(1);
+
+        assertThatThrownBy(() -> appointments.view(admin, "a-nothing-here"))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.errorCode()).isEqualTo(ErrorCode.NOT_FOUND));
     }
 
     // ---- The doctor's side ----------------------------------------------------------------------

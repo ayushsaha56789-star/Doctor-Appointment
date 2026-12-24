@@ -81,6 +81,34 @@ class AccountRepository {
     record NewPatient(String name, String email, String phone, String gender, LocalDate dob, String city) {
     }
 
+    /** Creates a doctor's login; the caller adds their {@code doctors} row in the same transaction. */
+    void insertDoctor(String userId, String name, String email, String phone, String passwordHash, Instant now) {
+        jdbc.sql("""
+                        insert into users (id, role, name, email, phone, password_hash, status, onboarded, created_at)
+                        values (:id, 'doctor', :name, :email, :phone, :hash, 'active', true, :now)
+                        """)
+                .param("id", userId).param("name", name).param("email", email).param("phone", phone)
+                .param("hash", passwordHash).param("now", Timestamp.from(now))
+                .update();
+    }
+
+    /**
+     * A new status, unless the account already has it. The token version goes up, so the access
+     * tokens issued before it are refused. Waits for sign-ins reading the account with
+     * {@link #findShared}, which then see the new status.
+     *
+     * @return the new token version, or empty when nothing changed or no account has this id
+     */
+    Optional<Integer> replaceStatus(String id, String status) {
+        return jdbc.sql("""
+                        update users
+                        set status = :status, token_version = token_version + 1, version = version + 1
+                        where id = :id and status <> :status
+                        returning token_version
+                        """)
+                .param("status", status).param("id", id).query(Integer.class).optional();
+    }
+
     void recordLogin(String id, Instant at) {
         jdbc.sql("update users set last_login_at = :at, version = version + 1 where id = :id")
                 .param("at", Timestamp.from(at)).param("id", id).update();

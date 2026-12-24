@@ -589,7 +589,12 @@ The order follows the development instructions in spec §21.
 - CSV exports, `GET /activity/export`, `/appointments/export`, `/payments/export` and `/reports/export`: the list's filters, at most 10,000 rows, in UTF-8 with a byte-order mark so Excel opens it. A cell that starts like a formula is escaped. Every export is written to the activity log.
 - Every admin change is written to the activity log. Migration `V18` makes the activity log append-only: the database refuses to change, delete or truncate its rows, whoever asks. It also adds indexes for the admin lists.
 - 13 admin API tests; 275 tests pass in all.
-- Part 2, not in yet: suspending or reactivating an account (which signs it out), a password reset link for an account, activating or deactivating a patient, adding a doctor with an invite link, and viewing, cancelling (with a full refund) or changing the status of any appointment. These need small hooks in the sign-in and appointment code (B1 and B5), which are waiting to be added. No email will be sent: the invite and reset links will be recorded in the outbox (B8).
+- Part 2, not in yet: suspending or reactivating an account (which signs it out), a password reset link for an account, activating or deactivating a patient, adding a doctor with an invite link, and viewing, cancelling (with a full refund) or changing the status of any appointment. No email will be sent: the invite and reset links will be recorded in the outbox (B8).
+- The hooks part 2 needs are in. The user approved them.
+  - `AccountAdmin` suspends or reactivates an account. Either one signs the account out everywhere.
+  - It records a reset link for an active account, and invites a new doctor with a link that is valid for 7 days instead of a password.
+  - Through `AppointmentService`, an admin can view, cancel (always with a full refund) and change the status of any appointment. The patient is told it was MediEase, and the doctor is told an admin changed the appointment. These changes are written to the activity log, and a cancellation is a warning.
+  - 281 tests pass in all.
 
 ### Phase B11: Video consultation ✅
 - Join only in the allowed window (from 10 minutes before), with a short-lived room token.

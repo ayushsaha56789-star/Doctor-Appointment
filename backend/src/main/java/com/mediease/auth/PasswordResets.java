@@ -40,6 +40,11 @@ class PasswordResets {
 
     /** Issues a token for the account and ends its earlier ones. */
     Issued issue(String userId) {
+        return issue(userId, properties.ttl());
+    }
+
+    /** Issues a token that works for {@code validFor}, such as a new doctor's invitation, and ends the earlier ones. */
+    Issued issue(String userId, Duration validFor) {
         Instant now = clock.instant();
         jdbc.sql("delete from password_reset_tokens where expires_at < :cutoff")
                 .param("cutoff", Rows.timestamp(now.minus(KEEP))).update();
@@ -47,7 +52,7 @@ class PasswordResets {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        Instant expiresAt = now.plus(properties.ttl());
+        Instant expiresAt = now.plus(validFor);
         jdbc.sql("""
                         insert into password_reset_tokens (id, user_id, token_hash, created_at, expires_at)
                         values (:id, :user, :hash, :now, :expires)

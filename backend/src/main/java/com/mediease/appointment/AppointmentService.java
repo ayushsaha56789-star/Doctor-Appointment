@@ -125,10 +125,16 @@ public class AppointmentService {
     /**
      * Who is acting.
      *
-     * @param role {@code patient} or {@code doctor}, as timelines and {@code cancelled_by} record it
-     * @param id   their patient or doctor id
+     * @param role {@code patient}, {@code doctor} or {@code admin}, as timelines and
+     *             {@code cancelled_by} record it
+     * @param id   their patient or doctor id; null for an admin, who may act on any appointment
      */
-    record Caller(String role, String id, Actor actor) {
+    public record Caller(String role, String id, Actor actor) {
+
+        /** An admin, for the admin pages: they may see, cancel and change any appointment. */
+        public static Caller admin(Actor actor) {
+            return new Caller("admin", null, actor);
+        }
 
         static Caller of(PatientRef patient) {
             return new Caller("patient", patient.id(), patient.actor());
@@ -140,6 +146,10 @@ public class AppointmentService {
 
         boolean isPatient() {
             return "patient".equals(role);
+        }
+
+        boolean isAdmin() {
+            return "admin".equals(role);
         }
 
         Owner owner() {
@@ -377,11 +387,14 @@ public class AppointmentService {
 
     public AppointmentView view(Caller caller, String id) {
         return repository.view(id)
-                .filter(v -> caller.id().equals(caller.isPatient() ? v.patientId() : v.doctorId()))
+                .filter(v -> caller.isAdmin() || caller.id().equals(caller.isPatient() ? v.patientId() : v.doctorId()))
                 .orElseThrow(AppointmentService::notFound);
     }
 
     public AppointmentPage list(Caller caller, ListFilter filter) {
+        if (caller.isAdmin()) {
+            throw new IllegalArgumentException("An admin lists appointments through the admin API");
+        }
         return repository.page(caller.owner(), caller.id(), filter, clock.instant());
     }
 
@@ -437,8 +450,8 @@ public class AppointmentService {
 
     /**
      * Cancels an appointment that has not started. A patient gets a full simulated refund for a
-     * request or at least {@value Policies#FREE_CANCEL_HOURS} hours ahead; a doctor's cancellation
-     * always refunds in full.
+     * request or at least {@value Policies#FREE_CANCEL_HOURS} hours ahead; a doctor's or an admin's
+     * cancellation always refunds in full.
      */
     @Transactional
     public CancelResult cancel(Caller caller, String id, String reason) {
@@ -462,12 +475,16 @@ public class AppointmentService {
                     L10n.of(a.patientName() + " · " + when.en() + " (" + a.code() + ")",
                             a.patientName() + " · " + when.hi() + " (" + a.code() + ")"), false);
         }
+        notifyDoctorOfAdmin(caller, a, "cancelled", "रद्द");
         String amount = SlotText.rupees(refund);
         notifications.push(a.patientUserId(), Type.APPOINTMENT, L10n.of("Appointment cancelled", "अपॉइंटमेंट रद्द हुआ"),
-                L10n.of(a.doctorName() + " · " + a.code() + "." + (refund > 0 ? " A simulated refund of " + amount + " was issued." : ""),
-                        a.doctorName() + " · " + a.code() + "।" + (refund > 0 ? " " + amount + " का सिम्युलेटेड रिफ़ंड जारी किया गया।" : "")),
+                L10n.of(a.doctorName() + " · " + a.code() + (caller.isAdmin() ? " was cancelled by MediEase." : ".")
+                                + (refund > 0 ? " A simulated refund of " + amount + " was issued." : ""),
+                        a.doctorName() + " · " + a.code() + (caller.isAdmin() ? " को MediEase ने रद्द किया।" : "।")
+                                + (refund > 0 ? " " + amount + " का सिम्युलेटेड रिफ़ंड जारी किया गया।" : "")),
                 a.patientLink(), !caller.isPatient());
-        activity.record(caller.actor(), "appointment.cancelled", a.target(), reason, Level.INFO);
+        activity.record(caller.actor(), "appointment.cancelled", a.target(), reason,
+                caller.isAdmin() ? Level.WARNING : Level.INFO);
         return new CancelResult(refund, viewOf(id));
     }
 
@@ -489,13 +506,14 @@ public class AppointmentService {
             throw new ApiException(ErrorCode.NOT_ACTIVE, REQUEST_EXPIRED);
         }
         repository.setStatus(id, "confirmed", now);
-        repository.event(id, now, "confirmed", "doctor", null);
+        repository.event(id, now, "confirmed", doctor.role(), null);
         L10n when = a.when();
         notifications.push(a.patientUserId(), Type.APPOINTMENT,
                 L10n.of("Your appointment is confirmed", "आपका अपॉइंटमेंट कन्फ़र्म हो गया"),
                 L10n.of(a.doctorName() + " accepted your request for " + when.en() + ".",
                         a.doctorName() + " ने " + when.hi() + " का आपका अनुरोध स्वीकार किया।"),
                 a.patientLink());
+        notifyDoctorOfAdmin(doctor, a, "confirmed", "कन्फ़र्म");
         activity.record(doctor.actor(), "appointment.accepted", a.target());
         return viewOf(id);
     }
@@ -512,7 +530,7 @@ public class AppointmentService {
             throw new ApiException(ErrorCode.NOT_ACTIVE);
         }
         repository.reject(id, reason, now);
-        repository.event(id, now, "rejected", "doctor", reason);
+        repository.event(id, now, "rejected", doctor.role(), reason);
         int refund = refund(a, paid(a) ? a.total() : 0, now);
         reminders.cancelled(id);
 
@@ -525,6 +543,7 @@ public class AppointmentService {
                         a.doctorName() + " यह बुकिंग नहीं ले सके: " + why + "।"
                                 + (refund > 0 ? " " + amount + " का पूरा सिम्युलेटेड रिफ़ंड जारी किया गया।" : "")),
                 a.patientLink(), true);
+        notifyDoctorOfAdmin(doctor, a, "declined", "अस्वीकार");
         activity.record(doctor.actor(), "appointment.rejected", a.target(), reason, Level.INFO);
         return viewOf(id);
     }
@@ -552,17 +571,18 @@ public class AppointmentService {
         if ("pay-later".equals(a.paymentStatus())) {
             payments.charge(a.party(), a.price(), "pay-later", SimulatedPayments.PAID_AT_CLINIC, now);
             repository.setPaymentStatus(id, "paid", now);
-            repository.event(id, now, "payment", "doctor",
+            repository.event(id, now, "payment", doctor.role(),
                     "Simulated payment of " + SlotText.rupees(a.total()) + " at the clinic");
         }
         repository.setStatus(id, "completed", now);
-        repository.event(id, now, "completed", "doctor", null);
+        repository.event(id, now, "completed", doctor.role(), null);
         repository.countPatientServed(a.doctorId());
         reminders.completed(id);
         notifications.push(a.patientUserId(), Type.REVIEW, L10n.of("How was your visit?", "आपकी विज़िट कैसी रही?"),
                 L10n.of("Rate your consultation with " + a.doctorName() + ". It helps other patients.",
                         a.doctorName() + " के साथ अपने परामर्श को रेटिंग दें। इससे दूसरे मरीज़ों को मदद मिलती है।"),
                 a.patientLink());
+        notifyDoctorOfAdmin(doctor, a, "completed", "पूरा");
         activity.record(doctor.actor(), "appointment.completed", a.target());
         return viewOf(id);
     }
@@ -582,8 +602,9 @@ public class AppointmentService {
             throw new ApiException(ErrorCode.NOT_ACTIVE, NOT_STARTED);
         }
         repository.setStatus(id, "no-show", now);
-        repository.event(id, now, "no-show", "doctor", "Marked as missed");
+        repository.event(id, now, "no-show", doctor.role(), "Marked as missed");
         notifyMissed(a);
+        notifyDoctorOfAdmin(doctor, a, "marked as missed", "छूटा हुआ दर्ज");
         activity.record(doctor.actor(), "appointment.no-show", a.target());
         return viewOf(id);
     }
@@ -765,8 +786,21 @@ public class AppointmentService {
         }
     }
 
+    /** Tells the doctor when an admin, not they, changed their appointment. */
+    private void notifyDoctorOfAdmin(Caller caller, Appointment a, String change, String changeHi) {
+        if (!caller.isAdmin()) {
+            return;
+        }
+        L10n when = a.when();
+        notifyDoctor(a, Type.APPOINTMENT, L10n.of("An admin changed an appointment", "एडमिन ने एक अपॉइंटमेंट बदला"),
+                L10n.of(a.patientName() + " · " + when.en() + " (" + a.code() + ") was " + change + " by MediEase.",
+                        a.patientName() + " · " + when.hi() + " (" + a.code() + ") को MediEase ने " + changeHi
+                                + " किया।"), true);
+    }
+
     private Appointment lock(Caller caller, String id) {
-        return repository.lock(id, caller.owner(), caller.id()).orElseThrow(AppointmentService::notFound);
+        return (caller.isAdmin() ? repository.lockById(id) : repository.lock(id, caller.owner(), caller.id()))
+                .orElseThrow(AppointmentService::notFound);
     }
 
     private AppointmentView viewOf(String id) {
