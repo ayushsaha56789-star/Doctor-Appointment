@@ -856,6 +856,9 @@ interface DayCell {
 })
 export class DoctorAppointmentsPage {
   private readonly appts = inject(AppointmentService);
+
+  /** With the server: read again as the page opens, as the other side may have answered or moved one since. */
+  private readonly refreshed = this.appts.loadMine().catch((err: unknown) => console.warn('[MediEase] Could not refresh the appointments', err));
   private readonly clock = inject(ClockService);
   private readonly i18n = inject(I18nService);
   private readonly router = inject(Router);

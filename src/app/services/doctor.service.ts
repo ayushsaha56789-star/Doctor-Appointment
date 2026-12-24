@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal, untracked } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import type {
   DoctorCardView,
@@ -110,8 +110,10 @@ export class DoctorService {
   private readonly soonest = signal<Readonly<Record<ID, readonly NextSlotView[]>>>({});
   /** Each doctor's days, by date. */
   private readonly days = signal<Readonly<Record<ID, Readonly<Record<ISODate, DayAvailability>>>>>({});
-  /** A doctor's slots on a date, by "doctorId|date". */
+  /** A doctor's slots on a date, by `slotKey` (one appointment's own time free, when moving it). */
   private readonly daySlots = signal<Readonly<Record<string, readonly Slot[]>>>({});
+  /** Bumped per doctor by `forgetTimes`, so pages showing their times read them again. */
+  private readonly timesForgotten = signal<Readonly<Record<ID, number>>>({});
   private catalogue: Promise<void> | null = null;
 
   /** doctorId → set of "date|time" keys already taken. */
@@ -175,8 +177,30 @@ export class DoctorService {
   }
 
   /** True once a doctor's slots on a date have been read (always, without the server). */
-  slotsRead(doctorId: ID, date: ISODate): boolean {
-    return !this.backend.isApi() || `${doctorId}|${date}` in this.daySlots();
+  slotsRead(doctorId: ID, date: ISODate, ignoreAppointmentId?: ID): boolean {
+    return !this.backend.isApi() || slotKey(doctorId, date, ignoreAppointmentId) in this.daySlots();
+  }
+
+  /**
+   * Changes when `forgetTimes` drops a doctor's days and slots. A page that loads them reads
+   * this in its load effect, so it reads them again.
+   */
+  timesVersion(doctorId: ID): number {
+    return this.timesForgotten()[doctorId] ?? 0;
+  }
+
+  /**
+   * With the server: after a booking, a move or a cancellation, drops the doctor's days and
+   * slots read so far, so open pages read them again (`timesVersion`), and refreshes their
+   * soonest free slots if a card showed them.
+   */
+  forgetTimes(doctorId: ID): void {
+    if (!this.backend.isApi()) return;
+    const prefix = `${doctorId}|`;
+    this.days.update(({ [doctorId]: _gone, ...rest }) => rest);
+    this.daySlots.update((all) => Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(prefix))));
+    this.timesForgotten.update((all) => ({ ...all, [doctorId]: (all[doctorId] ?? 0) + 1 }));
+    if (doctorId in untracked(this.soonest)) void this.loadProfile(doctorId).catch(() => undefined);
   }
 
   /** Reads a doctor's public profile. One who is no longer public leaves the cache. */
@@ -231,11 +255,17 @@ export class DoctorService {
     this.days.update((all) => ({ ...all, [doctorId]: { ...all[doctorId], ...Object.fromEntries(found.map((d) => [d.date, d])) } }));
   }
 
-  /** Reads a doctor's slots on a date. */
-  async loadSlots(doctorId: ID, date: ISODate, signal?: AbortSignal): Promise<void> {
+  /**
+   * Reads a doctor's slots on a date. With `ignoreAppointmentId`, as the signed-in patient or
+   * doctor moving that appointment: its own time counts as free.
+   */
+  async loadSlots(doctorId: ID, date: ISODate, signal?: AbortSignal, ignoreAppointmentId?: ID): Promise<void> {
     if (!this.backend.isApi()) return;
-    const slots = await this.api.get<Slot[]>(`/api/doctors/${encodeURIComponent(doctorId)}/slots`, { query: { date }, signal });
-    this.daySlots.update((all) => ({ ...all, [`${doctorId}|${date}`]: slots }));
+    const path = ignoreAppointmentId
+      ? `/api/${this.auth.doctor() ? 'doctor' : 'patient'}/appointments/${encodeURIComponent(ignoreAppointmentId)}/slots`
+      : `/api/doctors/${encodeURIComponent(doctorId)}/slots`;
+    const slots = await this.api.get<Slot[]>(path, { query: { date }, signal });
+    this.daySlots.update((all) => ({ ...all, [slotKey(doctorId, date, ignoreAppointmentId)]: slots }));
   }
 
   /** Saves the signed-in doctor's profile page. */
@@ -304,8 +334,8 @@ export class DoctorService {
   }
 
   /** Slots read from the server, with those now too soon to book marked as past. */
-  private readSlots(doctorId: ID, date: ISODate): Slot[] | undefined {
-    const slots = this.daySlots()[`${doctorId}|${date}`];
+  private readSlots(doctorId: ID, date: ISODate, ignoreAppointmentId?: ID): Slot[] | undefined {
+    const slots = this.daySlots()[slotKey(doctorId, date, ignoreAppointmentId)];
     if (!slots) return undefined;
     const soonest = this.soonestBookable();
     return slots.map((s) => (s.available && combine(s.date, s.time).getTime() < soonest ? { ...s, available: false, reason: 'past' } : s));
@@ -403,7 +433,7 @@ export class DoctorService {
    * appointment's own slot (used when rescheduling it).
    */
   slots(doctorId: ID, date: ISODate, ignoreAppointmentId?: ID): Slot[] {
-    if (this.backend.isApi()) return this.readSlots(doctorId, date) ?? [];
+    if (this.backend.isApi()) return this.readSlots(doctorId, date, ignoreAppointmentId) ?? [];
     const doctor = this.byId(doctorId);
     if (!doctor) return [];
     const taken = this.taken().get(doctorId);
@@ -543,4 +573,9 @@ export class DoctorService {
 
 function range(from: ISODate, days: number): ISODate[] {
   return Array.from({ length: days }, (_, i) => addDays(from, i));
+}
+
+/** Where a doctor's slots on a date are kept; moving an appointment reads them with its own time free. */
+function slotKey(doctorId: ID, date: ISODate, ignoreAppointmentId?: ID): string {
+  return ignoreAppointmentId ? `${doctorId}|${date}|${ignoreAppointmentId}` : `${doctorId}|${date}`;
 }

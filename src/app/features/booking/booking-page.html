@@ -1,5 +1,9 @@
 <div class="container booking" id="booking-top">
-  @if (doctor(); as d) {
+  @if (!loaded()) {
+    <div class="card loading-card" aria-busy="true">
+      <me-skeleton variant="text" [count]="7" />
+    </div>
+  } @else if (doctor(); as d) {
     <me-page-header [title]="'booking.title' | t" [description]="'booking.subtitle' | t" icon="calendar-plus" [crumbs]="crumbs()" />
 
     @if (restored()) {
@@ -72,7 +76,7 @@
                     </button>
                   }
                 </div>
-              } @else {
+              } @else if (!daysLoading()) {
                 <div class="alert warning"><me-icon name="calendar-x" [size]="18" />{{ 'booking.date.none' | t: { n: P.bookingWindowDays } }}</div>
               }
               <div class="cal-wrap">
@@ -82,6 +86,7 @@
                   [min]="window.min"
                   [max]="window.max"
                   [availability]="availability()"
+                  [loading]="daysLoading()"
                 />
               </div>
               @if (date(); as dt) {
@@ -104,7 +109,13 @@
                   <p class="meta">{{ 'booking.time.for' | t: { date: (dt | dateLabel: 'full') } }}</p>
                   <button type="button" class="btn btn-ghost btn-sm" (click)="go(S.date)"><me-icon name="calendar-days" [size]="15" />{{ 'booking.time.otherDate' | t }}</button>
                 </div>
-                <me-slot-picker [slots]="slots()" [value]="time()" (valueChange)="pickTime($event)" [label]="'booking.time.title' | t">
+                <me-slot-picker
+                  [slots]="slots()"
+                  [value]="time()"
+                  (valueChange)="pickTime($event)"
+                  [label]="'booking.time.title' | t"
+                  [loading]="slotsLoading()"
+                >
                   <div slot-empty class="slot-empty">
                     <p>{{ 'booking.time.empty' | t }}</p>
                     <button type="button" class="btn btn-soft btn-sm" (click)="go(S.date)">{{ 'booking.time.otherDate' | t }}</button>
@@ -331,15 +342,17 @@
                           autocomplete="off"
                           maxlength="20"
                           [value]="couponInput()"
-                          (input)="couponInput.set($any($event.target).value); couponError.set(false)"
-                          [attr.aria-invalid]="couponError()"
+                          (input)="couponInput.set($any($event.target).value); couponError.set(null)"
+                          [attr.aria-invalid]="!!couponError()"
                           aria-describedby="bk-coupon-hint"
                         />
-                        <button type="submit" class="btn btn-secondary" [disabled]="!couponInput().trim()">{{ 'booking.couponApply' | t }}</button>
+                        <button type="submit" class="btn btn-secondary" [disabled]="couponDisabled()" [attr.aria-busy]="couponChecking()">
+                          {{ 'booking.couponApply' | t }}
+                        </button>
                       </div>
                       <p class="field-hint" id="bk-coupon-hint" aria-live="polite">
-                        @if (couponError()) {
-                          <span class="err"><me-icon name="circle-alert" [size]="14" />{{ 'booking.couponInvalid' | t }}</span>
+                        @if (couponError(); as why) {
+                          <span class="err"><me-icon name="circle-alert" [size]="14" />{{ why | t }}</span>
                         } @else {
                           {{ 'booking.couponTry' | t: { codes: couponCodes } }}
                         }

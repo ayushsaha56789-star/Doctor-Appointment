@@ -28,9 +28,10 @@ So far these go through the server:
 - signing in, registering, signing out and password reset;
 - the doctor catalogue, reviews and support tickets;
 - the patient's profile, family, records and reminders;
-- the doctor's profile, consultation notes, prescriptions, follow-ups and hours.
+- the doctor's profile, consultation notes, prescriptions, follow-ups and hours;
+- booking, appointments and payments (the payments are still simulated).
 
-A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: booking, appointments, payments, notifications, video, MediAssist and admin.
+A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: notifications, video, MediAssist and admin.
 
 ## Backend (in progress)
 

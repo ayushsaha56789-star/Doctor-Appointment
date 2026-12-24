@@ -1,14 +1,15 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { showServerErrors } from '@core/api/form-errors';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
 import type { ConsultMode, ID, ISODate, L10n, PaymentMethod, TimeHM } from '@models';
 import { AppointmentService, BookingDraft, COUPONS } from '@services/appointment.service';
-import { ApiError } from '@services/db.service';
+import { ApiError, DbService, isApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
 import { PatientService } from '@services/patient.service';
 import { RecordService } from '@services/record.service';
@@ -22,6 +23,7 @@ import { Icon } from '@shared/ui/icon';
 import { Crumb, PageHeader } from '@shared/ui/page-header';
 import { Rating } from '@shared/ui/rating';
 import { SegmentOption, Segmented } from '@shared/ui/segmented';
+import { Skeleton } from '@shared/ui/skeleton';
 import { SlotPicker } from '@shared/ui/slot-picker';
 import { StepItem, Stepper } from '@shared/ui/stepper';
 import { ageFrom, daysBetween } from '@shared/utils/dates';
@@ -168,6 +170,7 @@ function fakeQr(seed: string): { x: number; y: number }[] {
     Stepper,
     Calendar,
     SlotPicker,
+    Skeleton,
     Segmented,
     EmptyState,
     FieldError,
@@ -183,7 +186,8 @@ function fakeQr(seed: string): { x: number; y: number }[] {
   styleUrl: './booking-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BookingPage implements OnInit {
+export class BookingPage {
+  private readonly db = inject(DbService);
   private readonly appointments = inject(AppointmentService);
   private readonly doctors = inject(DoctorService);
   private readonly patients = inject(PatientService);
@@ -234,7 +238,9 @@ export class BookingPage implements OnInit {
   /** Set when Next was pressed on an invalid step. */
   protected readonly tried = signal(false);
   protected readonly couponInput = signal('');
-  protected readonly couponError = signal(false);
+  /** Why the code entered was refused (a text key), or null. */
+  protected readonly couponError = signal<string | null>(null);
+  protected readonly couponChecking = signal(false);
   protected readonly customSymptom = signal('');
   protected readonly processing = signal(false);
   protected readonly procStage = signal(0);
@@ -257,6 +263,8 @@ export class BookingPage implements OnInit {
   private readonly cardDigits = signal('');
 
   // ---- Derived -------------------------------------------------------------------
+  /** False while what the page needs first (the doctors, your family and records…) loads from the server. */
+  protected readonly loaded = this.db.ready;
   protected readonly doctor = computed(() => {
     const d = this.doctors.byId(this.doctorId());
     return d && d.status === 'active' ? d : undefined;
@@ -325,6 +333,40 @@ export class BookingPage implements OnInit {
     return d && date ? this.doctors.slots(d.id, date) : [];
   });
   protected readonly freeSlots = computed(() => this.slots().filter((s) => s.available).length);
+
+  /**
+   * With the server: the calendar's days and the chosen day's times are read as they are
+   * shown, and again after a booking or a refused time made the doctor's times change.
+   */
+  private readonly shownId = computed(() => this.doctor()?.id);
+  private readonly daysLoad = effect((onCleanup) => {
+    const id = this.shownId();
+    if (!id) return;
+    this.doctors.timesVersion(id);
+    const ctrl = new AbortController();
+    onCleanup(() => ctrl.abort());
+    untracked(
+      () => void this.doctors.loadAvailability(id, this.window.min, POLICIES.bookingWindowDays + 1, ctrl.signal).catch(() => undefined),
+    );
+  });
+  private readonly slotsLoad = effect((onCleanup) => {
+    const id = this.shownId();
+    const date = this.date();
+    if (!id || !date) return;
+    this.doctors.timesVersion(id);
+    const ctrl = new AbortController();
+    onCleanup(() => ctrl.abort());
+    untracked(() => void this.doctors.loadSlots(id, date, ctrl.signal).catch(() => undefined));
+  });
+  protected readonly daysLoading = computed(() => {
+    const id = this.shownId();
+    return !!id && !this.doctors.daysRead(id);
+  });
+  protected readonly slotsLoading = computed(() => {
+    const id = this.shownId();
+    const date = this.date();
+    return !!id && !!date && !this.doctors.slotsRead(id, date);
+  });
 
   protected readonly people = this.patients.people;
   protected readonly person = computed(() => this.people().find((p) => (p.memberId ?? null) === this.memberId()) ?? this.people()[0]);
@@ -423,9 +465,16 @@ export class BookingPage implements OnInit {
     });
   }
 
-  ngOnInit(): void {
-    const d = this.doctor();
-    if (!d) return;
+  /** The draft is restored, or taken from the link, once the page has what it needs. */
+  private started = false;
+  private readonly init = effect(() => {
+    if (this.started || !this.loaded() || !this.doctor()) return;
+    this.started = true;
+    untracked(() => this.start());
+  });
+
+  private start(): void {
+    const d = this.doctor()!;
     const qp = this.route.snapshot.queryParamMap;
     const sig = QP_KEYS.map((k) => `${k}=${qp.get(k) ?? ''}`).join('&');
     this.qpSig.set(sig);
@@ -476,7 +525,8 @@ export class BookingPage implements OnInit {
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && this.inWindow(date)) {
       this.date.set(date);
       const time = qp.get('time');
-      if (time && this.doctors.isFree(d.id, date, time)) this.time.set(time);
+      // Without the times yet (from the server), the time is checked when they arrive and on booking.
+      if (time && (!this.doctors.slotsRead(d.id, date) || this.doctors.isFree(d.id, date, time))) this.time.set(time);
     }
     const memberId = qp.get('memberId');
     if (memberId && this.people().some((p) => p.memberId === memberId)) this.memberId.set(memberId);
@@ -510,7 +560,7 @@ export class BookingPage implements OnInit {
     this.reminder.set(60);
     this.coupon.set(null);
     this.couponInput.set('');
-    this.couponError.set(false);
+    this.couponError.set(null);
     this.agreed.set(false);
     this.method.set('upi');
     this.upiId.set('');
@@ -538,8 +588,13 @@ export class BookingPage implements OnInit {
         return !!this.mode() && d.modes.includes(this.mode()!);
       case S.date:
         return !!this.date() && this.inWindow(this.date()!);
-      case S.time:
-        return !!this.date() && !!this.time() && this.slots().some((s) => s.time === this.time() && s.available);
+      case S.time: {
+        const date = this.date();
+        const time = this.time();
+        if (!date || !time) return false;
+        // A time restored before the server's times arrive stands until they do.
+        return !this.doctors.slotsRead(d.id, date) || this.slots().some((s) => s.time === time && s.available);
+      }
       case S.patient:
         return !!this.person();
       case S.details:
@@ -692,23 +747,35 @@ export class BookingPage implements OnInit {
     this.reminder.set(Number(v) || 60);
   }
 
-  protected applyCoupon(event?: Event): void {
+  /** Checks the code (with the server, by asking it for the price) before applying it. */
+  protected async applyCoupon(event?: Event): Promise<void> {
     event?.preventDefault();
+    const d = this.doctor();
     const code = this.couponInput().trim().toUpperCase();
-    if (!code) return;
-    if (COUPONS[code]) {
-      this.coupon.set(code);
-      this.couponInput.set(code);
-      this.couponError.set(false);
-    } else {
-      this.couponError.set(true);
+    if (!d || !code || this.couponChecking()) return;
+    this.couponChecking.set(true);
+    try {
+      const price = await this.appointments.quote(d.id, this.mode() ?? d.modes[0], code);
+      this.coupon.set(price.coupon ?? code);
+      this.couponInput.set(price.coupon ?? code);
+      this.couponError.set(null);
+    } catch (err) {
+      const refused = isApiError(err) ? err.fields['coupon'] : undefined;
+      if (refused) {
+        this.couponError.set(couponErrorKey(refused));
+        setTimeout(() => document.getElementById('bk-coupon')?.focus());
+      } else {
+        this.toast.error(isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      }
+    } finally {
+      this.couponChecking.set(false);
     }
   }
 
   protected removeCoupon(): void {
     this.coupon.set(null);
     this.couponInput.set('');
-    this.couponError.set(false);
+    this.couponError.set(null);
   }
 
   protected pickMethod(m: PaymentMethod): void {
@@ -816,8 +883,20 @@ export class BookingPage implements OnInit {
         this.refresh.update((n) => n + 1);
         this.go(S.time);
         this.slotsRefreshed.set(true);
+      } else if (e?.fields['coupon']) {
+        // The server checks the coupon again: a first-booking code once you have booked before.
+        const key = couponErrorKey(e.fields['coupon']);
+        this.coupon.set(null);
+        this.couponInput.set(draft.coupon ?? '');
+        this.couponError.set(key);
+        this.toast.warning(this.i18n.t(key), this.i18n.t('booking.couponRemoved'));
+        this.go(S.review);
+      } else if (e && showServerErrors(this.details, e)) {
+        this.go(S.details);
+        this.tried.set(true);
+        this.focusFirstError();
       } else {
-        this.toast.error(msg);
+        this.toast.error(msg, e ? Object.values(e.fields)[0] : undefined);
       }
     } finally {
       clearTimeout(t1);
@@ -827,6 +906,10 @@ export class BookingPage implements OnInit {
   }
 
   // ---- Helpers --------------------------------------------------------------------------------
+
+  protected couponDisabled(): boolean {
+    return !this.couponInput().trim() || this.couponChecking();
+  }
 
   private inWindow(date: ISODate): boolean {
     return daysBetween(this.window.min, date) >= 0 && daysBetween(date, this.window.max) >= 0;
@@ -851,4 +934,9 @@ export class BookingPage implements OnInit {
   protected recTypeKey(type: string): string {
     return `booking.recType.${type}`;
   }
+}
+
+/** The text key for the server's reason a coupon was refused (its field messages are in English). */
+function couponErrorKey(message: string): string {
+  return /first booking/i.test(message) ? 'booking.couponFirstOnly' : 'booking.couponInvalid';
 }

@@ -1,9 +1,11 @@
-import type { Doctor, DoctorStatus, Hospital, Patient, Specialization, User } from '@models';
+import type { Appointment, Doctor, DoctorStatus, Hospital, Patient, Payment, Specialization, User } from '@models';
 import type {
   AccountView,
+  AppointmentView,
   DoctorCardView,
   DoctorProfileView,
   HospitalView,
+  PaymentView,
   ProfileView,
   SpecializationView,
 } from './api-types';
@@ -99,4 +101,16 @@ export function fromCard(card: DoctorCardView, known?: Doctor): Doctor {
     featured: card.featured,
     status: 'active',
   };
+}
+
+/** An appointment as the app keeps it: the names come from the catalogue, and the times are wall-clock. */
+export function toAppointment(view: AppointmentView): Appointment {
+  const { doctorName: _doctor, hospitalName: _hospital, startsAt: _start, endsAt: _end, ...appointment } = view;
+  return appointment;
+}
+
+/** A payment as the app keeps it; the booking and names come from the appointment and the catalogue. */
+export function toPayment(view: PaymentView): Payment {
+  const { appointmentCode: _code, patientName: _patient, doctorName: _doctor, ...payment } = view;
+  return { ...payment, simulated: true };
 }

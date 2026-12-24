@@ -131,6 +131,8 @@ registerDict({
   'booking.couponRemove': ['Remove coupon', 'कूपन हटाएँ'],
   'booking.couponTry': ['Demo codes: {codes}', 'डेमो कोड: {codes}'],
   'booking.couponInvalid': ['That code is not valid.', 'यह कोड मान्य नहीं है।'],
+  'booking.couponFirstOnly': ['This code is only for your first booking.', 'यह कोड केवल आपकी पहली बुकिंग के लिए है।'],
+  'booking.couponRemoved': ['We removed it. Check the total and confirm again.', 'हमने इसे हटा दिया है। कुल राशि देखें और फिर से पुष्टि करें।'],
   'booking.couponApplied': ['Coupon applied: {label}', 'कूपन लागू हुआ: {label}'],
   'booking.coupon.WELCOME50': ['₹50 off your first booking', 'पहली बुकिंग पर ₹50 की छूट'],
   'booking.coupon.CARE10': ['10% off the consultation fee (up to ₹150)', 'परामर्श शुल्क पर 10% छूट (₹150 तक)'],

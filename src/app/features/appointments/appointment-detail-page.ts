@@ -15,6 +15,7 @@ import { EmptyState } from '@shared/ui/empty-state';
 import { Icon } from '@shared/ui/icon';
 import { Crumb, PageHeader } from '@shared/ui/page-header';
 import { Rating } from '@shared/ui/rating';
+import { Skeleton } from '@shared/ui/skeleton';
 import { StatusBadge } from '@shared/ui/status-badge';
 import { ageFrom, combine, daysBetween } from '@shared/utils/dates';
 import { timeOf } from '@shared/utils/format';
@@ -51,6 +52,7 @@ const EVENT_ICONS: Record<AppointmentEvent['type'], string> = {
     Avatar,
     DoctorPortrait,
     Rating,
+    Skeleton,
     RescheduleModal,
     CancelModal,
     ReceiptModal,
@@ -85,6 +87,20 @@ export class AppointmentDetailPage {
 
   /** Only the signed-in patient's own appointments are shown. */
   protected readonly appt = computed(() => this.appointments.mine().find((a) => a.id === this.id()));
+  /** With the server: the appointment is read again as the page opens, as it may have changed. */
+  private readonly readId = signal<string | null>(null);
+  private readonly oneLoad = effect(() => {
+    const id = this.id();
+    if (!id) return;
+    untracked(() =>
+      void this.appointments
+        .loadOne(id)
+        .catch((err: unknown) => console.warn('[MediEase] Could not refresh the appointment', err))
+        .finally(() => this.readId.set(id)),
+    );
+  });
+  /** True while an appointment not yet in the cache is being looked for. */
+  protected readonly looking = computed(() => !this.appt() && this.readId() !== this.id());
   protected readonly doctor = computed(() => this.doctors.byId(this.appt()?.doctorId));
   protected readonly spec = computed(() => this.doctors.specialization(this.doctor()?.specializationId));
   protected readonly hospital = computed(() => this.doctors.hospital(this.appt()?.hospitalId));

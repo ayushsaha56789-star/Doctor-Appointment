@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, output, signal, untracked } from '@angular/core';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
@@ -57,12 +57,18 @@ import './appointments.i18n';
             <div class="pick">
               <div>
                 <h3 class="h-sub">{{ 'appt.rs.pickDate' | t }}</h3>
-                <me-calendar [(value)]="date" [min]="window.min" [max]="window.max" [availability]="availability()" />
+                <me-calendar
+                  [(value)]="date"
+                  [min]="window.min"
+                  [max]="window.max"
+                  [availability]="availability()"
+                  [loading]="daysLoading()"
+                />
               </div>
               <div>
                 <h3 class="h-sub">{{ 'appt.rs.pickTime' | t }}</h3>
                 @if (date()) {
-                  <me-slot-picker [slots]="slots()" [(value)]="time" [label]="'appt.rs.pickTime' | t">
+                  <me-slot-picker [slots]="slots()" [(value)]="time" [label]="'appt.rs.pickTime' | t" [loading]="slotsLoading()">
                     <p slot-empty class="meta">{{ 'booking.time.empty' | t }}</p>
                   </me-slot-picker>
                 } @else {
@@ -189,6 +195,46 @@ export class RescheduleModal {
     if (!a || !d) return [];
     return this.doctors.slots(a.doctorId, d, a.id).map((s) => (s.date === a.date && s.time === a.time ? { ...s, available: false } : s));
   });
+  /**
+   * With the server, while the dialog is open: the doctor's days, and the chosen day's times
+   * with this appointment's own time counted as free, read again when they change.
+   */
+  private readonly shown = computed(() => {
+    const a = this.appointment();
+    return this.open() && a ? { id: a.id, doctorId: a.doctorId } : null;
+  }, { equal: (x, y) => x?.id === y?.id && x?.doctorId === y?.doctorId });
+  private readonly daysLoad = effect((onCleanup) => {
+    const a = this.shown();
+    if (!a) return;
+    this.doctors.timesVersion(a.doctorId);
+    const ctrl = new AbortController();
+    onCleanup(() => ctrl.abort());
+    untracked(
+      () =>
+        void this.doctors
+          .loadAvailability(a.doctorId, this.window.min, POLICIES.bookingWindowDays + 1, ctrl.signal)
+          .catch(() => undefined),
+    );
+  });
+  private readonly slotsLoad = effect((onCleanup) => {
+    const a = this.shown();
+    const date = this.date();
+    if (!a || !date) return;
+    this.doctors.timesVersion(a.doctorId);
+    const ctrl = new AbortController();
+    onCleanup(() => ctrl.abort());
+    untracked(() => void this.doctors.loadSlots(a.doctorId, date, ctrl.signal, a.id).catch(() => undefined));
+  });
+  protected readonly daysLoading = computed(() => {
+    const a = this.shown();
+    return !!a && !this.doctors.daysRead(a.doctorId);
+  });
+  protected readonly slotsLoading = computed(() => {
+    const a = this.shown();
+    const date = this.date();
+    return !!a && !!date && !this.doctors.slotsRead(a.doctorId, date, a.id);
+  });
+
   protected readonly picked = computed(() => {
     const d = this.date();
     const t = this.time();

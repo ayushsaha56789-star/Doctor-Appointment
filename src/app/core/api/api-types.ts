@@ -1,4 +1,4 @@
-import type { Doctor, DoctorStatus, Hospital, ISODate, ISODateTime, L10n, Patient, Role, Specialization } from '@models';
+import type { Appointment, Doctor, DoctorStatus, Hospital, ISODate, ISODateTime, L10n, Patient, Payment, Role, Specialization } from '@models';
 
 /** `GET /api/config`: what the app needs before signing in. */
 export interface ServerConfig {
@@ -121,4 +121,26 @@ export interface Page<T> {
   page: number;
   size: number;
   total: number;
+}
+
+/** An appointment as the server lists it: the app's `Appointment`, with the doctor's and hospital's names and when it starts and ends. */
+export type AppointmentView = Appointment & { doctorName: string; hospitalName: string; startsAt: ISODateTime; endsAt: ISODateTime };
+
+/** `POST …/appointments/{id}/cancel`: the simulated refund in rupees (0 when nothing is refunded) and the cancelled appointment. */
+export interface CancelResultView {
+  refund: number;
+  appointment: AppointmentView;
+}
+
+/** `GET /api/patient/payments`: a simulated payment with its booking code and names. */
+export type PaymentView = Payment & { appointmentCode: string; patientName: string; doctorName: string };
+
+/** `GET /api/doctors/{id}/price`: what a visit would cost, a preview only (booking works it out again). */
+export interface PriceView {
+  fee: number;
+  platformFee: number;
+  discount: number;
+  total: number;
+  /** The coupon applied, when a valid one was given. */
+  coupon?: string;
 }

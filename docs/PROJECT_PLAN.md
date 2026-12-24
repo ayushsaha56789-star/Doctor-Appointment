@@ -679,7 +679,14 @@ The order follows the development instructions in spec §21.
   - A doctor's profile page reads the profile, the month's free days and the chosen day's slots from the server, with loading states on the calendar and slot list. Times now too soon to book are shown as past. A doctor who isn't listed shows "Doctor not found".
   - The doctor's profile page saves through the server and shows its field errors. Awards may be up to 120 characters (the other list entries 60), as the sample awards are.
   - Checked in headless Chrome against the backend (search, pages, the filter count, a profile's days and slots, saving the doctor's profile and its errors) and without the server.
-- Next: each area switched from localStorage to the API: booking, appointments, payments, notifications, video and MediAssist, the doctor's patient lists and follow-ups, and the admin area.
+- **B13.4, booking, appointments and payments through the server ✅**
+  - On sign-in, the patient's or doctor's appointments are read from the server, and the patient's payments too. The list pages read them again when opened. A detail page opened from a link reads that one appointment.
+  - Booking: the wizard reads the doctor's free days and times from the server, with loading states, and accepts a time from the link before they arrive. A coupon is checked with the server's price; a first-booking coupon used again is refused when booking, and the wizard goes back to the review step with the coupon removed. Field errors from the server are shown on the details step.
+  - A booking is sent with an `Idempotency-Key`. If the answer is lost, trying again sends the same key, and the server keeps one booking. A time booked by someone else meanwhile sends the patient back to the times, which are read again.
+  - Moving a booking reads the times for that appointment, so its own time shows as free. Cancelling shows the server's refund, then reads the payments and reminders again. The doctor's accept, reject, complete and no-show go to the server; a refused action reads the appointment again.
+  - With the server, admin actions on appointments stay in the browser until the admin phase.
+  - Checked in headless Chrome against the backend (26 checks: sign-in, coupons, a lost answer, a taken time, reschedule, cancel, refusals and the doctor's actions) and without the server.
+- Next: each area switched from localStorage to the API: notifications, video and MediAssist, the doctor's patient lists and follow-ups, and the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

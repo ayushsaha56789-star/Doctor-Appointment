@@ -188,7 +188,8 @@ export class CancelModal {
     if (!ok) return;
     this.busy.set(true);
     // Stored in English so the doctor-side views read the same whatever language the patient uses.
-    const reasonText = [EN_REASONS[this.reason()], this.note().trim()].filter(Boolean).join(': ');
+    // At most 300 characters, as the server takes.
+    const reasonText = [EN_REASONS[this.reason()], this.note().trim()].filter(Boolean).join(': ').slice(0, 300);
     try {
       const refund = await this.appointments.cancel(a.id, reasonText);
       this.toast.success(

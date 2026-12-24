@@ -8,6 +8,12 @@ p.meta {
   scroll-margin-top: 5rem;
 }
 
+.loading-card {
+  max-width: 48rem;
+  margin-block-start: 1.5rem;
+  padding: 1.5rem;
+}
+
 .grow {
   flex: 1 1 auto;
   min-width: 0;

@@ -193,6 +193,7 @@ export class DoctorProfilePage {
     const id = this.doctorId();
     const from = this.today();
     if (!id) return;
+    this.doctors.timesVersion(id);
     const ctrl = new AbortController();
     onCleanup(() => ctrl.abort());
     untracked(() => void this.doctors.loadAvailability(id, from, POLICIES.bookingWindowDays, ctrl.signal).catch(() => undefined));
@@ -201,6 +202,7 @@ export class DoctorProfilePage {
     const id = this.doctorId();
     const date = this.date();
     if (!id || !date) return;
+    this.doctors.timesVersion(id);
     const ctrl = new AbortController();
     onCleanup(() => ctrl.abort());
     untracked(() => void this.doctors.loadSlots(id, date, ctrl.signal).catch(() => undefined));

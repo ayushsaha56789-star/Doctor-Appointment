@@ -365,6 +365,8 @@
     <me-reschedule-modal [(open)]="rescheduleOpen" [appointment]="a" />
     <me-cancel-modal [(open)]="cancelOpen" [appointment]="a" />
     <me-receipt-modal [(open)]="receiptOpen" [payment]="payment()" />
+  } @else if (looking()) {
+    <div class="looking" aria-busy="true"><me-skeleton variant="card" [count]="2" /></div>
   } @else {
     <me-page-header [title]="'appt.detail.title' | t" [crumbs]="[{ label: 'appt.title' | t, link: '/patient/appointments' }]" icon="calendar-days" />
     <me-empty-state icon="calendar-search" tone="amber" [title]="'appt.detail.notFound' | t" [message]="'appt.detail.notFoundMsg' | t">

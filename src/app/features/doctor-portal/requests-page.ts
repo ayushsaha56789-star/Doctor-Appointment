@@ -278,6 +278,9 @@ interface RequestItem {
 })
 export class DoctorRequestsPage {
   private readonly appts = inject(AppointmentService);
+
+  /** With the server: read again as the page opens, as the other side may have answered or moved one since. */
+  private readonly refreshed = this.appts.loadMine().catch((err: unknown) => console.warn('[MediEase] Could not refresh the requests', err));
   private readonly clock = inject(ClockService);
   private readonly i18n = inject(I18nService);
   protected readonly doctor = inject(AuthService).doctor;

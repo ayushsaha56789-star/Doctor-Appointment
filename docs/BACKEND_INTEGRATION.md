@@ -121,27 +121,30 @@ The paths below are suggestions; only the method names are real. "Owner" means t
 
 | Method | HTTP | Body | Response | Role |
 | --- | --- | --- | --- | --- |
-| `mine`, `myUpcoming`, `myPast` | `GET /api/appointments?scope=mine` | none | `Appointment[]` | patient |
-| `doctorMine`, `doctorToday`, `doctorRequests` | `GET /api/appointments?scope=doctor&date&status` | none | `Appointment[]` | doctor |
+| `mine`, `myUpcoming`, `myPast` (filled by `loadMine()` on sign-in) | every page of `GET /api/patient/appointments?scope=all&size=50` | none | `{ items, page, size, total }`, each with `doctorName`, `hospitalName`, `startsAt` and `endsAt` | patient |
+| `doctorMine`, `doctorToday`, `doctorRequests` (filled by `loadMine()` on sign-in) | every page of `GET /api/doctor/appointments?scope=all&size=50` | none | `{ items, page, size, total }` | doctor |
 | `all`, `forPatient`, `forDoctor` | `GET /api/appointments?patientId&doctorId` | none | `Appointment[]` | admin; doctor for own patients |
-| `byId(id)` | `GET /api/appointments/{id}` | none | `Appointment` | the patient, the doctor or admin |
-| `price(doctorId, mode, coupon)` | `GET /api/appointments/price?doctorId&mode&coupon` | none | `PriceBreakdown` | public |
-| `book(draft)` | `POST /api/appointments` | `BookingDraft` without `simulateFailure`; send a gateway token instead of `methodLabel` | `Appointment` | patient |
-| `reschedule(id, date, time, by)` | `POST /api/appointments/{id}/reschedule` | `{ date, time }`; take `by` from the session | `Appointment` | the patient, the doctor or admin |
-| `cancel(id, reason, by)` | `POST /api/appointments/{id}/cancel` | `{ reason }`; take `by` from the session | `{ refund }` | the patient, the doctor or admin |
-| `accept(id)` | `POST /api/appointments/{id}/accept` | none | `204` | the appointment's doctor |
-| `reject(id, reason)` | `POST /api/appointments/{id}/reject` | `{ reason }` | `204` | the appointment's doctor |
-| `complete(id)` | `POST /api/appointments/{id}/complete` | none | `204` | the appointment's doctor |
-| `markNoShow(id)` | `POST /api/appointments/{id}/no-show` | none | `204` | the appointment's doctor |
+| `loadOne(id)`, then `byId(id)` (a detail page opened from a link) | `GET /api/{patient\|doctor}/appointments/{id}` | none | the appointment; `404` drops it from the cache | the patient or the doctor |
+| `price(doctorId, mode, coupon)` (shown while booking) | none: computed from the catalogue's fees, with the same coupons | | `PriceBreakdown` | |
+| `quote(doctorId, mode, coupon)` (applying a coupon) | `GET /api/doctors/{id}/price?mode&coupon` | none | `{ fee, platformFee, discount, total, coupon }`; an unknown code is a `400` on `coupon` | public |
+| `book(draft)` | `POST /api/patient/appointments` with an `Idempotency-Key`; a retry of the same draft after a lost answer sends the same key | `BookingDraft`; the server re-checks the slot, the coupon (`FIRST_BOOKING_ONLY` on `coupon`) and the reminder time | `201` and the appointment; `409 slot-taken`, `402 payment-failed` | patient |
+| `reschedule(id, date, time, by)` | `POST /api/{patient\|doctor}/appointments/{id}/reschedule` | `{ date, time }` | the appointment; `409 reschedule-blocked` | the patient or the doctor; admin later |
+| `cancel(id, reason, by)` | `POST /api/{patient\|doctor}/appointments/{id}/cancel` | `{ reason }`, at most 300 characters | `{ refund, appointment }` | the patient or the doctor; admin later |
+| `accept(id)` | `POST /api/doctor/appointments/{id}/accept` | none | the appointment | the appointment's doctor |
+| `reject(id, reason)` | `POST /api/doctor/appointments/{id}/reject` | `{ reason }` | the appointment | the appointment's doctor |
+| `complete(id)` | `POST /api/doctor/appointments/{id}/complete` | none | the appointment; `409 not-active` before the visit | the appointment's doctor |
+| `markNoShow(id)` | `POST /api/doctor/appointments/{id}/no-show` | none | the appointment; `409 not-active` before the visit | the appointment's doctor |
 | `adminSetStatus(id, status)` | `PATCH /api/admin/appointments/{id}/status` | `{ status }` | `204` | admin |
 | `notes`, `note(id)` | `GET /api/appointments/{id}/note` | none | `ConsultationNote` | the appointment's doctor; patient without `privateNote` |
 | `saveNote(appointmentId, input)` | `PUT /api/appointments/{id}/note` | `NoteInput` | `ConsultationNote` | the appointment's doctor |
 | `prescriptions`, `prescription(id)` | `GET /api/prescriptions/{id}` | none | `Prescription` | the patient or the doctor |
 | `savePrescription(appointmentId, input)` | `PUT /api/appointments/{id}/prescription` | `PrescriptionInput` | `Prescription` | the appointment's doctor |
 | `scheduleFollowUp(appointmentId, date, wait)` | `POST /api/appointments/{id}/follow-up` | `{ date }` | `204` | the appointment's doctor |
-| `payments`, `myPayments`, `payment(id)` | `GET /api/payments?scope=mine`, `GET /api/payments/{id}` | none | `Payment[]`, `Payment` | patient (own), admin |
+| `payments`, `myPayments`, `payment(id)` (filled by `loadPayments()` on sign-in, and after a booking or a refund) | every page of `GET /api/patient/payments?sort=newest&size=50`, `GET /api/patient/payments/{id}` | none | `{ items, page, size, total }`, each with `appointmentCode`, `patientName` and `doctorName` | patient (own); admin later |
 
 `wait` only controls the simulated delay and should not be sent to the server.
+
+After a booking, a move, a cancellation or a refusal, the client calls `DoctorService.forgetTimes(doctorId)`: it drops that doctor's cached days and slots, and pages that show them read them again (their load effects read `timesVersion(doctorId)`). A refused action that is not a field error reads the appointment again with `loadOne(id)`. With the server, admin actions on appointments stay in the browser until the admin phase.
 
 ### RecordService (`src/app/services/record.service.ts`)
 

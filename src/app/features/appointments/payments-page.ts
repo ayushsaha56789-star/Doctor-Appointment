@@ -344,6 +344,9 @@ interface Row {
 })
 export class PaymentsPage {
   private readonly appointments = inject(AppointmentService);
+
+  /** With the server: read again as the page opens, as the other side may have answered or moved one since. */
+  private readonly refreshed = this.appointments.loadPayments().catch((err: unknown) => console.warn('[MediEase] Could not refresh the payments', err));
   private readonly doctors = inject(DoctorService);
 
   protected readonly methods = METHODS;

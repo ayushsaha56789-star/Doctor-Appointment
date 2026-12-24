@@ -1,5 +1,8 @@
-import { Injectable, computed, inject } from '@angular/core';
+import { Injectable, computed, effect, inject, untracked } from '@angular/core';
+import { ApiClient, randomId } from '@core/api/api-client';
+import type { AppointmentView, CancelResultView, Page, PaymentView, PriceView } from '@core/api/api-types';
 import { BackendService } from '@core/api/backend.service';
+import { toAppointment, toPayment } from '@core/api/mappers';
 import { ClockService } from '@core/clock.service';
 import { POLICIES } from '@core/policies';
 import type {
@@ -21,9 +24,11 @@ import { formatDate, formatTime12 } from '@shared/utils/format';
 import { appointmentCode, simulatedTxnRef, uid } from '@shared/utils/ids';
 import { AuthService } from './auth.service';
 import { ClinicalService } from './clinical.service';
-import { ApiError, DbService, latency } from './db.service';
+import { ApiError, DbService, isApiError, latency } from './db.service';
 import { DoctorService } from './doctor.service';
 import { NotificationService } from './notification.service';
+import { RecordService } from './record.service';
+import { ReminderService } from './reminder.service';
 
 /** Demo coupon codes (shown on the payment step). */
 export const COUPONS: Record<string, { label: string; percent?: number; flat?: number; max?: number }> = {
@@ -66,7 +71,24 @@ export type NoteInput = Omit<ConsultationNote, 'id' | 'appointmentId' | 'doctorI
 
 const ACTIVE = new Set<AppointmentStatus>(['pending', 'confirmed']);
 
-/** The appointment lifecycle: booking, payment, reschedule, cancel, accept/reject, visit and follow-up. */
+/** The most the server lists in one page. */
+const API_PAGE_SIZE = 50;
+
+const BAD_COUPON = { en: "This coupon code isn't valid.", hi: 'यह कूपन कोड मान्य नहीं है।' };
+
+/** Who the server's appointment lists and actions are for. */
+type Side = 'patient' | 'doctor';
+
+/**
+ * The appointment lifecycle: booking, payment, reschedule, cancel, accept/reject, visit and follow-up.
+ *
+ * With the server (`BackendService`), the signed-in patient's appointments (family members'
+ * included) and payments, or the signed-in doctor's appointments, are read on sign-in
+ * (`loadMine`, `loadPayments`) and pages wait for them. Booking and every action are sent
+ * to the server, and what it returns replaces the cached appointment; the rules below
+ * (`rescheduleBlock`, `refundFor`, `price`…) are the same as the server's, for what pages show
+ * before asking. The admin actions and the clinical notes stay in the browser for now.
+ */
 @Injectable({ providedIn: 'root' })
 export class AppointmentService {
   private readonly db = inject(DbService);
@@ -76,6 +98,34 @@ export class AppointmentService {
   private readonly clock = inject(ClockService);
   private readonly backend = inject(BackendService);
   private readonly clinical = inject(ClinicalService);
+  private readonly api = inject(ApiClient);
+  private readonly records = inject(RecordService);
+  private readonly reminders = inject(ReminderService);
+
+  private readonly patientId = computed(() => this.auth.patient()?.id);
+  private readonly doctorId = computed(() => this.auth.doctor()?.id);
+  private mineLoad: { key: string; done: Promise<void> } | null = null;
+  private paymentsLoad: { patientId: ID; done: Promise<void> } | null = null;
+  /**
+   * `Idempotency-Key`s by booking request, kept while a retry may be the same booking (the
+   * server could not be reached or failed), so it is not booked twice.
+   */
+  private readonly bookingKeys = new Map<string, string>();
+
+  /**
+   * With the server: what the signed-in patient or doctor has booked, read once per sign-in.
+   * Pages show their placeholders until it arrives (the dashboards, visits and payments use it).
+   */
+  private readonly loadOnSignIn = effect(() => {
+    if (!this.backend.isApi()) return;
+    const patientId = this.patientId();
+    const doctorId = this.doctorId();
+    if (!patientId && !doctorId) return;
+    untracked(() => {
+      const first = Promise.all([this.loadMine(), patientId ? this.loadPayments() : undefined]);
+      this.db.holdReady(first.catch((err) => console.warn('[MediEase] Could not load the appointments', err)));
+    });
+  });
 
   readonly all = computed(() => sortByStart(this.db.select('appointments')()));
   readonly payments = this.db.select('payments');
@@ -157,6 +207,20 @@ export class AppointmentService {
     return { fee, platformFee: POLICIES.platformFee, discount, total: fee + POLICIES.platformFee - discount, coupon: c ? coupon!.trim().toUpperCase() : undefined };
   }
 
+  /**
+   * The price with a coupon checked: by the server (`GET /api/doctors/{id}/price`), or by
+   * the demo codes without it. A code that isn't valid fails with a `coupon` field message.
+   * The server checks a first-booking-only coupon again when booking.
+   */
+  async quote(doctorId: ID, mode: ConsultMode, coupon?: string): Promise<PriceBreakdown> {
+    const code = coupon?.trim().toUpperCase() || undefined;
+    if (!this.backend.isApi()) {
+      if (code && !COUPONS[code]) throw new ApiError('validation-failed', BAD_COUPON, { fields: { coupon: BAD_COUPON.en } });
+      return this.price(doctorId, mode, code);
+    }
+    return this.api.get<PriceView>(`/api/doctors/${encodeURIComponent(doctorId)}/price`, { query: { mode, coupon: code } });
+  }
+
   /** null when allowed, otherwise the reason (bilingual). */
   rescheduleBlock(a: Appointment): { en: string; hi: string } | null {
     if (!ACTIVE.has(a.status)) return { en: 'Only upcoming appointments can be rescheduled.', hi: 'केवल आने वाले अपॉइंटमेंट ही बदले जा सकते हैं।' };
@@ -202,9 +266,138 @@ export class AppointmentService {
     return a.status === 'completed' && !a.reviewId && daysBetween(a.date, this.clock.today()) <= POLICIES.reviewWindowDays;
   }
 
+  // ---- With the server ------------------------------------------------------------
+
+  /**
+   * With the server: reads every appointment of the signed-in patient (family members'
+   * included) or doctor into the cache. Calls at the same time share one read.
+   */
+  loadMine(): Promise<void> {
+    const side = this.side();
+    const id = side === 'doctor' ? this.doctorId() : this.patientId();
+    if (!this.backend.isApi() || !side || !id) return Promise.resolve();
+    const key = `${side}|${id}`;
+    if (this.mineLoad?.key === key) return this.mineLoad.done;
+    const done = this.fetchMine(side, id).finally(() => {
+      if (this.mineLoad?.done === done) this.mineLoad = null;
+    });
+    this.mineLoad = { key, done };
+    return done;
+  }
+
+  /**
+   * With the server: reads one appointment of the signed-in patient or doctor, as a link
+   * to it opens or after an action was refused. Returns undefined when there is no such
+   * appointment (it leaves the cache).
+   */
+  async loadOne(id: ID): Promise<Appointment | undefined> {
+    const side = this.side();
+    if (!this.backend.isApi() || !side) return this.byId(id);
+    try {
+      return this.keep(await this.api.get<AppointmentView>(`/api/${side}/appointments/${encodeURIComponent(id)}`));
+    } catch (err) {
+      if (!isApiError(err) || err.code !== 'not-found') throw err;
+      this.db.remove('appointments', id);
+      return undefined;
+    }
+  }
+
+  /** With the server: reads the signed-in patient's simulated payments into the cache. */
+  loadPayments(): Promise<void> {
+    const patientId = this.patientId();
+    if (!this.backend.isApi() || !patientId) return Promise.resolve();
+    if (this.paymentsLoad?.patientId === patientId) return this.paymentsLoad.done;
+    const done = this.fetchPayments(patientId).finally(() => {
+      if (this.paymentsLoad?.done === done) this.paymentsLoad = null;
+    });
+    this.paymentsLoad = { patientId, done };
+    return done;
+  }
+
+  private side(): Side | null {
+    return this.patientId() ? 'patient' : this.doctorId() ? 'doctor' : null;
+  }
+
+  private async fetchMine(side: Side, id: ID): Promise<void> {
+    const views = await this.everyPage<AppointmentView>(`/api/${side}/appointments`, { scope: 'all' });
+    if ((side === 'doctor' ? this.doctorId() : this.patientId()) !== id) return;
+    const mine = (a: Appointment) => (side === 'doctor' ? a.doctorId : a.patientId) === id;
+    this.db.update('appointments', (all) => [...views.map(toAppointment), ...all.filter((a) => !mine(a))]);
+  }
+
+  private async fetchPayments(patientId: ID): Promise<void> {
+    const views = await this.everyPage<PaymentView>('/api/patient/payments', { sort: 'newest' });
+    if (this.patientId() !== patientId) return;
+    this.db.update('payments', (all) => [...views.map(toPayment), ...all.filter((p) => p.patientId !== patientId)]);
+  }
+
+  private async everyPage<T>(path: string, query: Record<string, string>): Promise<T[]> {
+    const items: T[] = [];
+    for (let page = 0; ; page++) {
+      const res = await this.api.get<Page<T>>(path, { query: { ...query, page, size: API_PAGE_SIZE } });
+      items.push(...res.items);
+      if (!res.items.length || items.length >= res.total) return items;
+    }
+  }
+
+  /** Puts what the server returned in place of the cached appointment. */
+  private keep(view: AppointmentView): Appointment {
+    return this.db.upsert('appointments', toAppointment(view));
+  }
+
+  /**
+   * Books on the server. A retry of the same booking after the server could not be reached
+   * or failed sends the same `Idempotency-Key`, so it returns the appointment already made.
+   */
+  private async bookOnServer(draft: BookingDraft): Promise<Appointment> {
+    const request = JSON.stringify(draft);
+    const key = this.bookingKeys.get(request) ?? randomId();
+    this.bookingKeys.set(request, key);
+    try {
+      const appt = this.keep(await this.api.post<AppointmentView>('/api/patient/appointments', draft, { idempotencyKey: key }));
+      this.bookingKeys.delete(request);
+      this.changed(appt.doctorId, { payments: true, reminders: true, records: draft.sharedRecordIds.length > 0 });
+      return appt;
+    } catch (err) {
+      if (!mayBeDone(err)) this.bookingKeys.delete(request);
+      if (isApiError(err) && err.code === 'slot-taken') this.doctors.forgetTimes(draft.doctorId);
+      throw err;
+    }
+  }
+
+  /**
+   * Sends an action on an appointment to the server, as the patient or doctor. When it is
+   * refused because the appointment changed (the doctor answered, the time passed…), the
+   * appointment is read again so pages show it as it now is.
+   */
+  private async act<T>(side: Side, id: ID, action: string, body: object = {}): Promise<T> {
+    try {
+      return await this.api.post<T>(`/api/${side}/appointments/${encodeURIComponent(id)}/${action}`, body);
+    } catch (err) {
+      if (isApiError(err) && err.code === 'slot-taken') {
+        const doctorId = this.byId(id)?.doctorId;
+        if (doctorId) this.doctors.forgetTimes(doctorId);
+      } else if (isApiError(err) && !mayBeDone(err) && !Object.keys(err.fields).length) {
+        void this.loadOne(id).catch(() => undefined);
+      }
+      throw err;
+    }
+  }
+
+  /** After a change on the server: the doctor's times, and what else it changed for the patient, are read again. */
+  private changed(doctorId: ID, also: { payments?: boolean; reminders?: boolean; records?: boolean } = {}): void {
+    this.doctors.forgetTimes(doctorId);
+    if (!this.patientId()) return;
+    const warn = (what: string) => (err: unknown) => console.warn(`[MediEase] Could not refresh the ${what}`, err);
+    if (also.payments) void this.loadPayments().catch(warn('payments'));
+    if (also.reminders) void this.reminders.load().catch(warn('reminders'));
+    if (also.records) void this.records.loadMine().catch(warn('records'));
+  }
+
   // ---- Booking ---------------------------------------------------------------
 
   async book(draft: BookingDraft): Promise<Appointment> {
+    if (this.backend.isApi()) return this.bookOnServer(draft);
     await latency(700, 1200);
     const patient = this.auth.patient();
     if (!patient) throw new ApiError('signed-out', { en: 'Please log in as a patient to book.', hi: 'बुक करने के लिए मरीज़ के रूप में लॉग इन करें।' });
@@ -349,6 +542,11 @@ export class AppointmentService {
   // ---- Lifecycle ---------------------------------------------------------------
 
   async reschedule(id: ID, date: ISODate, time: TimeHM, by: Role = 'patient'): Promise<Appointment> {
+    if (this.backend.isApi() && by !== 'admin') {
+      const moved = this.keep(await this.act<AppointmentView>(by, id, 'reschedule', { date, time }));
+      this.changed(moved.doctorId, { reminders: true });
+      return moved;
+    }
     await latency();
     const a = this.must(id);
     const block = by === 'patient' ? this.rescheduleBlock(a) : ACTIVE.has(a.status) ? null : this.rescheduleBlock(a);
@@ -379,6 +577,12 @@ export class AppointmentService {
 
   /** Cancels with the refund rules; returns the refunded amount. */
   async cancel(id: ID, reason: string, by: Role = 'patient'): Promise<number> {
+    if (this.backend.isApi() && by !== 'admin') {
+      const res = await this.act<CancelResultView>(by, id, 'cancel', { reason });
+      const cancelled = this.keep(res.appointment);
+      this.changed(cancelled.doctorId, { payments: res.refund > 0, reminders: true });
+      return res.refund;
+    }
     await latency();
     const a = this.must(id);
     if (!ACTIVE.has(a.status)) throw new ApiError('not-active', { en: 'This appointment is no longer active.', hi: 'यह अपॉइंटमेंट अब सक्रिय नहीं है।' });
@@ -409,6 +613,10 @@ export class AppointmentService {
   }
 
   async accept(id: ID): Promise<void> {
+    if (this.backend.isApi()) {
+      this.keep(await this.act<AppointmentView>('doctor', id, 'accept'));
+      return;
+    }
     await latency();
     const a = this.must(id);
     if (a.status !== 'pending') return;
@@ -424,6 +632,10 @@ export class AppointmentService {
   }
 
   async reject(id: ID, reason: string): Promise<void> {
+    if (this.backend.isApi()) {
+      this.changed(this.keep(await this.act<AppointmentView>('doctor', id, 'reject', { reason })).doctorId);
+      return;
+    }
     await latency();
     const a = this.must(id);
     if (a.status !== 'pending') return;
@@ -446,6 +658,10 @@ export class AppointmentService {
   }
 
   async complete(id: ID): Promise<void> {
+    if (this.backend.isApi()) {
+      this.keep(await this.act<AppointmentView>('doctor', id, 'complete'));
+      return;
+    }
     await latency();
     const a = this.must(id);
     if (a.status === 'completed') return;
@@ -484,6 +700,10 @@ export class AppointmentService {
   }
 
   async markNoShow(id: ID): Promise<void> {
+    if (this.backend.isApi()) {
+      this.keep(await this.act<AppointmentView>('doctor', id, 'no-show'));
+      return;
+    }
     await latency();
     const a = this.must(id);
     this.write(a, { status: 'no-show', event: { type: 'no-show', by: 'doctor', note: 'Marked as missed' } });
@@ -637,6 +857,12 @@ function slotText(date: ISODate, time: TimeHM): { en: string; hi: string } {
     en: `${formatDate(date, 'short', 'en')} · ${formatTime12(time, 'en')}`,
     hi: `${formatDate(date, 'short', 'hi')} · ${formatTime12(time, 'hi')}`,
   };
+}
+
+/** True when a request may have been carried out although no answer came: the server could not be reached, was busy or failed. */
+function mayBeDone(err: unknown): boolean {
+  const status = isApiError(err) ? (err.details.status ?? 0) : 0;
+  return status === 0 || status === 429 || status >= 500;
 }
 
 function sortByStart(items: Appointment[]): Appointment[] {
