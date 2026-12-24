@@ -44,10 +44,13 @@ export class BackendService {
   readonly config = signal<ServerConfig | null>(null);
 
   /**
-   * Asks the server for its config and switches to API mode when it answers. When the server
-   * was chosen (`?api=1`), or this browser was signed in to it, and it can't be reached or
-   * answers with an error, the answer is `unreachable`: call again to check again. Anything
-   * else that answers (a static host's own page) means there is no server: `local`.
+   * Asks the server for its config and switches to API mode when it answers. The answer is
+   * `unreachable` (call again to check again) in two cases:
+   * - The server was chosen (`?api=1`), or this browser was signed in to it, and it can't be
+   *   reached or answers with any error but 404.
+   * - The server answered with an error of its own, such as being busy.
+   * Anything else that answers, such as a static host's own page or its 404, means there is no
+   * server: `local`.
    * `stop` gives up asking, and the mode stays as it was.
    */
   async detect(stop?: AbortSignal): Promise<Detected> {
@@ -63,8 +66,15 @@ export class BackendService {
         signal: stop ? AbortSignal.any([stop, timeout]) : timeout,
       });
       const type = res.headers.get('Content-Type') ?? '';
-      if (expected && res.status >= 500) return this.unreachable(`answered ${res.status}`);
-      if (!res.ok || !type.includes('json')) return this.noServer(`answered ${res.status} ${type}`);
+      if (!res.ok) {
+        // Once the server was chosen, only a 404 says there is none here (a static host). Any
+        // other error, such as a proxy's 403 or 429 page, is waited out. So is a MediEase error
+        // (busy, starting up) either way, since it shows the server is there.
+        const there = (expected && res.status !== 404) || (type.includes('json') && (await isServerError(res)));
+        if (there) return this.unreachable(`answered ${res.status}`);
+        return this.noServer(`answered ${res.status} ${type}`);
+      }
+      if (!type.includes('json')) return this.noServer(`answered ${res.status} ${type}`);
       const body: unknown = await res.json();
       if (!isConfig(body)) return this.noServer('did not send a MediEase config');
       if (stop?.aborted) return 'local';
@@ -109,6 +119,16 @@ export class BackendService {
   private unreachable(why: string): 'unreachable' {
     console.info(`[MediEase] Waiting for the server, which ${why}.`);
     return 'unreachable';
+  }
+}
+
+/** Whether an error answer is the MediEase server's own `{ error: { code, message } }`. */
+async function isServerError(res: Response): Promise<boolean> {
+  try {
+    const body = (await res.json()) as { error?: { code?: unknown } } | null;
+    return typeof body?.error?.code === 'string';
+  } catch {
+    return false;
   }
 }
 

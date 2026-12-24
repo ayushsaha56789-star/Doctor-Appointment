@@ -752,6 +752,10 @@ The order follows the development instructions in spec §21.
   - A single failed call while the server answers shows no bar. Without the server, there is no bar and no check.
   - Checked in headless Chrome against the backend (17 checks: a single failure, the server unreachable, a host's 502 page, Try again, back on its own, free times read again, Hindi, browser-only mode).
   - Opening the app while the server it was set to use (`?api=1`) can't be reached, or answers with an error, no longer starts the browser-only demo, which would look like the user's own data. A page says the app is waiting for the server and checks again in the same way (Try again; on its own; when back online or shown again). Once the server answers, the app starts as usual, still signed in, on the page that was opened. "Use the demo in this browser instead" starts the demo for that visit only. A host's own page with no server at all (a 404) still means the browser-only demo. Checked in headless Chrome (28 checks: the waiting page with no demo data written, checked on its own and on Try again, opened signed in once the server is back, Hindi, a proxy's 502 page, the demo, the demo picked while a check hangs, a static host).
+  - Two fixes from QA:
+    - Once the server was chosen, any error but 404 from `GET /api/config` is waited out, such as a proxy's 403 or 429 page or a 408. Before, only 5xx was. An error in the server's own format, such as being busy, also means the server is there.
+    - Signed in, the login and register pages go on to `returnUrl` when it is one of the user's own pages, otherwise to the dashboard. After the demo was used while the server was down, the next visit therefore lands where it was, not on the dashboard.
+    - Checked in headless Chrome: 10 checks for the server's answers and 12 for the return page. The 28 earlier checks still pass.
 - Next: each area switched from localStorage to the API: the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
