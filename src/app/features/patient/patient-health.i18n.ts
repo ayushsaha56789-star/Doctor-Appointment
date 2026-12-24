@@ -181,6 +181,7 @@ registerDict({
   'records.toast.downloaded': ['Download started', 'डाउनलोड शुरू हुआ'],
   'records.del.title': ['Delete this record?', 'यह रिकॉर्ड हटाएँ?'],
   'records.del.body': ['“{title}” will be removed from this browser. This can’t be undone.', '“{title}” इस ब्राउज़र से हटा दिया जाएगा। इसे वापस नहीं लाया जा सकता।'],
+  'records.del.body@server': ['“{title}” will be deleted from your records. This can’t be undone.', '“{title}” आपके रिकॉर्ड से हटा दिया जाएगा। इसे वापस नहीं लाया जा सकता।'],
 
   // Share
   'records.share.title': ['Share with doctors', 'डॉक्टरों के साथ शेयर करें'],
