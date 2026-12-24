@@ -32,6 +32,8 @@ const WEEKDAYS: readonly DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
 const SUNDAY = '2023-01-01';
 const DAY_INDEX: Record<DayKey, number> = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 const MAX_LEAVE_DAYS = 60;
+/** Days off can be set up to a year ahead, as the server allows. */
+const LEAVE_DAYS_AHEAD = 365;
 const LAST_MINUTE = 23 * 60 + 55;
 
 interface DayRow {
@@ -207,7 +209,7 @@ function sortRanges(ranges: readonly TimeRange[]): TimeRange[] {
             <p class="small muted sub">{{ 'drs.av.leaveHint' | t }}</p>
             <me-segmented size="sm" [options]="leaveKindOptions()" [(value)]="leaveKind" [label]="'drs.av.leaveKind' | t" />
             <div class="leave-cal">
-              <me-calendar [(value)]="leaveStart" [min]="today()" [dateFilter]="leaveFilter()" [legend]="false" />
+              <me-calendar [(value)]="leaveStart" [min]="today()" [max]="leaveMax()" [dateFilter]="leaveFilter()" [legend]="false" />
             </div>
             @if (leaveKind() === 'range') {
               <label class="field">
@@ -216,6 +218,7 @@ function sortRanges(ranges: readonly TimeRange[]): TimeRange[] {
                   type="date"
                   class="input"
                   [min]="leaveStart() ?? today()"
+                  [max]="leaveMax()"
                   [value]="leaveEnd() ?? ''"
                   (input)="leaveEnd.set($any($event.target).value || null)"
                 />
@@ -650,7 +653,9 @@ export class AvailabilityPage {
   protected readonly doctor = inject(AuthService).doctor;
   protected readonly hours = POLICIES.requestResponseHours;
   protected readonly today = this.clock.today;
-  protected readonly maxDate = computed(() => addDays(this.today(), POLICIES.bookingWindowDays));
+  /** The last day patients can book: today and the next bookingWindowDays - 1 days, as the server counts. */
+  protected readonly maxDate = computed(() => addDays(this.today(), POLICIES.bookingWindowDays - 1));
+  protected readonly leaveMax = computed(() => addDays(this.today(), LEAVE_DAYS_AHEAD));
 
   // ---- Draft -------------------------------------------------------------------
 
@@ -762,7 +767,9 @@ export class AvailabilityPage {
     const end = this.leaveKind() === 'range' ? this.leaveEnd() : null;
     if (!end || end <= start) return [start];
     const span = Math.min(daysBetween(start, end), MAX_LEAVE_DAYS - 1);
-    return Array.from({ length: span + 1 }, (_, i) => addDays(start, i));
+    // A typed last day can pass the date input's max: stop at the last day the server takes.
+    const last = this.leaveMax();
+    return Array.from({ length: span + 1 }, (_, i) => addDays(start, i)).filter((d) => d <= last);
   });
 
   protected readonly canAddLeave = computed(() => {
