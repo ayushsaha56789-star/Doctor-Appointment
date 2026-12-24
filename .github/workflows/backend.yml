@@ -31,6 +31,22 @@ jobs:
           cache: maven
       - name: Build and test
         run: ./mvnw -B verify
+      # Each failed test as an annotation, which the public API shows without a token.
+      - name: Name the failed tests
+        if: failure()
+        shell: bash
+        run: |
+          ls target/surefire-reports/*.txt > /dev/null 2>&1 || exit 0
+          awk '
+            / -- Time elapsed: .*<<< (FAILURE|ERROR)!/ {
+              title = $0; sub(/ -- Time elapsed: .*/, "", title)
+              gsub(/%/, "%25", title); gsub(/:/, "%3A", title); gsub(/,/, "%2C", title)
+              message = ""
+              if ((getline line) > 0) message = line
+              gsub(/\r/, "", message); gsub(/%/, "%25", message)
+              printf "::error title=%s::%s\n", title, substr(message, 1, 500)
+            }
+          ' target/surefire-reports/*.txt
       - name: Keep the test reports
         if: failure()
         uses: actions/upload-artifact@v4
