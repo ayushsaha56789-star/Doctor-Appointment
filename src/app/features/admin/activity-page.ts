@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { BackendService } from '@core/api/backend.service';
 import { ClockService } from '@core/clock.service';
 import { ConfirmService } from '@core/confirm.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
 import type { ActivityLog, Role, Tone } from '@models';
+import { AdminService, adminQuery } from '@services/admin.service';
 import { UserService } from '@services/user.service';
 import { FORMAT_PIPES } from '@shared/pipes/format.pipes';
 import { Avatar } from '@shared/ui/avatar';
@@ -13,7 +15,9 @@ import { Icon } from '@shared/ui/icon';
 import { PageHeader } from '@shared/ui/page-header';
 import { Pagination } from '@shared/ui/pagination';
 import { SearchInput } from '@shared/ui/search-input';
+import { Skeleton } from '@shared/ui/skeleton';
 import { timeOf } from '@shared/utils/format';
+import { injectServerExport, serverList } from './admin-server';
 import { actionLabel, injectCsvExport, localDate, matches } from './admin-utils';
 import './admin-activity.i18n';
 
@@ -33,10 +37,13 @@ interface Row {
   day: string;
 }
 
-/** Admin: the platform activity log with level / actor / day filters, CSV export and clear. */
+/**
+ * Admin: the platform activity log with level / actor / day filters and CSV export. In the
+ * browser-only demo it can be cleared; the server's log can only be added to.
+ */
 @Component({
   selector: 'me-activity-page',
-  imports: [TPipe, FORMAT_PIPES, Avatar, EmptyState, Icon, PageHeader, Pagination, SearchInput],
+  imports: [TPipe, FORMAT_PIPES, Avatar, EmptyState, Icon, PageHeader, Pagination, SearchInput, Skeleton],
   template: `
     <div class="container">
       <me-page-header
@@ -50,9 +57,11 @@ interface Row {
         <button type="button" class="btn btn-secondary" (click)="exportCsv()">
           <me-icon name="download" />{{ 'adm.exportCsv' | t }}
         </button>
-        <button type="button" class="btn btn-danger-soft" [disabled]="!users.activity().length" (click)="clearLog()">
-          <me-icon name="trash" />{{ 'adm.activity.clear' | t }}
-        </button>
+        @if (!api()) {
+          <button type="button" class="btn btn-danger-soft" [disabled]="!users.activity().length" (click)="clearLog()">
+            <me-icon name="trash" />{{ 'adm.activity.clear' | t }}
+          </button>
+        }
       </me-page-header>
 
       <div class="levels" role="group" [attr.aria-label]="'adm.activity.levels' | t">
@@ -115,7 +124,7 @@ interface Row {
 
       <div class="toolbar">
         <p class="result-line" aria-live="polite">
-          {{ filtered().length === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (filtered().length | num) }) }}
+          {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
         </p>
         @if (hasFilters()) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="clearFilters()">
@@ -124,7 +133,9 @@ interface Row {
         }
       </div>
 
-      @if (groups().length) {
+      @if (waiting()) {
+        <div class="card log-card"><me-skeleton variant="list" [count]="6" /></div>
+      } @else if (groups().length) {
         <div class="card log-card">
           @for (g of groups(); track g.day) {
             <section class="day-group" [attr.aria-labelledby]="'day-' + g.day">
@@ -174,10 +185,10 @@ interface Row {
             </section>
           }
         </div>
-        <me-pagination class="pager" [total]="filtered().length" [pageSize]="pageSize" [(page)]="page" />
+        <me-pagination class="pager" [total]="total()" [pageSize]="pageSize" [(page)]="page" />
       } @else {
         <div class="card">
-          @if (users.activity().length) {
+          @if (anyEntries()) {
             <me-empty-state icon="search-x" [title]="'adm.noMatch' | t" [message]="'adm.noMatchHint' | t">
               <button type="button" class="btn btn-secondary btn-sm" (click)="clearFilters()">{{ 'adm.clearFilters' | t }}</button>
             </me-empty-state>
@@ -187,7 +198,7 @@ interface Row {
         </div>
       }
 
-      <p class="sim-line storage"><me-icon name="info" [size]="16" />{{ 'adm.activity.storage' | t }}</p>
+      <p class="sim-line storage"><me-icon name="info" [size]="16" />{{ (api() ? 'adm.activity.storageServer' : 'adm.activity.storage') | t }}</p>
     </div>
   `,
   styleUrl: './admin.scss',
@@ -427,6 +438,9 @@ export class ActivityPage {
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
   private readonly exportRows = injectCsvExport();
+  private readonly serverExport = injectServerExport();
+  private readonly admin = inject(AdminService);
+  protected readonly api = inject(BackendService).isApi;
 
   protected readonly pageSize = PAGE_SIZE;
   protected readonly levels = LEVELS;
@@ -445,22 +459,38 @@ export class ActivityPage {
     { label: this.i18n.t('adm.activity.title') },
   ]);
 
-  /** Every entry with its translated label and local day, so search and grouping share one pass. */
+  /** The filters as the server takes them. */
+  private readonly filters = computed(() => adminQuery({ level: this.level(), role: this.actor(), day: this.day(), q: this.q().trim() }));
+
+  /** With the server: the current page, filtered there. */
+  private readonly list = serverList(
+    () => (this.api() ? { ...this.filters(), page: this.page() - 1, size: PAGE_SIZE } : null),
+    (q, signal) => this.admin.activity(q, signal),
+  );
+
+  /** With the server, before its first answer. */
+  protected readonly waiting = computed(() => this.api() && !this.list.value());
+
+  /** Every entry with its translated label and local day, so search and grouping share one pass (with the server: this page). */
   private readonly rows = computed<Row[]>(() => {
     this.i18n.lang();
-    return this.users.activity().map((e) => ({ e, label: actionLabel(this.i18n, e.action), day: localDate(e.at) }));
+    const entries = this.api() ? (this.list.value()?.items ?? []) : this.users.activity();
+    return entries.map((e) => ({ e, label: actionLabel(this.i18n, e.action), day: localDate(e.at) }));
   });
 
   protected readonly levelTiles = computed(() => {
+    const server = this.api() ? this.list.value()?.levels : undefined;
     const all = this.users.activity();
-    const count = (l: Level) => all.filter((e) => e.level === l).length;
+    const count = (l: Level) => (this.api() ? (server?.[l] ?? 0) : all.filter((e) => e.level === l).length);
+    const total = this.api() ? LEVELS.reduce((n, l) => n + count(l), 0) : all.length;
     return [
-      { value: '' as const, label: this.i18n.t('adm.activity.all'), icon: 'activity', tone: 'teal' as Tone, count: all.length },
+      { value: '' as const, label: this.i18n.t('adm.activity.all'), icon: 'activity', tone: 'teal' as Tone, count: total },
       ...LEVELS.map((l) => ({ value: l, label: this.i18n.t('adm.level.' + l), icon: LEVEL_ICON[l], tone: LEVEL_TONE[l], count: count(l) })),
     ];
   });
 
   protected readonly filtered = computed(() => {
+    if (this.api()) return this.rows();
     const q = this.q();
     const level = this.level();
     const actor = this.actor();
@@ -474,13 +504,19 @@ export class ActivityPage {
     );
   });
 
+  /** How many entries match. */
+  protected readonly total = computed(() => (this.api() ? (this.list.value()?.total ?? 0) : this.filtered().length));
+
+  /** Whether there is any entry at all, so an empty list can say whether the filters hid them. */
+  protected readonly anyEntries = computed(() => (this.api() ? this.hasFilters() : this.users.activity().length > 0));
+
   /** The current page, grouped by local day. */
   protected readonly groups = computed(() => {
     const rows = this.filtered();
     const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
     const page = Math.min(this.page(), pages);
     const groups: { day: string; rows: Row[] }[] = [];
-    for (const r of rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)) {
+    for (const r of this.api() ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)) {
       const last = groups.at(-1);
       if (last?.day === r.day) last.rows.push(r);
       else groups.push({ day: r.day, rows: [r] });
@@ -518,6 +554,10 @@ export class ActivityPage {
   }
 
   protected exportCsv(): void {
+    if (this.api()) {
+      void this.serverExport('activity', this.filters(), this.total());
+      return;
+    }
     const t = (k: string) => this.i18n.t(k);
     this.exportRows(
       'activity',

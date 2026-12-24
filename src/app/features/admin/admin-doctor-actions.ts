@@ -2,8 +2,10 @@ import { inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ConfirmService } from '@core/confirm.service';
 import { I18nService } from '@core/i18n/i18n.service';
+import { BackendService } from '@core/api/backend.service';
 import { ToastService } from '@core/toast.service';
-import type { Doctor, DoctorStatus, ID } from '@models';
+import type { DoctorStatus, ID } from '@models';
+import { AdminService } from '@services/admin.service';
 import { ApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
 import './admin-doctors.i18n';
@@ -12,10 +14,14 @@ export type DoctorAction = 'verify' | 'reject' | 'deactivate' | 'reactivate';
 
 /**
  * Verify / reject / deactivate / reactivate a doctor with a confirm dialog,
- * a per-doctor busy flag and a toast. Call in an injection context.
+ * a per-doctor busy flag and a toast. With the server, `changed` is called after
+ * each change (and after a refusal, which may mean the list is out of date), so
+ * the page can read its list again. Call in an injection context.
  */
-export function injectDoctorActions() {
+export function injectDoctorActions(changed?: () => void) {
   const doctors = inject(DoctorService);
+  const admin = inject(AdminService);
+  const backend = inject(BackendService);
   const confirm = inject(ConfirmService);
   const toast = inject(ToastService);
   const i18n = inject(I18nService);
@@ -37,7 +43,7 @@ export function injectDoctorActions() {
     reactivate: { status: 'active', title: 'adm.doc.reactivateTitle', msg: 'adm.doc.reactivateMsg', ok: 'adm.doc.reactivate', icon: 'user-check', danger: false },
   };
 
-  async function run(doctor: Doctor, action: DoctorAction): Promise<boolean> {
+  async function run(doctor: { id: ID; name: string }, action: DoctorAction): Promise<boolean> {
     if (busy().has(doctor.id)) return false;
     const spec = SPEC[action];
     const ok = await confirm.confirm({
@@ -51,7 +57,8 @@ export function injectDoctorActions() {
     if (!ok) return false;
     setBusy(doctor.id, true);
     try {
-      await doctors.setStatus(doctor.id, spec.status);
+      if (backend.isApi()) await admin.setDoctorStatus(doctor.id, spec.status);
+      else await doctors.setStatus(doctor.id, spec.status);
       const name = doctor.name;
       if (spec.status === 'active') {
         toast.success(i18n.t(action === 'verify' ? 'adm.doc.verified' : 'adm.doc.reactivated', { name }), i18n.t('adm.doc.verifiedMsg'), {
@@ -69,6 +76,7 @@ export function injectDoctorActions() {
       return false;
     } finally {
       setBusy(doctor.id, false);
+      if (backend.isApi()) changed?.();
     }
   }
 

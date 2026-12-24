@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { ClockService } from '@core/clock.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
-import type { ActivityLog, Doctor } from '@models';
+import type { ActivityLog, Doctor, ID, ISODate, PortraitSeed } from '@models';
+import { AdminService } from '@services/admin.service';
 import { AppointmentService } from '@services/appointment.service';
 import { AuthService } from '@services/auth.service';
 import { DbService } from '@services/db.service';
@@ -19,10 +21,27 @@ import { PageHeader } from '@shared/ui/page-header';
 import { StatCard } from '@shared/ui/stat-card';
 import { formatDate, formatPercent } from '@shared/utils/format';
 import { injectDoctorActions } from './admin-doctor-actions';
+import { serverList } from './admin-server';
 import { actionLabel, localDate, recentDays, recentWeeks, weekStart } from './admin-utils';
 import './admin-dashboard.i18n';
 
 const LEVEL_ICON: Record<ActivityLog['level'], string> = { info: 'info', warning: 'triangle-alert', critical: 'shield-alert' };
+
+/** A doctor waiting for approval, as the list shows them. */
+interface PendingRow {
+  id: ID;
+  name: string;
+  gender: Doctor['gender'];
+  portrait: PortraitSeed;
+  registrationNo: string;
+  qualifications: string[];
+  joinedAt: ISODate;
+  spec: string;
+  place: string;
+}
+
+/** The stat cards before the server's first answer. */
+const EMPTY_TOTALS = { patients: 0, doctors: 0, pendingDoctors: 0, appointments: 0, pending: 0, completed: 0, cancelled: 0, revenue: 0, platformFees: 0 };
 
 /** Admin home: headline numbers, four charts, pending approvals and recent activity. */
 @Component({
@@ -39,7 +58,9 @@ const LEVEL_ICON: Record<ActivityLog['level'], string> = { info: 'info', warning
         tone="navy"
       >
         <a class="btn btn-secondary" routerLink="/admin/reports"><me-icon name="chart-column" />{{ 'adm.dash.reports' | t }}</a>
-        <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
+        @if (!api()) {
+          <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
+        }
       </me-page-header>
 
       @if (pending().length) {
@@ -117,7 +138,7 @@ const LEVEL_ICON: Record<ActivityLog['level'], string> = { info: 'info', warning
             type="bar"
             format="inr"
             [title]="'adm.dash.chart.revenue' | t"
-            [labels]="weekLabels(8)"
+            [labels]="revenueLabels()"
             [series]="revenueSeries()"
             [categoryLabel]="'adm.dash.chart.week' | t"
             [height]="380"
@@ -134,7 +155,7 @@ const LEVEL_ICON: Record<ActivityLog['level'], string> = { info: 'info', warning
           <me-chart
             type="bar"
             [title]="'adm.dash.chart.users' | t"
-            [labels]="weekLabels(12)"
+            [labels]="userLabels()"
             [series]="userSeries()"
             [categoryLabel]="'adm.dash.chart.week' | t"
             [height]="260"
@@ -162,7 +183,7 @@ const LEVEL_ICON: Record<ActivityLog['level'], string> = { info: 'info', warning
                   <me-doctor-portrait [seed]="d.portrait" [gender]="d.gender" [size]="56" [name]="d.name" />
                   <div class="who">
                     <a class="name" [routerLink]="['/admin/doctors', d.id]">{{ d.name }}</a>
-                    <span class="sub">{{ specName(d) }} · {{ hospitalLine(d) }}</span>
+                    <span class="sub">{{ d.spec }} · {{ d.place }}</span>
                     <span class="sub mono">{{ d.registrationNo }}</span>
                     <span class="sub">{{ d.qualifications.join(', ') }} · {{ 'adm.doc.applied' | t: { date: (d.joinedAt | dateLabel: 'medium') } }}</span>
                   </div>
@@ -471,7 +492,17 @@ export class AdminDashboardPage {
   private readonly auth = inject(AuthService);
   private readonly clock = inject(ClockService);
   private readonly i18n = inject(I18nService);
-  protected readonly actions = injectDoctorActions();
+  private readonly admin = inject(AdminService);
+  protected readonly api = inject(BackendService).isApi;
+  /** With the server: approving or rejecting reads the figures again. */
+  protected readonly actions = injectDoctorActions(() => this.server.reload());
+
+  /** With the server: the figures, worked out there. */
+  private readonly server = serverList(
+    () => (this.api() ? {} : null),
+    () => this.admin.stats(),
+  );
+  private readonly stats = computed(() => this.server.value());
 
   protected readonly links = [
     { link: '/admin/doctors', label: 'adm.dash.link.doctors', icon: 'stethoscope', tone: 'teal' },
@@ -487,21 +518,36 @@ export class AdminDashboardPage {
     return name ? this.i18n.t('adm.dash.greeting', { name }) : this.i18n.t('adm.eyebrow');
   });
 
-  protected readonly pending = computed(() =>
-    this.doctors
+  protected readonly pending = computed<PendingRow[]>(() => {
+    if (this.api()) {
+      return (this.stats()?.pendingDoctors ?? []).map((d) => ({
+        ...d,
+        spec: this.i18n.l(d.specialization),
+        place: [d.hospitalName, d.hospitalCity].filter(Boolean).join(', '),
+      }));
+    }
+    return this.doctors
       .all()
       .filter((d) => d.status === 'pending')
-      .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)),
-  );
+      .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
+      .map((d) => ({ ...d, spec: this.specName(d), place: this.hospitalLine(d) }));
+  });
 
-  protected readonly recent = computed(() => this.users.activity().slice(0, 7));
+  protected readonly recent = computed(() => (this.api() ? (this.stats()?.recentActivity ?? []) : this.users.activity().slice(0, 7)));
 
-  private readonly last30 = computed(() => recentDays(this.clock.today(), 30));
+  private readonly last30 = computed(() => (this.api() ? (this.stats()?.days.map((d) => d.date) ?? []) : recentDays(this.clock.today(), 30)));
 
   /** Appointments per visit date (all statuses) and completed ones. */
   private readonly perDay = computed(() => {
     const all = new Map<string, number>();
     const done = new Map<string, number>();
+    if (this.api()) {
+      for (const d of this.stats()?.days ?? []) {
+        all.set(d.date, d.all);
+        done.set(d.date, d.completed);
+      }
+      return { all, done };
+    }
     for (const a of this.appointments.all()) {
       all.set(a.date, (all.get(a.date) ?? 0) + 1);
       if (a.status === 'completed') done.set(a.date, (done.get(a.date) ?? 0) + 1);
@@ -524,6 +570,13 @@ export class AdminDashboardPage {
   });
 
   protected readonly specChart = computed(() => {
+    if (this.api()) {
+      const rows = (this.stats()?.bySpecialization ?? []).filter((r) => r.appointments > 0);
+      return {
+        labels: rows.map((r) => this.i18n.l(r.name) || r.id),
+        series: [{ label: this.i18n.t('adm.dash.chart.apptSeries'), data: rows.map((r) => r.appointments) }] as ChartSeries[],
+      };
+    }
     const counts = new Map<string, number>();
     for (const a of this.appointments.all()) {
       const spec = this.doctors.byId(a.doctorId)?.specializationId;
@@ -538,10 +591,20 @@ export class AdminDashboardPage {
     };
   });
 
-  protected weekLabels(count: number): string[] {
-    const lang = this.i18n.lang();
-    return recentWeeks(this.clock.today(), count).map((w) => formatDate(w, 'dayMonth', lang));
+  /** The week starts of a chart (with the server: its India weeks). */
+  private weeks(count: number, server: { weekStart: ISODate }[] | undefined): ISODate[] {
+    return this.api() ? (server ?? []).map((w) => w.weekStart) : recentWeeks(this.clock.today(), count);
   }
+
+  protected readonly revenueLabels = computed(() => {
+    const lang = this.i18n.lang();
+    return this.weeks(8, this.stats()?.revenueByWeek).map((w) => formatDate(w, 'dayMonth', lang));
+  });
+
+  protected readonly userLabels = computed(() => {
+    const lang = this.i18n.lang();
+    return this.weeks(12, this.stats()?.signupsByWeek).map((w) => formatDate(w, 'dayMonth', lang));
+  });
 
   /** Net simulated revenue per week, the same rule as UserService.stats. */
   private readonly revenueByWeek = computed(() => {
@@ -556,11 +619,21 @@ export class AdminDashboardPage {
   });
 
   protected readonly revenueSeries = computed<ChartSeries[]>(() => {
+    if (this.api()) {
+      return [{ label: this.i18n.t('adm.dash.chart.revenueSeries'), data: (this.stats()?.revenueByWeek ?? []).map((w) => w.amount) }];
+    }
     const map = this.revenueByWeek();
     return [{ label: this.i18n.t('adm.dash.chart.revenueSeries'), data: recentWeeks(this.clock.today(), 8).map((w) => map.get(w) ?? 0) }];
   });
 
   protected readonly userSeries = computed<ChartSeries[]>(() => {
+    if (this.api()) {
+      const weeks = this.stats()?.signupsByWeek ?? [];
+      return [
+        { label: this.i18n.t('adm.dash.chart.patients'), data: weeks.map((w) => w.patients) },
+        { label: this.i18n.t('adm.dash.chart.doctors'), data: weeks.map((w) => w.doctors) },
+      ];
+    }
     const weeks = recentWeeks(this.clock.today(), 12);
     const patients = new Map<string, number>();
     const doctors = new Map<string, number>();
@@ -577,12 +650,12 @@ export class AdminDashboardPage {
   });
 
   protected readonly statCards = computed(() => {
-    const s = this.users.stats();
+    const s = this.api() ? (this.stats()?.totals ?? EMPTY_TOTALS) : this.users.stats();
     const lang = this.i18n.lang();
     const t = (k: string, p?: Record<string, string | number>) => this.i18n.t(k, p);
     const pct = (n: number) => formatPercent(s.appointments ? (n / s.appointments) * 100 : 0, lang, 1);
     const { all } = this.perDay();
-    const last14 = recentDays(this.clock.today(), 14).map((d) => all.get(d) ?? 0);
+    const last14 = this.last30().slice(-14).map((d) => all.get(d) ?? 0);
     const revenueTrend = this.revenueSeries()[0].data;
     return [
       { key: 'patients', label: t('adm.dash.stat.patients'), value: s.patients, format: 'number' as const, icon: 'users', tone: 'blue' as const, hint: t('adm.dash.hint.family'), trend: [] as number[], link: '/admin/patients' },
@@ -596,11 +669,11 @@ export class AdminDashboardPage {
     ];
   });
 
-  protected specName(d: Doctor): string {
+  private specName(d: Doctor): string {
     return this.i18n.l(this.doctors.specialization(d.specializationId)?.name);
   }
 
-  protected hospitalLine(d: Doctor): string {
+  private hospitalLine(d: Doctor): string {
     const h = this.doctors.hospital(d.hospitalId);
     return h ? `${h.name}, ${h.city}` : '';
   }
@@ -613,7 +686,7 @@ export class AdminDashboardPage {
     return LEVEL_ICON[level];
   }
 
-  protected act(d: Doctor, action: 'verify' | 'reject'): void {
+  protected act(d: PendingRow, action: 'verify' | 'reject'): void {
     void this.actions.run(d, action);
   }
 

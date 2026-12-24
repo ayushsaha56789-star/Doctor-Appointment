@@ -158,8 +158,9 @@ class StatsService {
 
     private List<AdminStats.PendingDoctor> pendingDoctors() {
         return jdbc.sql("""
-                        select d.id, d.name, d.specialization_id, s.name as specialization, h.name as hospital,
-                               d.registration_no, d.experience_years, d.joined_at
+                        select d.id, d.name, d.gender, d.specialization_id, s.name as specialization,
+                               h.name as hospital, h.city, d.qualifications, d.registration_no, d.experience_years,
+                               d.joined_at, d.portrait
                           from doctors d
                           join specializations s on s.id = d.specialization_id
                           join hospitals h on h.id = d.hospital_id
@@ -167,9 +168,11 @@ class StatsService {
                          order by d.joined_at, d.id
                         """)
                 .query((rs, n) -> new AdminStats.PendingDoctor(rs.getString("id"), rs.getString("name"),
-                        rs.getString("specialization_id"), json.read(rs.getString("specialization"), L10n.class),
-                        rs.getString("hospital"), rs.getString("registration_no"), rs.getInt("experience_years"),
-                        Rows.date(rs, "joined_at")))
+                        rs.getString("gender"), rs.getString("specialization_id"),
+                        json.read(rs.getString("specialization"), L10n.class), rs.getString("hospital"),
+                        rs.getString("city"), DbJson.strings(rs, "qualifications"), rs.getString("registration_no"),
+                        rs.getInt("experience_years"), Rows.date(rs, "joined_at"),
+                        json.read(rs.getString("portrait"), DoctorPortrait.class)))
                 .list();
     }
 

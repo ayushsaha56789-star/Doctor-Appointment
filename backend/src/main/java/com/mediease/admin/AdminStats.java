@@ -45,7 +45,10 @@ public record AdminStats(Totals totals, List<Day> days, List<Specialization> byS
     public record WeekSignups(LocalDate weekStart, int patients, int doctors) {
     }
 
-    public record PendingDoctor(String id, String name, String specializationId, L10n specialization,
-                                String hospitalName, String registrationNo, int experienceYears, LocalDate joinedAt) {
+    /** @param portrait the inputs for the doctor's illustrated portrait */
+    public record PendingDoctor(String id, String name, String gender, String specializationId, L10n specialization,
+                                String hospitalName, String hospitalCity, List<String> qualifications,
+                                String registrationNo, int experienceYears, LocalDate joinedAt,
+                                DoctorPortrait portrait) {
     }
 }

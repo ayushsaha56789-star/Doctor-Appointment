@@ -32,6 +32,10 @@ registerDict({
     'Demo prototype: the log is kept in this browser’s storage, not secure storage.',
     'डेमो प्रोटोटाइप: लॉग इसी ब्राउज़र के स्टोरेज में रहता है, सुरक्षित स्टोरेज में नहीं।',
   ],
+  'adm.activity.storageServer': [
+    'The log is kept on the server and can only be added to: no entry can be changed or deleted.',
+    'लॉग सर्वर पर रहता है और उसमें सिर्फ़ जोड़ा जा सकता है: कोई प्रविष्टि बदली या हटाई नहीं जा सकती।',
+  ],
   'adm.activity.csvName': ['activity log', 'गतिविधि लॉग'],
   'adm.activity.details': ['Details', 'विवरण'],
 });

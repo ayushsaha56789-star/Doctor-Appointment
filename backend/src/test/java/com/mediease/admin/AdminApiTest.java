@@ -85,6 +85,20 @@ class AdminApiTest extends ClinicTest {
         assertThat(totals.get("pendingDoctors")).isEqualTo(count("select count(*) from doctors where status = 'pending'"));
     }
 
+    @Test
+    void aWaitingDoctorIsOnTheDashboardWithTheirPortrait() throws Exception {
+        Person doctor = doctor(false);
+        jdbc.sql("update doctors set status = 'pending', qualifications = array['MBBS', 'MD'] where id = :id")
+                .param("id", doctor.id()).update();
+        String entry = "$.pendingDoctors[?(@.id == '" + doctor.id() + "')]";
+        getAs(admin.token(), "/api/admin/stats")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(entry + ".gender").value("female"))
+                .andExpect(jsonPath(entry + ".hospitalCity").isNotEmpty())
+                .andExpect(jsonPath(entry + ".qualifications[0]").value("MBBS"))
+                .andExpect(jsonPath(entry + ".portrait.skin").isNotEmpty());
+    }
+
     // -------------------------------------------------------------------------------------- activity
 
     @Test
