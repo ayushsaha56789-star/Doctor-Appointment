@@ -70,6 +70,8 @@ const METHODS: readonly { id: PaymentMethod; icon: string }[] = [
 ];
 const REMINDERS = [30, 60, 1440] as const;
 const UPI_RE = /^[\w.-]{2,}@[a-z]{2,}$/i;
+/** A UPI ID may be a mobile number with its country code, never a card number (13 to 19 digits). The server checks the same. */
+const MAX_UPI_DIGITS = 12;
 
 /** What survives a refresh (sessionStorage). Card details are never part of it. */
 interface StoredDraft {
@@ -223,6 +225,8 @@ export class BookingPage {
   protected readonly agreed = signal(false);
   protected readonly method = signal<PaymentMethod>('upi');
   protected readonly upiId = signal('');
+  /** A UPI ID the server refused, shown as invalid until it is changed. */
+  private readonly upiRefused = signal<string | null>(null);
   protected readonly bank = signal('');
   protected readonly wallet = signal('');
   protected readonly followUpOf = signal<ID | null>(null);
@@ -315,7 +319,7 @@ export class BookingPage {
   protected readonly availability = computed(() => {
     const d = this.doctor();
     this.refresh();
-    return d ? this.doctors.availability(d.id, this.window.min, POLICIES.bookingWindowDays + 1) : [];
+    return d ? this.doctors.availability(d.id, this.window.min, POLICIES.bookingWindowDays) : [];
   });
   protected readonly quickDates = computed(() =>
     this.availability()
@@ -346,7 +350,7 @@ export class BookingPage {
     const ctrl = new AbortController();
     onCleanup(() => ctrl.abort());
     untracked(
-      () => void this.doctors.loadAvailability(id, this.window.min, POLICIES.bookingWindowDays + 1, ctrl.signal).catch(() => undefined),
+      () => void this.doctors.loadAvailability(id, this.window.min, POLICIES.bookingWindowDays, ctrl.signal).catch(() => undefined),
     );
   });
   private readonly slotsLoad = effect((onCleanup) => {
@@ -358,15 +362,30 @@ export class BookingPage {
     onCleanup(() => ctrl.abort());
     untracked(() => void this.doctors.loadSlots(id, date, ctrl.signal).catch(() => undefined));
   });
+  protected readonly daysFailed = computed(() => {
+    const id = this.shownId();
+    return !!id && this.doctors.daysFailed(id);
+  });
+  protected readonly slotsFailed = computed(() => {
+    const id = this.shownId();
+    const date = this.date();
+    return !!id && !!date && this.doctors.slotsFailed(id, date);
+  });
   protected readonly daysLoading = computed(() => {
     const id = this.shownId();
-    return !!id && !this.doctors.daysRead(id);
+    return !!id && !this.doctors.daysRead(id) && !this.daysFailed();
   });
   protected readonly slotsLoading = computed(() => {
     const id = this.shownId();
     const date = this.date();
-    return !!id && !!date && !this.doctors.slotsRead(id, date);
+    return !!id && !!date && !this.doctors.slotsRead(id, date) && !this.slotsFailed();
   });
+
+  /** After the server couldn't be reached: reads the doctor's days and times again. */
+  protected retryTimes(): void {
+    const id = this.shownId();
+    if (id) this.doctors.retryTimes(id);
+  }
 
   protected readonly people = this.patients.people;
   protected readonly person = computed(() => this.people().find((p) => (p.memberId ?? null) === this.memberId()) ?? this.people()[0]);
@@ -397,7 +416,11 @@ export class BookingPage {
   });
 
   protected readonly brand = computed(() => cardBrand(this.cardDigits()));
-  protected readonly upiValid = computed(() => !this.upiId().trim() || UPI_RE.test(this.upiId().trim()));
+  protected readonly upiValid = computed(() => {
+    const id = this.upiId().trim();
+    if (!id) return true;
+    return UPI_RE.test(id) && (id.match(/\d/g)?.length ?? 0) <= MAX_UPI_DIGITS && id !== this.upiRefused();
+  });
   protected readonly methodLabel = computed(() => {
     switch (this.method()) {
       case 'upi':
@@ -891,6 +914,14 @@ export class BookingPage {
         this.couponError.set(key);
         this.toast.warning(this.i18n.t(key), this.i18n.t('booking.couponRemoved'));
         this.go(S.review);
+      } else if (e?.fields['methodLabel']) {
+        // The server checks how the payment is labelled: a UPI ID it can't take goes back to its field.
+        const upi = draft.method === 'upi';
+        if (upi) this.upiRefused.set(this.upiId().trim());
+        this.go(S.payment);
+        this.tried.set(true);
+        this.toast.warning(this.i18n.t(upi ? 'booking.pay.upiInvalid' : 'booking.pay.fullNumber'), this.i18n.t('booking.err.fixForm'));
+        this.focusFirstError();
       } else if (e && showServerErrors(this.details, e)) {
         this.go(S.details);
         this.tried.set(true);

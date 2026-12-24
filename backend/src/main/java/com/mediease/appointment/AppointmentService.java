@@ -66,8 +66,17 @@ public class AppointmentService {
     static final Set<Integer> REMINDER_CHOICES = Set.of(30, 60, 1440);
     static final int DEFAULT_REMINDER_MINUTES = 60;
 
-    /** Nine or more digits in a row look like a card or account number. */
-    private static final Pattern LONG_NUMBER = Pattern.compile("\\d{9,}");
+    /** More digits than this in a payment label look like a card or account number. */
+    private static final int MAX_LABEL_DIGITS = 8;
+    /**
+     * A UPI label as the app writes it: the demo QR, or a UPI ID (a handle, then @ and the bank's
+     * letters). The handle is often the payer's mobile number, so it may have more digits.
+     */
+    private static final Pattern UPI_LABEL = Pattern.compile("UPI · (?:QR|[A-Za-z0-9_.-]{2,}@[A-Za-z]{2,})");
+    /** A mobile number with its country code; card numbers have 13 to 19 digits. */
+    private static final int MAX_UPI_DIGITS = 12;
+    static final String FULL_NUMBER = "Don't enter full card or account numbers.";
+    static final String BAD_UPI_ID = "Enter a UPI ID like name@bank.";
 
     private static final Map<String, String> METHOD_LABELS = Map.of("upi", "UPI", "card", "Card",
             "netbanking", "Net banking", "wallet", "Wallet", "pay-later", "Pay at clinic");
@@ -236,6 +245,25 @@ public class AppointmentService {
         }
     }
 
+    /**
+     * What is wrong with how a payment is labelled, or null. Every digit counts, whatever separates
+     * them and whichever script writes them, so a full card or account number can't get through.
+     * A UPI label must be a UPI ID (or the demo QR), which may be a mobile number.
+     */
+    static String methodLabelProblem(String method, String label) {
+        if (label == null) {
+            return null;
+        }
+        long digits = label.codePoints().filter(Character::isDigit).count();
+        if ("upi".equals(method)) {
+            if (!UPI_LABEL.matcher(label).matches()) {
+                return BAD_UPI_ID;
+            }
+            return digits > MAX_UPI_DIGITS ? FULL_NUMBER : null;
+        }
+        return digits > MAX_LABEL_DIGITS ? FULL_NUMBER : null;
+    }
+
     private String insertBooking(PatientRef patient, BookingRequest r, String key, String requestHash) {
         BookingDoctor doctor = repository.doctor(r.doctorId()).filter(BookingDoctor::active)
                 .orElseThrow(() -> new ApiException(ErrorCode.DOCTOR_UNAVAILABLE));
@@ -257,8 +285,9 @@ public class AppointmentService {
         if (!REMINDER_CHOICES.contains(reminderMinutes)) {
             fields.put("reminderMinutesBefore", "Choose 30 minutes, 1 hour or 1 day before.");
         }
-        if (r.methodLabel() != null && LONG_NUMBER.matcher(r.methodLabel().replaceAll("[\\s-]", "")).find()) {
-            fields.put("methodLabel", "Don't enter full card or account numbers.");
+        String labelProblem = methodLabelProblem(r.method(), r.methodLabel());
+        if (labelProblem != null) {
+            fields.put("methodLabel", labelProblem);
         }
         if (!fields.isEmpty()) {
             throw ApiException.invalidFields(fields);

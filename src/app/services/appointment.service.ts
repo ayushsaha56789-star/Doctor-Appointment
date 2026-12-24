@@ -13,6 +13,7 @@ import type {
   ConsultationNote,
   ID,
   ISODate,
+  NotificationType,
   Payment,
   PaymentMethod,
   Prescription,
@@ -70,6 +71,8 @@ export type PrescriptionInput = Omit<Prescription, 'id' | 'appointmentId' | 'doc
 export type NoteInput = Omit<ConsultationNote, 'id' | 'appointmentId' | 'doctorId' | 'patientId' | 'createdAt'>;
 
 const ACTIVE = new Set<AppointmentStatus>(['pending', 'confirmed']);
+/** Notifications the server sends when a booking changes. */
+const APPOINTMENT_NEWS = new Set<NotificationType>(['appointment', 'request', 'prescription']);
 
 /** The most the server lists in one page. */
 const API_PAGE_SIZE = 50;
@@ -126,6 +129,17 @@ export class AppointmentService {
       this.db.holdReady(first.catch((err) => console.warn('[MediEase] Could not load the appointments', err)));
     });
   });
+
+  /**
+   * With the server: a live notification about a booking (a new one, an answer, a move, a
+   * cancellation, a finished visit) means the lists changed, so they are read again.
+   */
+  private readonly readOnNews = effect(() => {
+    const news = this.notifications.arrived();
+    if (news && APPOINTMENT_NEWS.has(news.type)) untracked(() => this.readAgain());
+  });
+  private rereading = false;
+  private rereadAgain = false;
 
   readonly all = computed(() => sortByStart(this.db.select('appointments')()));
   readonly payments = this.db.select('payments');
@@ -286,6 +300,31 @@ export class AppointmentService {
   }
 
   /**
+   * Reads the lists again after a change was announced. A read already under way may have
+   * started before the change, so this one waits for it; news meanwhile reads once more.
+   */
+  private readAgain(): void {
+    if (this.rereading) {
+      this.rereadAgain = true;
+      return;
+    }
+    this.rereading = true;
+    void (async () => {
+      try {
+        do {
+          this.rereadAgain = false;
+          await Promise.all([this.mineLoad?.done, this.paymentsLoad?.done].map((p) => p?.catch(() => undefined)));
+          await Promise.all([this.loadMine(), this.patientId() ? this.loadPayments() : undefined]);
+        } while (this.rereadAgain);
+      } catch (err) {
+        console.warn('[MediEase] Could not refresh the appointments', err);
+      } finally {
+        this.rereading = false;
+      }
+    })();
+  }
+
+  /**
    * With the server: reads one appointment of the signed-in patient or doctor, as a link
    * to it opens or after an action was refused. Returns undefined when there is no such
    * appointment (it leaves the cache).
@@ -408,7 +447,7 @@ export class AppointmentService {
     if (!doctor.modes.includes(draft.mode)) {
       throw new ApiError('mode-unavailable', { en: 'This doctor does not offer that consultation type.', hi: 'ये डॉक्टर यह परामर्श प्रकार नहीं देते।' });
     }
-    if (daysBetween(toISODate(new Date()), draft.date) > POLICIES.bookingWindowDays) {
+    if (daysBetween(toISODate(new Date()), draft.date) >= POLICIES.bookingWindowDays) {
       throw new ApiError('too-far', {
         en: `You can book up to ${POLICIES.bookingWindowDays} days ahead.`,
         hi: `आप ${POLICIES.bookingWindowDays} दिन आगे तक बुक कर सकते हैं।`,
@@ -821,10 +860,10 @@ export class AppointmentService {
 
   // ---- Helpers -----------------------------------------------------------------
 
-  /** Dates a patient may pick (today … booking window). */
+  /** Dates a patient may pick: today and the next `bookingWindowDays - 1` days, as on the server. */
   bookingWindow(): { min: ISODate; max: ISODate } {
     const min = this.clock.today();
-    return { min, max: addDays(min, POLICIES.bookingWindowDays) };
+    return { min, max: addDays(min, POLICIES.bookingWindowDays - 1) };
   }
 
   private must(id: ID): Appointment {

@@ -197,6 +197,15 @@
             </div>
           }
 
+          @if (timesFailed()) {
+            <div class="alert danger" role="alert" animate.enter="anim-fade-in">
+              <me-icon name="wifi-off" [size]="18" />
+              <span>{{ 'common.timesFailed' | t }}</span>
+              <button type="button" class="btn btn-ghost btn-sm alert-action" (click)="retryTimes()">
+                <me-icon name="refresh-cw" [size]="15" />{{ 'common.retry' | t }}
+              </button>
+            </div>
+          }
           <me-calendar [(value)]="date" [min]="today()" [max]="maxDate()" [availability]="availability()" [loading]="daysLoading()" />
 
           <div class="slots">
@@ -207,7 +216,7 @@
                 {{ 'doctors.profile.pickDate' | t }}
               }
             </h3>
-            @if (date()) {
+            @if (date() && !slotsFailed()) {
               <me-slot-picker [slots]="slots()" [(value)]="time" [label]="'doctors.profile.chooseTime' | t" [showUnavailable]="true" [loading]="slotsLoading()">
                 <p slot-empty class="small muted no-m">{{ 'slots.noneHint' | t }}</p>
               </me-slot-picker>

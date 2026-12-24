@@ -73,7 +73,7 @@ class AppointmentApiTest extends IntegrationTest {
         Map<String, Object> body = booking(doctor, day, "10:00", "video", "upi");
         body.put("memberId", member);
         body.put("coupon", " care10 ");
-        body.put("methodLabel", "UPI · demo@upi");
+        body.put("methodLabel", "UPI · 9876543210@ybl");
         body.put("symptoms", List.of("Fever", " fever ", "Cough"));
         body.put("sharedRecordIds", List.of(record, record));
         body.put("reminderMinutesBefore", 30);
@@ -120,7 +120,7 @@ class AppointmentApiTest extends IntegrationTest {
                         select amount, method, method_label, status, simulated, txn_ref from payments where appointment_id = :id
                         """).param("id", id).query().singleRow();
         assertThat(payment).containsEntry("amount", 409).containsEntry("method", "upi")
-                .containsEntry("method_label", "UPI · demo@upi").containsEntry("status", "success")
+                .containsEntry("method_label", "UPI · 9876543210@ybl").containsEntry("status", "success")
                 .containsEntry("simulated", true);
         assertThat((String) payment.get("txn_ref")).startsWith("SIM-");
 

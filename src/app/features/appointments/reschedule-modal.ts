@@ -54,6 +54,15 @@ import './appointments.i18n';
               {{ 'appt.rs.rule' | t: { max: maxReschedules, h: cutoffHours } }}
               · {{ 'appt.detail.rescheduleLeft' | t: { n: left(), max: maxReschedules } }}
             </p>
+            @if (timesFailed()) {
+              <div class="alert danger" role="alert" animate.enter="anim-fade-in">
+                <me-icon name="wifi-off" [size]="18" />
+                <span>{{ 'common.timesFailed' | t }}</span>
+                <button type="button" class="btn btn-ghost btn-sm alert-action" (click)="retryTimes()">
+                  <me-icon name="refresh-cw" [size]="15" />{{ 'common.retry' | t }}
+                </button>
+              </div>
+            }
             <div class="pick">
               <div>
                 <h3 class="h-sub">{{ 'appt.rs.pickDate' | t }}</h3>
@@ -67,7 +76,7 @@ import './appointments.i18n';
               </div>
               <div>
                 <h3 class="h-sub">{{ 'appt.rs.pickTime' | t }}</h3>
-                @if (date()) {
+                @if (date() && !slotsFailed()) {
                   <me-slot-picker [slots]="slots()" [(value)]="time" [label]="'appt.rs.pickTime' | t" [loading]="slotsLoading()">
                     <p slot-empty class="meta">{{ 'booking.time.empty' | t }}</p>
                   </me-slot-picker>
@@ -186,7 +195,7 @@ export class RescheduleModal {
   protected readonly availability = computed(() => {
     const a = this.appointment();
     this.refresh();
-    return a ? this.doctors.availability(a.doctorId, this.window.min, POLICIES.bookingWindowDays + 1) : [];
+    return a ? this.doctors.availability(a.doctorId, this.window.min, POLICIES.bookingWindowDays) : [];
   });
   protected readonly slots = computed(() => {
     const a = this.appointment();
@@ -212,7 +221,7 @@ export class RescheduleModal {
     untracked(
       () =>
         void this.doctors
-          .loadAvailability(a.doctorId, this.window.min, POLICIES.bookingWindowDays + 1, ctrl.signal)
+          .loadAvailability(a.doctorId, this.window.min, POLICIES.bookingWindowDays, ctrl.signal)
           .catch(() => undefined),
     );
   });
@@ -225,15 +234,31 @@ export class RescheduleModal {
     onCleanup(() => ctrl.abort());
     untracked(() => void this.doctors.loadSlots(a.doctorId, date, ctrl.signal, a.id).catch(() => undefined));
   });
+  protected readonly daysFailed = computed(() => {
+    const a = this.shown();
+    return !!a && this.doctors.daysFailed(a.doctorId);
+  });
+  protected readonly slotsFailed = computed(() => {
+    const a = this.shown();
+    const date = this.date();
+    return !!a && !!date && this.doctors.slotsFailed(a.doctorId, date, a.id);
+  });
+  protected readonly timesFailed = computed(() => this.daysFailed() || this.slotsFailed());
   protected readonly daysLoading = computed(() => {
     const a = this.shown();
-    return !!a && !this.doctors.daysRead(a.doctorId);
+    return !!a && !this.doctors.daysRead(a.doctorId) && !this.daysFailed();
   });
   protected readonly slotsLoading = computed(() => {
     const a = this.shown();
     const date = this.date();
-    return !!a && !!date && !this.doctors.slotsRead(a.doctorId, date, a.id);
+    return !!a && !!date && !this.doctors.slotsRead(a.doctorId, date, a.id) && !this.slotsFailed();
   });
+
+  /** After the server couldn't be reached: reads the doctor's days and times again. */
+  protected retryTimes(): void {
+    const a = this.shown();
+    if (a) this.doctors.retryTimes(a.doctorId);
+  }
 
   protected readonly picked = computed(() => {
     const d = this.date();

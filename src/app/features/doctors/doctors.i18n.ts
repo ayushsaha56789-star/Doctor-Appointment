@@ -203,6 +203,10 @@ registerDict({
   'doctors.profile.freeCancel': ['Free cancellation up to {h} hours before', 'समय से {h} घंटे पहले तक मुफ़्त रद्द करें'],
   'doctors.profile.reschedule': ['Reschedule up to {n} times', '{n} बार तक समय बदलें'],
   'doctors.profile.videoNote': ['Video visits are simulated in this demo; no real call is made.', 'इस डेमो में वीडियो विज़िट सिम्युलेटेड है; कोई असली कॉल नहीं होती।'],
+  'doctors.profile.videoNote@server': [
+    'Video visits are real calls with the doctor inside the app. They aren’t recorded.',
+    'वीडियो विज़िट ऐप के अंदर डॉक्टर के साथ असली कॉल होती हैं। ये रिकॉर्ड नहीं होतीं।',
+  ],
   'doctors.profile.similar': ['Similar doctors', 'मिलते-जुलते डॉक्टर'],
   'doctors.profile.similarDesc': ['Other {name} doctors you can book', 'आप {name} के इन डॉक्टरों को भी बुक कर सकते हैं'],
   'doctors.profile.feeFrom': ['Fee from', 'शुल्क'],

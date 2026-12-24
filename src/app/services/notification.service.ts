@@ -63,6 +63,8 @@ export class NotificationService {
 
   /** With the server: whether the live stream is connected. */
   readonly live = signal(false);
+  /** With the server: the last notification the live stream brought, as it arrives. */
+  readonly arrived = signal<AppNotification | null>(null);
 
   /** The signed-in user's notifications, newest first. */
   readonly mine = computed<AppNotification[]>(() => {
@@ -294,7 +296,9 @@ export class NotificationService {
       // Changed elsewhere (another tab or device): read the list again.
       if (!this.listLoad && this.complete && n !== untracked(this.unreadCount)) void this.loadMine().catch(warn);
     } else if (event === 'notification' && body) {
-      this.db.upsert('notifications', toNotification(body as NotificationView, userId));
+      const notification = toNotification(body as NotificationView, userId);
+      this.db.upsert('notifications', notification);
+      this.arrived.set(notification);
     } else if (event === 'end') {
       const reason = (body as { reason?: string } | null)?.reason;
       return reason === 'expired' || reason === 'signed-out' || reason === 'replaced' || reason === 'shutdown' ? reason : 'closed';

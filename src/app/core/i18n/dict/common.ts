@@ -40,6 +40,10 @@ export const COMMON_DICT = {
   'common.apply': ['Apply', 'लागू करें'],
   'common.reset': ['Reset', 'रीसेट करें'],
   'common.retry': ['Try again', 'फिर से कोशिश करें'],
+  'common.timesFailed': [
+    'Couldn’t load the free times. Check your connection, then try again.',
+    'खाली समय लोड नहीं हो पाए। अपना कनेक्शन जाँचें, फिर से कोशिश करें।',
+  ],
   'common.viewAll': ['View all', 'सभी देखें'],
   'common.viewDetails': ['View details', 'विवरण देखें'],
   'common.learnMore': ['Learn more', 'और जानें'],

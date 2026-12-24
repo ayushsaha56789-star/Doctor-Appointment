@@ -173,6 +173,7 @@ registerDict({
   'drc.consult.backAppts': ['Back to appointments', 'अपॉइंटमेंट पर वापस'],
   'drc.consult.joinHint': ['The video room opens {n} minutes before the start time.', 'वीडियो रूम शुरू होने से {n} मिनट पहले खुलता है।'],
   'drc.consult.simulated': ['Simulated video', 'सिम्युलेटेड वीडियो'],
+  'drc.consult.simulated@server': ['Live call', 'लाइव कॉल'],
   'drc.consult.pendingTitle': ['This is still a request', 'यह अभी अनुरोध ही है'],
   'drc.consult.pendingMsg': ['Accept it on the Requests page before writing notes or a prescription.', 'नोट या पर्चा लिखने से पहले अनुरोध पेज पर इसे स्वीकार करें।'],
   'drc.consult.doneTitle': ['Visit completed', 'विज़िट पूरी हुई'],

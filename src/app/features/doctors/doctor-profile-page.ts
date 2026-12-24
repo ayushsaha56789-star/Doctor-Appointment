@@ -207,15 +207,31 @@ export class DoctorProfilePage {
     onCleanup(() => ctrl.abort());
     untracked(() => void this.doctors.loadSlots(id, date, ctrl.signal).catch(() => undefined));
   });
+  protected readonly daysFailed = computed(() => {
+    const id = this.doctorId();
+    return !!id && this.doctors.daysFailed(id);
+  });
+  protected readonly slotsFailed = computed(() => {
+    const id = this.doctorId();
+    const date = this.date();
+    return !!id && !!date && this.doctors.slotsFailed(id, date);
+  });
+  protected readonly timesFailed = computed(() => this.daysFailed() || this.slotsFailed());
   protected readonly daysLoading = computed(() => {
     const id = this.doctorId();
-    return !!id && !this.doctors.daysRead(id);
+    return !!id && !this.doctors.daysRead(id) && !this.daysFailed();
   });
   protected readonly slotsLoading = computed(() => {
     const id = this.doctorId();
     const date = this.date();
-    return !!id && !!date && !this.doctors.slotsRead(id, date);
+    return !!id && !!date && !this.doctors.slotsRead(id, date) && !this.slotsFailed();
   });
+
+  /** After the server couldn't be reached: reads the doctor's days and times again. */
+  protected retryTimes(): void {
+    const id = this.doctorId();
+    if (id) this.doctors.retryTimes(id);
+  }
   protected readonly firstFreeDay = computed<ISODate | null>(() => this.availability().find((a) => a.free > 0)?.date ?? null);
   protected readonly date = linkedSignal<ISODate | null>(() => this.firstFreeDay());
   protected readonly slots = computed(() => {

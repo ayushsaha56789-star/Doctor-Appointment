@@ -746,6 +746,11 @@
     --a-bg: var(--surface-2);
     --a-fg: var(--text-muted);
   }
+  // A button at the end of the notice, e.g. "Try again".
+  > .alert-action {
+    margin: -0.3rem -0.4rem -0.3rem auto;
+    flex-shrink: 0;
+  }
 }
 // "Simulated" label used on payment, video and notification screens.
 .sim-tag {

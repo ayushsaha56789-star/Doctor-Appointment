@@ -47,6 +47,10 @@ registerDict({
     'Talk from home on a simulated video call inside MediEase.',
     'घर से MediEase के अंदर सिम्युलेटेड वीडियो कॉल पर बात करें।',
   ],
+  'booking.type.videoDesc@server': [
+    'Talk from home on a video call inside MediEase.',
+    'घर से MediEase के अंदर वीडियो कॉल पर बात करें।',
+  ],
   'booking.type.unavailable': ['Not offered by this doctor', 'ये डॉक्टर यह सुविधा नहीं देते'],
   'booking.type.minutes': ['{n} min slot', '{n} मिनट का स्लॉट'],
 
@@ -191,6 +195,7 @@ registerDict({
   'booking.pay.upiId': ['UPI ID', 'UPI ID'],
   'booking.pay.upiIdPh': ['yourname@okdemo', 'yourname@okdemo'],
   'booking.pay.upiInvalid': ['Enter a UPI ID like name@bank.', 'name@bank जैसी UPI ID डालें।'],
+  'booking.pay.fullNumber': ['Don’t enter full card or account numbers.', 'पूरा कार्ड या खाता नंबर न डालें।'],
   'booking.pay.upiQrOnly': ['Or leave it empty and use the demo QR.', 'या इसे खाली छोड़ें और डेमो QR इस्तेमाल करें।'],
   'booking.pay.cardNumber': ['Card number', 'कार्ड नंबर'],
   'booking.pay.cardNumberHint': ['Try the test number 4242 4242 4242 4242.', 'टेस्ट नंबर 4242 4242 4242 4242 आज़माएँ।'],
@@ -265,6 +270,10 @@ registerDict({
   'booking.done.next1Video': [
     'Open the appointment {n} minutes before the start to join the simulated video call.',
     'सिम्युलेटेड वीडियो कॉल से जुड़ने के लिए शुरू होने से {n} मिनट पहले अपॉइंटमेंट खोलें।',
+  ],
+  'booking.done.next1Video@server': [
+    'Open the appointment {n} minutes before the start to join the video call.',
+    'वीडियो कॉल से जुड़ने के लिए शुरू होने से {n} मिनट पहले अपॉइंटमेंट खोलें।',
   ],
   'booking.done.next2': ['Need to change plans? Reschedule or cancel from My appointments.', 'योजना बदलनी है? मेरे अपॉइंटमेंट से समय बदलें या रद्द करें।'],
   'booking.ics.title': ['{mode} with {doctor}', '{doctor} के साथ {mode}'],

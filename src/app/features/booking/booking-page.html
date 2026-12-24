@@ -66,6 +66,15 @@
           @case (S.date) {
             <div class="stack" animate.enter="anim-fade-up">
               <p class="meta">{{ 'booking.date.hint' | t: { n: P.bookingWindowDays } }}</p>
+              @if (daysFailed()) {
+                <div class="alert danger" role="alert" animate.enter="anim-fade-in">
+                  <me-icon name="wifi-off" [size]="18" />
+                  <span>{{ 'common.timesFailed' | t }}</span>
+                  <button type="button" class="btn btn-ghost btn-sm alert-action" (click)="retryTimes()">
+                    <me-icon name="refresh-cw" [size]="15" />{{ 'common.retry' | t }}
+                  </button>
+                </div>
+              }
               @if (quickDates().length) {
                 <div class="quick" role="group" [attr.aria-label]="'booking.date.quick' | t">
                   <span class="meta">{{ 'booking.date.quick' | t }}:</span>
@@ -76,7 +85,7 @@
                     </button>
                   }
                 </div>
-              } @else if (!daysLoading()) {
+              } @else if (!daysLoading() && !daysFailed()) {
                 <div class="alert warning"><me-icon name="calendar-x" [size]="18" />{{ 'booking.date.none' | t: { n: P.bookingWindowDays } }}</div>
               }
               <div class="cal-wrap">
@@ -109,18 +118,28 @@
                   <p class="meta">{{ 'booking.time.for' | t: { date: (dt | dateLabel: 'full') } }}</p>
                   <button type="button" class="btn btn-ghost btn-sm" (click)="go(S.date)"><me-icon name="calendar-days" [size]="15" />{{ 'booking.time.otherDate' | t }}</button>
                 </div>
-                <me-slot-picker
-                  [slots]="slots()"
-                  [value]="time()"
-                  (valueChange)="pickTime($event)"
-                  [label]="'booking.time.title' | t"
-                  [loading]="slotsLoading()"
-                >
-                  <div slot-empty class="slot-empty">
-                    <p>{{ 'booking.time.empty' | t }}</p>
-                    <button type="button" class="btn btn-soft btn-sm" (click)="go(S.date)">{{ 'booking.time.otherDate' | t }}</button>
+                @if (slotsFailed()) {
+                  <div class="alert danger" role="alert" animate.enter="anim-fade-in">
+                    <me-icon name="wifi-off" [size]="18" />
+                    <span>{{ 'common.timesFailed' | t }}</span>
+                    <button type="button" class="btn btn-ghost btn-sm alert-action" (click)="retryTimes()">
+                      <me-icon name="refresh-cw" [size]="15" />{{ 'common.retry' | t }}
+                    </button>
                   </div>
-                </me-slot-picker>
+                } @else {
+                  <me-slot-picker
+                    [slots]="slots()"
+                    [value]="time()"
+                    (valueChange)="pickTime($event)"
+                    [label]="'booking.time.title' | t"
+                    [loading]="slotsLoading()"
+                  >
+                    <div slot-empty class="slot-empty">
+                      <p>{{ 'booking.time.empty' | t }}</p>
+                      <button type="button" class="btn btn-soft btn-sm" (click)="go(S.date)">{{ 'booking.time.otherDate' | t }}</button>
+                    </div>
+                  </me-slot-picker>
+                }
               }
             </div>
           }

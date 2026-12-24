@@ -114,6 +114,8 @@ export class DoctorService {
   private readonly daySlots = signal<Readonly<Record<string, readonly Slot[]>>>({});
   /** Bumped per doctor by `forgetTimes`, so pages showing their times read them again. */
   private readonly timesForgotten = signal<Readonly<Record<ID, number>>>({});
+  /** Days (`days|doctorId`) and slots (`slots|slotKey`) whose last read failed. */
+  private readonly timesFailed = signal<ReadonlySet<string>>(new Set());
   private catalogue: Promise<void> | null = null;
 
   /** doctorId → set of "date|time" keys already taken. */
@@ -181,6 +183,24 @@ export class DoctorService {
     return !this.backend.isApi() || slotKey(doctorId, date, ignoreAppointmentId) in this.daySlots();
   }
 
+  /** True when the last read of a doctor's days failed (never, without the server). */
+  daysFailed(doctorId: ID): boolean {
+    return this.backend.isApi() && this.timesFailed().has(`days|${doctorId}`);
+  }
+
+  /** True when the last read of a doctor's slots on a date failed (never, without the server). */
+  slotsFailed(doctorId: ID, date: ISODate, ignoreAppointmentId?: ID): boolean {
+    return this.backend.isApi() && this.timesFailed().has(`slots|${slotKey(doctorId, date, ignoreAppointmentId)}`);
+  }
+
+  /** After a failed read: reads the doctor's days and slots again on the pages showing them. */
+  retryTimes(doctorId: ID): void {
+    const days = `days|${doctorId}`;
+    const slots = `slots|${doctorId}|`;
+    this.timesFailed.update((all) => new Set([...all].filter((key) => key !== days && !key.startsWith(slots))));
+    this.timesForgotten.update((all) => ({ ...all, [doctorId]: (all[doctorId] ?? 0) + 1 }));
+  }
+
   /**
    * Changes when `forgetTimes` drops a doctor's days and slots. A page that loads them reads
    * this in its load effect, so it reads them again.
@@ -243,16 +263,20 @@ export class DoctorService {
     return { ids: res.items.map((d) => d.id), page: res.page, total: res.total };
   }
 
-  /** Reads which days a doctor works and how many slots are free on each. */
+  /**
+   * Reads which days a doctor works and how many slots are free on each, in parts the server
+   * allows. Parts read before one fails are kept; the failure shows in `daysFailed`.
+   */
   async loadAvailability(doctorId: ID, from: ISODate, days = SEARCH_DAYS, signal?: AbortSignal): Promise<void> {
     if (!this.backend.isApi()) return;
     const path = `/api/doctors/${encodeURIComponent(doctorId)}/availability`;
-    const found: DayAvailability[] = [];
-    for (let start = 0; start < days; start += API_DAYS) {
-      const query = { from: addDays(from, start), days: Math.min(API_DAYS, days - start) };
-      found.push(...(await this.api.get<DayAvailability[]>(path, { query, signal })));
-    }
-    this.days.update((all) => ({ ...all, [doctorId]: { ...all[doctorId], ...Object.fromEntries(found.map((d) => [d.date, d])) } }));
+    await this.tracked(`days|${doctorId}`, async () => {
+      for (let start = 0; start < days; start += API_DAYS) {
+        const query = { from: addDays(from, start), days: Math.min(API_DAYS, days - start) };
+        const found = await this.api.get<DayAvailability[]>(path, { query, signal });
+        this.days.update((all) => ({ ...all, [doctorId]: { ...all[doctorId], ...Object.fromEntries(found.map((d) => [d.date, d])) } }));
+      }
+    });
   }
 
   /**
@@ -264,8 +288,30 @@ export class DoctorService {
     const path = ignoreAppointmentId
       ? `/api/${this.auth.doctor() ? 'doctor' : 'patient'}/appointments/${encodeURIComponent(ignoreAppointmentId)}/slots`
       : `/api/doctors/${encodeURIComponent(doctorId)}/slots`;
-    const slots = await this.api.get<Slot[]>(path, { query: { date }, signal });
-    this.daySlots.update((all) => ({ ...all, [slotKey(doctorId, date, ignoreAppointmentId)]: slots }));
+    const key = slotKey(doctorId, date, ignoreAppointmentId);
+    await this.tracked(`slots|${key}`, async () => {
+      const slots = await this.api.get<Slot[]>(path, { query: { date }, signal });
+      this.daySlots.update((all) => ({ ...all, [key]: slots }));
+    });
+  }
+
+  /** Runs a read of days or slots, noting in `timesFailed` whether it failed (a cancelled read doesn't count). */
+  private async tracked(key: string, read: () => Promise<void>): Promise<void> {
+    const mark = (failed: boolean) =>
+      this.timesFailed.update((all) => {
+        if (all.has(key) === failed) return all;
+        const next = new Set(all);
+        if (failed) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+    try {
+      await read();
+      mark(false);
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) mark(true);
+      throw err;
+    }
   }
 
   /** Saves the signed-in doctor's profile page. */
