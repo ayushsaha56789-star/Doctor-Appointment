@@ -1,21 +1,32 @@
 package com.mediease.admin;
 
+import com.mediease.activity.ActivityLog;
+import com.mediease.activity.ActivityLog.Actor;
+import com.mediease.activity.ActivityLog.Level;
+import com.mediease.auth.AccountAdmin;
+import com.mediease.common.api.L10n;
 import com.mediease.common.db.Rows;
 import com.mediease.common.error.ApiException;
+import com.mediease.common.error.ErrorCode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Accounts for the admin users page. */
+/** Accounts for the admin users page: list, suspend or reactivate, and send a reset link. */
 @Service
 class UserService {
 
     static final List<String> ROLES = List.of("patient", "doctor", "admin");
     static final List<String> STATUSES = List.of("active", "suspended");
     static final int PAGE_SIZE = 10;
+
+    private static final L10n SELF = L10n.of("You can’t suspend your own account.", "आप अपना खाता निलंबित नहीं कर सकते।");
+    private static final L10n SUSPENDED = L10n.of("Reactivate this account before sending a reset link.",
+            "रीसेट लिंक भेजने से पहले यह खाता फिर से चालू करें।");
 
     private static final String SELECT = """
             select u.id, u.role, u.name, u.email, u.phone, u.status, u.onboarded, u.created_at, u.last_login_at,
@@ -26,9 +37,13 @@ class UserService {
             """;
 
     private final JdbcClient jdbc;
+    private final AccountAdmin accounts;
+    private final ActivityLog activity;
 
-    UserService(JdbcClient jdbc) {
+    UserService(JdbcClient jdbc, AccountAdmin accounts, ActivityLog activity) {
         this.jdbc = jdbc;
+        this.accounts = accounts;
+        this.activity = activity;
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +75,55 @@ class UserService {
 
     @Transactional(readOnly = true)
     AdminUser get(String id) {
+        return find(id);
+    }
+
+    /**
+     * Suspends or reactivates an account. Its sign-ins end either way. A patient's record follows
+     * (inactive while suspended); an active doctor stops being bookable while suspended and is
+     * bookable again on reactivation, but a doctor still waiting for approval stays waiting.
+     * The same status again changes nothing.
+     */
+    @Transactional
+    AdminUser setStatus(Actor actor, String id, String status) {
+        if (!STATUSES.contains(status)) {
+            throw ApiException.invalidFields(Map.of("status", "Choose active or suspended."));
+        }
+        if (id.equals(actor.id())) {
+            throw new ApiException(ErrorCode.SELF, SELF);
+        }
+        AdminUser user = lock(id);
+        if (!accounts.setStatus(id, status)) {
+            return user;
+        }
+        boolean active = "active".equals(status);
+        jdbc.sql("update patients set status = :status, version = version + 1 where user_id = :id")
+                .param("status", active ? "active" : "inactive").param("id", id).update();
+        jdbc.sql("update doctors set status = :to, version = version + 1 where user_id = :id and status = :from")
+                .param("to", active ? "active" : "inactive")
+                .param("from", active ? "inactive" : "active")
+                .param("id", id).update();
+        activity.record(actor, active ? "user.reactivated" : "user.suspended", user.name(), user.email(),
+                active ? Level.INFO : Level.WARNING);
+        return find(id);
+    }
+
+    /**
+     * Records a reset link for the account in the email outbox, as "forgot password" does. Its
+     * password stays as it is until the link is used.
+     */
+    @Transactional
+    void sendPasswordReset(Actor actor, String id) {
+        AdminUser user = lock(id);
+        if (!accounts.sendPasswordReset(id)) {
+            throw new ApiException(ErrorCode.NOT_ACTIVE, SUSPENDED);
+        }
+        activity.record(actor, "user.password-reset", user.name(), "Reset link recorded in the outbox", Level.WARNING);
+    }
+
+    private AdminUser lock(String id) {
+        jdbc.sql("select id from users where id = :id for update").param("id", id).query(String.class)
+                .optional().orElseThrow(UserService::notFound);
         return find(id);
     }
 

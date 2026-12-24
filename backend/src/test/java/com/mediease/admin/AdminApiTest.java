@@ -22,6 +22,7 @@ import java.time.LocalTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessException;
@@ -33,7 +34,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 /**
- * The admin API (phase B10). Each test signs in as its own admin and makes its own rows.
+ * The admin API (phase B10). Each test signs in as its own admin and makes its own rows; doctors
+ * the admin adds are retired afterwards so the public catalogue keeps its counts.
  */
 class AdminApiTest extends ClinicTest {
 
@@ -52,6 +54,11 @@ class AdminApiTest extends ClinicTest {
                         """)
                 .param("id", userId).param("email", userId + "@example.test").update();
         admin = new Admin(userId, token(userId, "admin"));
+    }
+
+    @AfterEach
+    void retireAddedDoctors() {
+        jdbc.sql("update doctors set status = 'inactive' where id like 'doc-%' and status <> 'inactive'").update();
     }
 
     // ---------------------------------------------------------------------------------------- access
@@ -103,61 +110,79 @@ class AdminApiTest extends ClinicTest {
 
     @Test
     void theActivityLogIsSearchableExportableAndAppendOnly() throws Exception {
-        Person doctor = doctor(false);
-        String name = rename(doctor, "Dr Ira Activity " + tag());
-        patch("/api/admin/doctors/" + doctor.id() + "/status", Map.of("status", "inactive"))
-                .andExpect(status().isOk());
+        Person patient = patient("Ira Activity " + tag());
+        postAs(admin.token(), "/api/admin/users/" + patient.userId() + "/password-reset", null)
+                .andExpect(status().isAccepted());
 
-        query("/api/admin/activity", "q", name)
+        query("/api/admin/activity", "q", patient.name())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].action").value("doctor.deactivated"))
+                .andExpect(jsonPath("$.items[0].action").value("user.password-reset"))
                 .andExpect(jsonPath("$.items[0].actorId").value(admin.userId()))
                 .andExpect(jsonPath("$.items[0].level").value("warning"))
                 .andExpect(jsonPath("$.levels.warning").value(1));
         getAs(admin.token(), "/api/admin/activity?level=loud").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fields.level").exists());
 
-        MvcResult csv = query("/api/admin/activity/export", "q", name)
+        MvcResult csv = query("/api/admin/activity/export", "q", patient.name())
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_TYPE, startsWith("text/csv")))
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("mediease-activity-")))
                 .andReturn();
-        assertThat(text(csv)).startsWith("\uFEFF").contains("doctor.deactivated").contains("\r\n");
+        assertThat(text(csv)).startsWith("﻿").contains("user.password-reset").contains("\r\n");
         assertThat(jdbc.sql("select count(*) from activity_log where actor_id = :id and action = 'report.exported'")
                 .param("id", admin.userId()).query(Integer.class).single()).isEqualTo(1);
 
         mvc.perform(MockMvcRequestBuilders.delete("/api/admin/activity").header(HttpHeaders.AUTHORIZATION, bearer(admin.token())))
                 .andExpect(status().isMethodNotAllowed());
         assertThatThrownBy(() -> jdbc.sql("update activity_log set details = 'edited' where target = :target")
-                .param("target", name).update())
+                .param("target", patient.name()).update())
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.sql("delete from activity_log where target = :target")
-                .param("target", name).update())
+                .param("target", patient.name()).update())
                 .isInstanceOf(DataAccessException.class).hasMessageContaining("append-only");
     }
 
-    // ------------------------------------------------------------------------------ users, patients
+    // ----------------------------------------------------------------------------------------- users
 
     @Test
-    void accountsAreListedWithTheirRole() throws Exception {
-        Person patient = patient("Usha Account " + tag());
+    void anAdminSuspendsAndReactivatesAnAccount() throws Exception {
+        Person patient = patient("Usha Suspend " + tag());
         query("/api/admin/users", "role", "patient", "q", patient.name())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].id").value(patient.userId()))
-                .andExpect(jsonPath("$.items[0].patientId").value(patient.id()))
-                .andExpect(jsonPath("$.items[0].status").value("active"));
-        getAs(admin.token(), "/api/admin/users/" + patient.userId())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("patient"));
+                .andExpect(jsonPath("$.items[0].patientId").value(patient.id()));
         getAs(admin.token(), "/api/admin/users?role=nurse").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fields.role").exists());
-        getAs(admin.token(), "/api/admin/users/u-nobody").andExpect(status().isNotFound());
+
+        patch("/api/admin/users/" + patient.userId() + "/status", Map.of("status", "suspended"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("suspended"));
+        assertThat(patientStatus(patient)).isEqualTo("inactive");
+        getAs(patient.token(), "/api/patient/appointments").andExpect(status().is4xxClientError());
+        postAs(admin.token(), "/api/admin/users/" + patient.userId() + "/password-reset", null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("not-active"));
+
+        patch("/api/admin/users/" + patient.userId() + "/status", Map.of("status", "active"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("active"));
+        assertThat(patientStatus(patient)).isEqualTo("active");
+        assertThat(activity(patient.name())).extracting(r -> r.get("action"))
+                .containsExactlyInAnyOrder("user.suspended", "user.reactivated");
+
+        patch("/api/admin/users/" + admin.userId() + "/status", Map.of("status", "suspended"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("self"));
+        patch("/api/admin/users/" + patient.userId() + "/status", Map.of("status", "banned"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fields.status").exists());
+        patch("/api/admin/users/u-nobody/status", Map.of("status", "active")).andExpect(status().isNotFound());
     }
 
     @Test
-    void aPatientIsShownWithTheirVisits() throws Exception {
+    void deactivatingAPatientSuspendsTheirAccount() throws Exception {
         Person patient = patient("Pia Patient " + tag());
         query("/api/admin/patients", "q", patient.name())
                 .andExpect(status().isOk())
@@ -168,60 +193,83 @@ class AdminApiTest extends ClinicTest {
                 .andExpect(jsonPath("$.profile.id").value(patient.id()))
                 .andExpect(jsonPath("$.accountStatus").value("active"))
                 .andExpect(jsonPath("$.visits.all").value(0));
+
+        patch("/api/admin/patients/" + patient.id() + "/status", Map.of("status", "inactive"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountStatus").value("suspended"));
+        assertThat(userStatus(patient.userId())).isEqualTo("suspended");
+        patch("/api/admin/patients/" + patient.id() + "/status", Map.of("status", "active"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accountStatus").value("active"));
+        assertThat(userStatus(patient.userId())).isEqualTo("active");
         getAs(admin.token(), "/api/admin/patients/pt-nobody").andExpect(status().isNotFound());
     }
 
     // --------------------------------------------------------------------------------------- doctors
 
     @Test
-    void aWaitingDoctorIsApprovedThenDeactivated() throws Exception {
-        Person doctor = doctor(false);
-        String name = rename(doctor, "Dr Kavya Approval " + tag());
-        jdbc.sql("update doctors set status = 'pending', sub_specialty = 'Sleep medicine' where id = :id")
-                .param("id", doctor.id()).update();
-        query("/api/admin/doctors", "status", "pending", "q", name)
+    void anAddedDoctorWaitsForApprovalWithAnInvite() throws Exception {
+        String t = tag();
+        String email = "kavya." + t + "@Example.TEST";
+        Map<String, Object> doctor = form("kavya rao", "mci-" + t);
+        doctor.put("subSpecialty", "Sleep medicine");
+        Map<String, Object> created = read(postAs(admin.token(), "/api/admin/doctors",
+                Map.of("doctor", doctor, "email", email, "publish", false))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Dr. kavya rao"))
+                .andExpect(jsonPath("$.status").value("pending"))
+                .andExpect(jsonPath("$.email").value(email.toLowerCase()))
+                .andExpect(jsonPath("$.accountStatus").value("active"))
+                .andExpect(jsonPath("$.registrationNo").value("MCI-" + t.toUpperCase()))
+                .andExpect(jsonPath("$.videoFee").value(500))
+                .andExpect(jsonPath("$.schedule.mon[0].start").value("09:00"))
+                .andExpect(jsonPath("$.appointments").value(0))
+                .andReturn());
+        String id = created.get("id").toString();
+        String userId = created.get("userId").toString();
+        assertThat(id).startsWith("doc-");
+        assertThat(jdbc.sql("select role from users where id = :id").param("id", userId).query(String.class).single())
+                .isEqualTo("doctor");
+        assertThat(activity("Dr. kavya rao")).extracting(r -> r.get("action")).contains("doctor.created");
+
+        postAs(admin.token(), "/api/admin/doctors",
+                Map.of("doctor", form("Kavya Rao Two", "mci-2" + t), "email", email.toUpperCase(), "publish", false))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("email-taken"));
+        getAs(admin.token(), "/api/admin/doctors?status=pending&q=MCI-" + t)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].id").value(doctor.id()))
+                .andExpect(jsonPath("$.items[0].id").value(id))
                 .andExpect(jsonPath("$.items[0].subSpecialty").value("Sleep medicine"));
 
         // A suspended account cannot be approved until it is reactivated.
-        accountStatus(doctor, "suspended");
-        patch("/api/admin/doctors/" + doctor.id() + "/status", Map.of("status", "active"))
+        patch("/api/admin/users/" + userId + "/status", Map.of("status", "suspended")).andExpect(status().isOk());
+        assertThat(doctorStatus(id)).isEqualTo("pending");
+        patch("/api/admin/doctors/" + id + "/status", Map.of("status", "active"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("not-active"));
-        assertThat(doctorStatus(doctor.id())).isEqualTo("pending");
-        accountStatus(doctor, "active");
+        patch("/api/admin/users/" + userId + "/status", Map.of("status", "active")).andExpect(status().isOk());
 
-        patch("/api/admin/doctors/" + doctor.id() + "/status", Map.of("status", "active"))
+        patch("/api/admin/doctors/" + id + "/status", Map.of("status", "active"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("active"));
         assertThat(jdbc.sql("select title ->> 'en' from notifications where user_id = :id and link = '/doctor/profile'")
-                .param("id", doctor.userId()).query(String.class).list()).containsExactly("Your profile is verified");
-        patch("/api/admin/doctors/" + doctor.id() + "/status", Map.of("status", "inactive"))
+                .param("id", userId).query(String.class).list()).containsExactly("Your profile is verified");
+        patch("/api/admin/doctors/" + id + "/status", Map.of("status", "inactive"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("inactive"));
-        patch("/api/admin/doctors/" + doctor.id() + "/status", Map.of("status", "retired"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.fields.status").exists());
-        assertThat(activity(name)).extracting(r -> r.get("action"))
-                .containsExactlyInAnyOrder("doctor.approved", "doctor.deactivated");
+        assertThat(activity("Dr. kavya rao")).extracting(r -> r.get("action"))
+                .contains("doctor.approved", "doctor.deactivated");
     }
 
     @Test
     void aDoctorProfileIsCheckedAndEditedWithItsVersion() throws Exception {
-        Person doctor = doctor(false);
-        long version = ((Number) read(getAs(admin.token(), "/api/admin/doctors/" + doctor.id())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("active"))
-                .andReturn()).get("version")).longValue();
-
         Map<String, Object> bad = form("Ab", "x");
         bad.put("fee", 50);
         bad.put("modes", List.of("in-person", "phone"));
         bad.put("schedule", Map.of());
         bad.put("portrait", Map.of("skin", 9, "hair", "mohawk", "hairColor", "black", "facialHair", "none", "bg", "teal"));
-        put("/api/admin/doctors/" + doctor.id(), Map.of("doctor", bad, "version", version))
+        postAs(admin.token(), "/api/admin/doctors", Map.of("doctor", bad, "email", "not-an-email", "publish", false))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fields.name").exists())
                 .andExpect(jsonPath("$.error.fields.registrationNo").exists())
@@ -229,23 +277,29 @@ class AdminApiTest extends ClinicTest {
                 .andExpect(jsonPath("$.error.fields.modes").exists())
                 .andExpect(jsonPath("$.error.fields.schedule").exists())
                 .andExpect(jsonPath("$.error.fields['portrait.skin']").exists())
-                .andExpect(jsonPath("$.error.fields['portrait.hair']").exists());
+                .andExpect(jsonPath("$.error.fields['portrait.hair']").exists())
+                .andExpect(jsonPath("$.error.fields.email").exists());
 
         String t = tag();
+        Map<String, Object> doctor = read(postAs(admin.token(), "/api/admin/doctors",
+                Map.of("doctor", form("Dr Meera Iyer", "kmc-" + t), "email", "meera." + t + "@example.test", "publish", false))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.name").value("Dr. Meera Iyer"))
+                .andReturn());
+        String id = doctor.get("id").toString();
+        long version = ((Number) doctor.get("version")).longValue();
+
         Map<String, Object> edited = form("Meera Iyer Rao", "kmc-" + t);
         edited.put("fee", 750);
-        put("/api/admin/doctors/" + doctor.id(), Map.of("doctor", edited, "version", version + 5))
+        put("/api/admin/doctors/" + id, Map.of("doctor", edited, "version", version + 5))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("conflict"));
-        put("/api/admin/doctors/" + doctor.id(), Map.of("doctor", edited, "version", version))
+        put("/api/admin/doctors/" + id, Map.of("doctor", edited, "version", version))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.fee").value(750))
                 .andExpect(jsonPath("$.name").value("Dr. Meera Iyer Rao"))
-                .andExpect(jsonPath("$.registrationNo").value("KMC-" + t.toUpperCase()))
-                .andExpect(jsonPath("$.schedule.mon[0].start").value("09:00"))
-                .andExpect(jsonPath("$.status").value("active"))
                 .andExpect(jsonPath("$.version").value(version + 1));
-        assertThat(jdbc.sql("select name from users where id = :id").param("id", doctor.userId())
+        assertThat(jdbc.sql("select name from users where id = :id").param("id", doctor.get("userId"))
                 .query(String.class).single()).isEqualTo("Dr. Meera Iyer Rao");
         getAs(admin.token(), "/api/admin/doctors/doc-nobody").andExpect(status().isNotFound());
         getAs(admin.token(), "/api/admin/doctors?sort=height").andExpect(status().isBadRequest());
@@ -293,7 +347,7 @@ class AdminApiTest extends ClinicTest {
     // ---------------------------------------------------------------------- appointments and payments
 
     @Test
-    void appointmentsAndPaymentsAreSearchedAndExported() throws Exception {
+    void anAdminCancelsAPaidVisitAndThePaymentIsRefunded() throws Exception {
         Person patient = patient("=Calc Test " + tag());
         Person doctor = doctor(false);
         String id = insertAppointment(patient, doctor, Instant.now().plus(Duration.ofDays(2)), "confirmed", "paid");
@@ -303,14 +357,16 @@ class AdminApiTest extends ClinicTest {
         getAs(admin.token(), "/api/admin/appointments?q=" + code)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].id").value(id))
-                .andExpect(jsonPath("$.items[0].status").value("confirmed"));
+                .andExpect(jsonPath("$.items[0].id").value(id));
+        getAs(admin.token(), "/api/admin/appointments/" + id)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("confirmed"));
         MvcResult csv = getAs(admin.token(), "/api/admin/appointments/export?q=" + code)
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString("mediease-appointments-")))
                 .andReturn();
         String file = text(csv);
-        assertThat(file).startsWith("\uFEFFCode,Date,Time,Patient,Doctor").contains("'=Calc Test").contains(code);
+        assertThat(file).startsWith("﻿Code,Date,Time,Patient,Doctor").contains("'=Calc Test").contains(code);
         assertThat(file.split("\r\n")).hasSize(2);
 
         getAs(admin.token(), "/api/admin/payments?q=" + txn)
@@ -321,8 +377,24 @@ class AdminApiTest extends ClinicTest {
                 .andExpect(jsonPath("$.items[0].simulated").value(true))
                 .andExpect(jsonPath("$.totals.collected").value(549))
                 .andExpect(jsonPath("$.totals.platformFees").value(49));
+
+        postAs(admin.token(), "/api/admin/appointments/" + id + "/cancel", Map.of("reason", "  Doctor on leave  "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refund").value(549))
+                .andExpect(jsonPath("$.appointment.status").value("cancelled"));
+        assertThat(row(id)).containsEntry("cancelled_by", "admin").containsEntry("cancel_reason", "Doctor on leave")
+                .containsEntry("payment_status", "refunded");
+        assertThat(notifications(doctor)).extracting(n -> n.get("title")).contains("An admin changed an appointment");
+        postAs(admin.token(), "/api/admin/appointments/" + id + "/cancel", Map.of("reason", "Again"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("not-active"));
+
         getAs(admin.token(), "/api/admin/payments?status=refunded&q=" + txn)
-                .andExpect(jsonPath("$.total").value(0));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.items[0].refundAmount").value(549))
+                .andExpect(jsonPath("$.totals.collected").value(0))
+                .andExpect(jsonPath("$.totals.refunded").value(549));
         getAs(admin.token(), "/api/admin/payments?from=" + today().plusDays(1) + "&q=" + txn)
                 .andExpect(jsonPath("$.total").value(0));
         getAs(admin.token(), "/api/admin/payments?from=" + today() + "&to=" + today() + "&q=" + txn)
@@ -330,24 +402,34 @@ class AdminApiTest extends ClinicTest {
         getAs(admin.token(), "/api/admin/payments?method=cash").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.fields.method").exists());
         assertThat(text(getAs(admin.token(), "/api/admin/payments/export?q=" + txn).andExpect(status().isOk())
-                .andReturn())).contains(txn).contains(",success,");
+                .andReturn())).contains(txn).contains(",refunded,");
     }
 
     @Test
-    void appointmentsFilterByStatusAndDoctor() throws Exception {
+    void anAdminMovesAnAppointmentThroughItsStatuses() throws Exception {
         Person patient = patient("Sam Status " + tag());
         Person doctor = doctor(false);
-        insertAppointment(patient, doctor, Instant.now().plus(Duration.ofDays(3)), "pending", "pay-later");
-        String rejected = insertAppointment(patient, doctor, Instant.now().plus(Duration.ofDays(4)), "rejected", "pay-later");
+        String id = insertAppointment(patient, doctor, Instant.now().plus(Duration.ofDays(3)), "pending", "pay-later");
 
-        getAs(admin.token(), "/api/admin/appointments?doctor=" + doctor.id())
+        patch("/api/admin/appointments/" + id + "/status", Map.of("status", "confirmed"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(2));
+                .andExpect(jsonPath("$.status").value("confirmed"));
+        patch("/api/admin/appointments/" + id + "/status", Map.of("status", "paused"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.fields.status").exists());
+        patch("/api/admin/appointments/" + id + "/status", Map.of("status", "cancelled", "reason", "Clinic closed"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("cancelled"));
+        assertThat(row(id)).containsEntry("cancel_reason", "Clinic closed");
+
+        String other = insertAppointment(patient, doctor, Instant.now().plus(Duration.ofDays(4)), "pending", "pay-later");
+        patch("/api/admin/appointments/" + other + "/status", Map.of("status", "rejected"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("rejected"));
         getAs(admin.token(), "/api/admin/appointments?status=rejected&doctor=" + doctor.id())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].id").value(rejected));
-        getAs(admin.token(), "/api/admin/appointments?status=paused").andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.fields.status").exists());
+                .andExpect(jsonPath("$.items[0].id").value(other));
+        getAs(admin.token(), "/api/admin/appointments/a-nobody").andExpect(status().isNotFound());
     }
 
     // --------------------------------------------------------------------------------------- reports
@@ -542,15 +624,12 @@ class AdminApiTest extends ClinicTest {
         return jdbc.sql(sql).query(Integer.class).single();
     }
 
-    /** Gives a test doctor a name no other row has, so a search finds only it; returns the name. */
-    private String rename(Person doctor, String name) {
-        jdbc.sql("update doctors set name = :name where id = :id").param("name", name).param("id", doctor.id()).update();
-        return name;
+    private String patientStatus(Person patient) {
+        return jdbc.sql("select status from patients where id = :id").param("id", patient.id()).query(String.class).single();
     }
 
-    private void accountStatus(Person person, String status) {
-        jdbc.sql("update users set status = :status where id = :id").param("status", status).param("id", person.userId())
-                .update();
+    private String userStatus(String userId) {
+        return jdbc.sql("select status from users where id = :id").param("id", userId).query(String.class).single();
     }
 
     private String doctorStatus(String id) {

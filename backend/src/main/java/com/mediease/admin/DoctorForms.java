@@ -25,6 +25,8 @@ final class DoctorForms {
 
     private static final Pattern REGISTRATION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{5,29}");
     private static final Pattern DR = Pattern.compile("^dr\\.?\\s*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+    private static final Pattern MOBILE = Pattern.compile(TextInputs.MOBILE_PATTERN);
 
     private DoctorForms() {
     }
@@ -148,6 +150,33 @@ final class DoctorForms {
                 L10n.of(bioEn, bioHi == null ? bioEn : bioHi), expertise, services, schedule, slot,
                 Boolean.TRUE.equals(f.instantBooking()), !Boolean.FALSE.equals(f.acceptingNewPatients()),
                 Boolean.TRUE.equals(f.featured()), portrait);
+    }
+
+    /** The new doctor's sign-in email, lower-cased, or null with a problem in {@code errors}. */
+    static String email(String value, Map<String, String> errors) {
+        String email = TextInputs.email(value);
+        if (email == null || email.isEmpty()) {
+            errors.put("email", "Enter the doctor's email address.");
+            return null;
+        }
+        if (email.length() > 80) {
+            errors.put("email", "Use at most 80 characters.");
+            return null;
+        }
+        if (!EMAIL.matcher(email).matches()) {
+            errors.put("email", "Enter a valid email address.");
+            return null;
+        }
+        return email;
+    }
+
+    /** An optional mobile number as "+91 XXXXX XXXXX", or null. */
+    static String phone(String value, Map<String, String> errors) {
+        String phone = TextInputs.mobile(value);
+        if (phone != null && !MOBILE.matcher(phone).matches()) {
+            errors.put("phone", TextInputs.MOBILE_MESSAGE);
+        }
+        return phone;
     }
 
     private static List<String> labels(String field, List<String> values, Map<String, String> errors) {

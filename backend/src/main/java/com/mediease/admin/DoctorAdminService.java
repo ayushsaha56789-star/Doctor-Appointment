@@ -3,14 +3,18 @@ package com.mediease.admin;
 import com.mediease.activity.ActivityLog;
 import com.mediease.activity.ActivityLog.Actor;
 import com.mediease.activity.ActivityLog.Level;
+import com.mediease.auth.AccountAdmin;
 import com.mediease.availability.DoctorCalendars;
 import com.mediease.common.api.L10n;
 import com.mediease.common.db.DbJson;
 import com.mediease.common.error.ApiException;
 import com.mediease.common.error.ErrorCode;
+import com.mediease.common.id.Ids;
+import com.mediease.common.time.ClinicTime;
 import com.mediease.notification.Notifications;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +23,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Doctors for the admin pages: the list, editing any profile, and approving or deactivating. Ratings, reviews and patients served are kept by the app, never
+ * Doctors for the admin pages: the list, adding a doctor with a sign-in, editing any profile, and
+ * approving or deactivating. Ratings, reviews and patients served are kept by the app, never
  * typed in.
  */
 @Service
@@ -64,16 +69,20 @@ class DoctorAdminService {
     private final JdbcClient jdbc;
     private final DbJson json;
     private final DoctorCalendars calendars;
+    private final AccountAdmin accounts;
     private final Notifications notifications;
     private final ActivityLog activity;
+    private final Clock clock;
 
-    DoctorAdminService(JdbcClient jdbc, DbJson json, DoctorCalendars calendars, Notifications notifications,
-                       ActivityLog activity) {
+    DoctorAdminService(JdbcClient jdbc, DbJson json, DoctorCalendars calendars, AccountAdmin accounts,
+                       Notifications notifications, ActivityLog activity, Clock clock) {
         this.jdbc = jdbc;
         this.json = json;
         this.calendars = calendars;
+        this.accounts = accounts;
         this.notifications = notifications;
         this.activity = activity;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -110,6 +119,48 @@ class DoctorAdminService {
 
     @Transactional(readOnly = true)
     AdminDoctor get(String id) {
+        return find(id);
+    }
+
+    /**
+     * Adds a doctor and their sign-in. The doctor is bookable at once when {@code publish} is set,
+     * and otherwise waits for approval. Ratings start at 0, and education, experience, awards and
+     * days off start empty, as in the app.
+     */
+    @Transactional
+    AdminDoctor create(Actor actor, CreateDoctorRequest in) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        DoctorForms.Checked form = DoctorForms.check(in.doctor(), errors);
+        String email = DoctorForms.email(in.email(), errors);
+        String phone = DoctorForms.phone(in.phone(), errors);
+        if (form != null) {
+            references(form, errors);
+        }
+        if (!errors.isEmpty()) {
+            throw ApiException.invalidFields(errors);
+        }
+        String userId = accounts.createDoctor(form.name(), email, phone);
+        String id = Ids.newId("doc");
+        jdbc.sql("""
+                        insert into doctors (id, user_id, name, gender, specialization_id, sub_specialty, qualifications,
+                                             registration_no, experience_years, languages, hospital_id, fee, video_fee,
+                                             modes, bio, expertise, services, schedule, slot_minutes, instant_booking,
+                                             accepting_new_patients, status, joined_at, portrait, featured)
+                        values (:id, :userId, :name, :gender, :specializationId, :subSpecialty, %s, :registrationNo,
+                                :experienceYears, %s, :hospitalId, :fee, :videoFee, %s, %s, %s, %s, %s, :slotMinutes,
+                                :instantBooking, :acceptingNewPatients, :status, :joinedAt, %s, :featured)
+                        """.formatted(DbJson.textArray("qualifications"), DbJson.textArray("languages"),
+                        DbJson.textArray("modes"), DbJson.jsonb("bio"), DbJson.textArray("expertise"),
+                        DbJson.textArray("services"), DbJson.jsonb("schedule"), DbJson.jsonb("portrait")))
+                .params(params(form))
+                .param("id", id)
+                .param("userId", userId)
+                .param("status", in.publish() ? "active" : "pending")
+                .param("joinedAt", ClinicTime.today(clock, ClinicTime.INDIA))
+                .update();
+        activity.record(actor, "doctor.created", form.name(),
+                (in.publish() ? "Published" : "Waiting for approval") + " · invite link recorded in the outbox",
+                Level.INFO);
         return find(id);
     }
 

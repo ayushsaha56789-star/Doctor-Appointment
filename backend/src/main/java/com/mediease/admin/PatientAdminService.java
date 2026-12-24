@@ -1,5 +1,9 @@
 package com.mediease.admin;
 
+import com.mediease.activity.ActivityLog;
+import com.mediease.activity.ActivityLog.Actor;
+import com.mediease.activity.ActivityLog.Level;
+import com.mediease.auth.AccountAdmin;
 import com.mediease.common.db.Rows;
 import com.mediease.common.error.ApiException;
 import com.mediease.patient.PatientDirectory;
@@ -19,10 +23,14 @@ class PatientAdminService {
 
     private final JdbcClient jdbc;
     private final PatientDirectory directory;
+    private final AccountAdmin accounts;
+    private final ActivityLog activity;
 
-    PatientAdminService(JdbcClient jdbc, PatientDirectory directory) {
+    PatientAdminService(JdbcClient jdbc, PatientDirectory directory, AccountAdmin accounts, ActivityLog activity) {
         this.jdbc = jdbc;
         this.directory = directory;
+        this.accounts = accounts;
+        this.activity = activity;
     }
 
     @Transactional(readOnly = true)
@@ -83,6 +91,35 @@ class PatientAdminService {
                 .query((rs, n) -> AppointmentQueries.row(rs))
                 .list();
         return new AdminPatientDetail(profile, accountStatus, visits, directory.family(id), recent);
+    }
+
+    /**
+     * Activates or deactivates a patient. Their account follows: an inactive patient's account is
+     * suspended and signed out, and reactivating the patient reactivates it.
+     */
+    @Transactional
+    AdminPatientDetail setStatus(Actor actor, String id, String status) {
+        if (!STATUSES.contains(status)) {
+            throw ApiException.invalidFields(Map.of("status", "Choose active or inactive."));
+        }
+        record Row(String userId, String name, String status) {
+        }
+        Row patient = jdbc.sql("select user_id, name, status from patients where id = :id for update")
+                .param("id", id)
+                .query((rs, n) -> new Row(rs.getString("user_id"), rs.getString("name"), rs.getString("status")))
+                .optional().orElseThrow(PatientAdminService::notFound);
+        boolean active = "active".equals(status);
+        boolean changed = !patient.status().equals(status);
+        if (changed) {
+            jdbc.sql("update patients set status = :status, version = version + 1 where id = :id")
+                    .param("status", status).param("id", id).update();
+        }
+        changed |= accounts.setStatus(patient.userId(), active ? "active" : "suspended");
+        if (changed) {
+            activity.record(actor, active ? "patient.activated" : "patient.deactivated", patient.name(), null,
+                    active ? Level.INFO : Level.WARNING);
+        }
+        return get(id);
     }
 
     static ApiException notFound() {
