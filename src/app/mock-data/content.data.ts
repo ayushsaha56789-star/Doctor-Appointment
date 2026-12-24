@@ -10,6 +10,10 @@ export const FAQS: FaqItem[] = [
       en: 'MediEase is a demo app for finding doctors, booking appointments and keeping health records in one place. It runs entirely in your browser with sample data.',
       hi: 'मेडीईज़ डॉक्टर ढूँढने, अपॉइंटमेंट बुक करने और स्वास्थ्य रिकॉर्ड एक जगह रखने का एक डेमो ऐप है। यह पूरी तरह आपके ब्राउज़र में सैंपल डेटा के साथ चलता है।',
     },
+    aServer: {
+      en: 'MediEase is a demo app for finding doctors, booking appointments and keeping health records in one place. It runs on a demo server with sample data.',
+      hi: 'मेडीईज़ डॉक्टर ढूँढने, अपॉइंटमेंट बुक करने और स्वास्थ्य रिकॉर्ड एक जगह रखने का एक डेमो ऐप है। यह सैंपल डेटा वाले एक डेमो सर्वर पर चलता है।',
+    },
   },
   {
     id: 'faq2', category: 'getting-started',
@@ -17,6 +21,10 @@ export const FAQS: FaqItem[] = [
     a: {
       en: 'Yes. Use the demo patient, doctor or admin account shown on the login page. You can reset the demo data at any time from Settings.',
       hi: 'हाँ। लॉगिन पेज पर दिए गए डेमो मरीज़, डॉक्टर या एडमिन खाते का इस्तेमाल करें। आप सेटिंग्स से कभी भी डेमो डेटा रीसेट कर सकते हैं।',
+    },
+    aServer: {
+      en: 'Yes. Use the demo patient, doctor or admin account shown on the login page. The demo data is kept on the server; whoever runs it can load the sample data again.',
+      hi: 'हाँ। लॉगिन पेज पर दिए गए डेमो मरीज़, डॉक्टर या एडमिन खाते का इस्तेमाल करें। डेमो डेटा सर्वर पर रखा जाता है; जो सर्वर चलाते हैं, वे सैंपल डेटा फिर से लोड कर सकते हैं।',
     },
   },
   {
@@ -75,6 +83,10 @@ export const FAQS: FaqItem[] = [
       en: `Open the appointment and press Join up to ${P.videoJoinEarlyMinutes} minutes before the start time. The video room in this demo is a simulation.`,
       hi: `अपॉइंटमेंट खोलें और शुरू होने से ${P.videoJoinEarlyMinutes} मिनट पहले तक "जुड़ें" दबाएँ। इस डेमो में वीडियो रूम एक सिमुलेशन है।`,
     },
+    aServer: {
+      en: `Open the appointment and press Join up to ${P.videoJoinEarlyMinutes} minutes before the start time. The call goes straight between you and the doctor and isn’t recorded.`,
+      hi: `अपॉइंटमेंट खोलें और शुरू होने से ${P.videoJoinEarlyMinutes} मिनट पहले तक "जुड़ें" दबाएँ। कॉल सीधे आपके और डॉक्टर के बीच होती है और रिकॉर्ड नहीं की जाती।`,
+    },
   },
   {
     id: 'faq10', category: 'consultation',
@@ -90,6 +102,10 @@ export const FAQS: FaqItem[] = [
     a: {
       en: "Everything is saved in your browser's local storage on this device. It is not encrypted or backed up, so please don't upload real medical documents.",
       hi: 'सब कुछ इसी डिवाइस पर आपके ब्राउज़र की लोकल स्टोरेज में सेव होता है। यह एन्क्रिप्टेड नहीं है और इसका बैकअप नहीं होता, इसलिए कृपया असली मेडिकल दस्तावेज़ अपलोड न करें।',
+    },
+    aServer: {
+      en: "On the MediEase demo server, with your account. It is a demo, not a secure medical records system, so please don't upload real medical documents.",
+      hi: 'MediEase के डेमो सर्वर पर, आपके खाते के साथ। यह एक डेमो है, सुरक्षित मेडिकल रिकॉर्ड सिस्टम नहीं, इसलिए कृपया असली मेडिकल दस्तावेज़ अपलोड न करें।',
     },
   },
   {
@@ -107,6 +123,10 @@ export const FAQS: FaqItem[] = [
     a: {
       en: "This is a prototype: data, including passwords, sits unencrypted in your browser's local storage. Anyone using this browser could read it, so use only the sample data.",
       hi: 'यह एक प्रोटोटाइप है: पासवर्ड समेत सारा डेटा आपके ब्राउज़र की लोकल स्टोरेज में बिना एन्क्रिप्शन के रहता है। इस ब्राउज़र का कोई भी उपयोगकर्ता इसे पढ़ सकता है, इसलिए सिर्फ़ सैंपल डेटा इस्तेमाल करें।',
+    },
+    aServer: {
+      en: "This is a prototype on a demo server. Passwords are stored hashed, but the data isn't protected the way real health records must be, so use only the sample data.",
+      hi: 'यह एक डेमो सर्वर पर चलने वाला प्रोटोटाइप है। पासवर्ड हैश करके रखे जाते हैं, लेकिन डेटा उस तरह सुरक्षित नहीं है जैसे असली स्वास्थ्य रिकॉर्ड होने चाहिए, इसलिए सिर्फ़ सैंपल डेटा इस्तेमाल करें।',
     },
   },
   {

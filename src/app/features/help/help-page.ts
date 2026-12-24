@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DOCUMENT, Injector, computed, effec
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { showServerErrors } from '@core/api/form-errors';
 import { I18nParams, I18nService } from '@core/i18n/i18n.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
@@ -102,6 +103,7 @@ export function highlightParts(text: string, terms: readonly string[]): Part[] {
 })
 export class HelpPage {
   private readonly support = inject(SupportService);
+  private readonly backend = inject(BackendService);
   protected readonly auth = inject(AuthService);
   protected readonly i18n = inject(I18nService);
   private readonly toast = inject(ToastService);
@@ -154,10 +156,14 @@ export class HelpPage {
     return n === 1 ? this.i18n.t('help.faq.count1') : this.i18n.t('help.faq.count', { n });
   });
   protected readonly popular = ['cancel', 'refund', 'video', 'records'] as const;
+  /** Where a ticket is kept: on the server, or in this browser. */
+  protected readonly contactNote = computed(() => (this.backend.isApi() ? 'help.contact.noteApi' : 'help.contact.note'));
 
   // ---- Guides -------------------------------------------------------------------------
   protected readonly guides = computed<Guide[]>(() => {
     const p = POLICIES;
+    // With the server, data is kept there and video calls are real.
+    const api = this.backend.isApi();
     const role = this.role();
     const doctorsLink = role === 'patient' ? '/patient/doctors' : '/doctors';
     const all: Guide[] = [
@@ -206,7 +212,7 @@ export class HelpPage {
         items: [
           { key: 'help.g.video.r1', params: { min: p.videoJoinEarlyMinutes } },
           { key: 'help.g.video.r2' },
-          { key: 'help.g.video.r3' },
+          { key: api ? 'help.g.video.r3Api' : 'help.g.video.r3' },
           { key: 'help.g.video.r4' },
         ],
       },
@@ -225,7 +231,7 @@ export class HelpPage {
         id: 'records',
         icon: 'clipboard-list',
         tone: 'green',
-        items: [{ key: 'help.g.records.r1' }, { key: 'help.g.records.r2' }, { key: 'help.g.records.r3' }],
+        items: [{ key: 'help.g.records.r1' }, { key: 'help.g.records.r2' }, { key: api ? 'help.g.records.r3Api' : 'help.g.records.r3' }],
         for: [null, 'patient', 'admin'],
       },
       {
@@ -376,7 +382,7 @@ export class HelpPage {
         message: v.message.trim(),
       });
       this.sent.set(ticket);
-      this.toast.success(this.i18n.t('help.sent.toast', { ref: ticket.reference }), this.i18n.t('help.contact.note'));
+      this.toast.success(this.i18n.t('help.sent.toast', { ref: ticket.reference }), this.i18n.t(this.contactNote()));
       this.form.controls.subject.reset('');
       this.form.controls.message.reset('');
       this.submitted.set(false);

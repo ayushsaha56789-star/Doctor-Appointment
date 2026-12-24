@@ -89,6 +89,10 @@ registerDict({
     'This is a demo: the call is simulated and nobody else can see or hear you. If you allow the camera, its preview stays on this device.',
     'यह डेमो है: कॉल सिम्युलेटेड है और कोई और आपको देख या सुन नहीं सकता। कैमरा की अनुमति देने पर उसका प्रीव्यू इसी डिवाइस पर रहता है।',
   ],
+  'help.g.video.r3Api': [
+    'The call goes straight between you and your doctor. It isn’t recorded, and the chat during the call isn’t stored.',
+    'कॉल सीधे आपके और आपके डॉक्टर के बीच होती है। इसे रिकॉर्ड नहीं किया जाता, और कॉल के दौरान की चैट सहेजी नहीं जाती।',
+  ],
   'help.g.video.r4': ['After the call you’ll see a summary with the doctor’s notes, any prescription and follow-up advice.', 'कॉल के बाद डॉक्टर के नोट्स, पर्चा और फ़ॉलो-अप सलाह के साथ सारांश दिखता है।'],
 
   'help.g.records.title': ['Health records', 'स्वास्थ्य रिकॉर्ड'],
@@ -96,6 +100,10 @@ registerDict({
   'help.g.records.r1': ['Prescriptions and visit notes from your doctors appear in Health records automatically.', 'डॉक्टरों के पर्चे और विज़िट नोट्स अपने आप स्वास्थ्य रिकॉर्ड में आ जाते हैं।'],
   'help.g.records.r2': ['You can add your own reports and filter records by family member.', 'आप अपनी रिपोर्ट जोड़ सकते हैं और परिवार के सदस्य के हिसाब से रिकॉर्ड देख सकते हैं।'],
   'help.g.records.r3': ['Everything is stored only in this browser. Clearing site data or resetting the demo removes it.', 'सब कुछ केवल इसी ब्राउज़र में रहता है। साइट डेटा मिटाने या डेमो रीसेट करने से यह हट जाता है।'],
+  'help.g.records.r3Api': [
+    'Your records are kept on the MediEase server with your account, so they’re there on any device you sign in on. This is a demo: use sample documents only.',
+    'आपके रिकॉर्ड आपके खाते के साथ MediEase सर्वर पर रखे जाते हैं, इसलिए जिस भी डिवाइस पर साइन इन करें, वहाँ मिलते हैं। यह डेमो है: सिर्फ़ सैंपल दस्तावेज़ इस्तेमाल करें।',
+  ],
 
   'help.g.account.title': ['Your account & family', 'आपका खाता और परिवार'],
   'help.g.account.sub': ['Profile, family members and sign-in', 'प्रोफ़ाइल, परिवार के सदस्य और साइन-इन'],
@@ -124,6 +132,10 @@ registerDict({
   'help.contact.title': ['Contact support', 'सपोर्ट से संपर्क करें'],
   'help.contact.desc': ['Didn’t find an answer? Tell us what happened and we’ll look into it.', 'जवाब नहीं मिला? बताइए क्या हुआ, हम देखेंगे।'],
   'help.contact.note': ['No email is sent; your ticket is stored in this browser.', 'कोई ईमेल नहीं भेजा जाता; आपका टिकट इसी ब्राउज़र में सहेजा जाता है।'],
+  'help.contact.noteApi': [
+    'No email is sent. Your message is kept on the MediEase server with a reference number.',
+    'कोई ईमेल नहीं भेजा जाता। आपका संदेश एक रेफ़रेंस नंबर के साथ MediEase सर्वर पर रखा जाता है।',
+  ],
   'help.f.name': ['Your name', 'आपका नाम'],
   'help.f.email': ['Email', 'ईमेल'],
   'help.f.emailHint': ['Only used to label your ticket.', 'केवल आपके टिकट पर लिखने के लिए।'],

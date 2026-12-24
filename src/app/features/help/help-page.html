@@ -175,12 +175,12 @@
             <h3 id="help-sent-title" tabindex="-1">{{ 'help.sent.title' | t }}</h3>
             <p class="sent-ref">{{ 'help.sent.ref' | t: { ref: t.reference } }}</p>
             <p class="small muted">{{ 'help.sent.next' | t }}</p>
-            <p class="alert alert-neutral small"><me-icon name="info" [size]="16" />{{ 'help.contact.note' | t }}</p>
+            <p class="alert alert-neutral small"><me-icon name="info" [size]="16" />{{ contactNote() | t }}</p>
             <button type="button" class="btn btn-secondary" (click)="another()"><me-icon name="send" [size]="16" />{{ 'help.sent.another' | t }}</button>
           </div>
         } @else {
           <form id="help-form" class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-            <p class="alert alert-neutral small"><me-icon name="info" [size]="16" />{{ 'help.contact.note' | t }}</p>
+            <p class="alert alert-neutral small"><me-icon name="info" [size]="16" />{{ contactNote() | t }}</p>
             @if (submitted() && form.invalid) {
               <p class="alert alert-danger small" role="alert"><me-icon name="triangle-alert" [size]="16" />{{ 'help.f.error' | t }}</p>
             }

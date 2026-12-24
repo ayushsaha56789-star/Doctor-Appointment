@@ -33,6 +33,8 @@ export interface FaqItem {
   category: FaqCategory;
   q: L10n;
   a: L10n;
+  /** The answer with the server, where it differs (where data is kept, the video call). */
+  aServer?: L10n;
   /** Omit to show to everyone. */
   roles?: Role[];
 }
