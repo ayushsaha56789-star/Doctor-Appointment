@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ServerStatus } from '@core/api/server-status';
 import { ClockService } from '@core/clock.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -540,8 +541,10 @@ export class DoctorDashboardPage {
   protected readonly today = this.clock.today;
 
   constructor() {
-    // With the server: the reviews for the recent-reviews card (it shows none if they can't be read).
+    // With the server: the reviews for the recent-reviews card (it shows none if they can't be read),
+    // read again when the server answers after it couldn't be reached.
     void this.reviews.loadAboutMe().catch(() => undefined);
+    inject(DestroyRef).onDestroy(inject(ServerStatus).onBack(() => void this.reviews.loadAboutMe().catch(() => undefined)));
   }
 
   protected readonly greetingKey = computed(() => {

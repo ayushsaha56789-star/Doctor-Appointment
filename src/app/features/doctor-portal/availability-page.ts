@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import { ClockService } from '@core/clock.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -699,6 +700,8 @@ export class AvailabilityPage {
         void this.fetchSaved();
       });
     });
+    // With the server: the saved hours are read again when it answers after it couldn't be reached (changes made here are kept).
+    inject(DestroyRef).onDestroy(inject(ServerStatus).onBack(() => void this.fetchSaved()));
     effect(() => {
       if (this.previewDate() === null) this.previewDate.set(this.today());
     });

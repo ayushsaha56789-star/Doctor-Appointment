@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ConfirmService } from '@core/confirm.service';
@@ -7,6 +7,7 @@ import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import type { Review } from '@models';
 import { AppointmentService } from '@services/appointment.service';
 import { DbService, isApiError } from '@services/db.service';
@@ -472,6 +473,8 @@ export class MyReviewsPage {
 
   constructor() {
     void this.load();
+    // With the server: read again when it answers after it couldn't be reached.
+    inject(DestroyRef).onDestroy(inject(ServerStatus).onBack(() => void this.svc.loadMine().catch(() => undefined)));
     effect(() => {
       const id = this.writeParam();
       if (!id || !this.ready()) return;

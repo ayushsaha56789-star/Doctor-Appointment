@@ -2,6 +2,7 @@ import { Injectable, computed, effect, inject, untracked } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import type { ProfileView } from '@core/api/api-types';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import { toPatient } from '@core/api/mappers';
 import type { FamilyMember, Gender, ID, ISODate, Patient, Relation } from '@models';
 import { uid } from '@shared/utils/ids';
@@ -34,6 +35,7 @@ export class PatientService {
   private readonly auth = inject(AuthService);
   private readonly backend = inject(BackendService);
   private readonly api = inject(ApiClient);
+  private readonly server = inject(ServerStatus);
 
   readonly all = this.db.select('patients');
   /** The signed-in patient. */
@@ -54,8 +56,10 @@ export class PatientService {
   });
 
   constructor() {
-    // With the server: the signed-in patient's family, read once per sign-in (booking and the visit pages use it too).
+    // With the server: the signed-in patient's family, read once per sign-in (booking and the visit pages use it too),
+    // and again when the server answers after it couldn't be reached.
     effect(() => {
+      this.server.back();
       const id = this.myId();
       if (id && this.backend.isApi()) {
         untracked(() => void this.loadFamily().catch((err) => console.warn('[MediEase] Could not load the family', err)));

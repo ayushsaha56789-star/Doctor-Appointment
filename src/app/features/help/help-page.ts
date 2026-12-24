@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import { showServerErrors } from '@core/api/form-errors';
 import { I18nParams, I18nService } from '@core/i18n/i18n.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
@@ -104,6 +105,7 @@ export function highlightParts(text: string, terms: readonly string[]): Part[] {
 export class HelpPage {
   private readonly support = inject(SupportService);
   private readonly backend = inject(BackendService);
+  private readonly server = inject(ServerStatus);
   protected readonly auth = inject(AuthService);
   protected readonly i18n = inject(I18nService);
   private readonly toast = inject(ToastService);
@@ -310,8 +312,10 @@ export class HelpPage {
         if (u && !c.email.dirty) c.email.setValue(u.email);
       });
     });
-    // With the server: the signed-in account's earlier tickets (the list stays hidden if they can't be read).
+    // With the server: the signed-in account's earlier tickets (the list stays hidden if they can't be read),
+    // read again when the server answers after it couldn't be reached.
     effect(() => {
+      this.server.back();
       if (this.auth.user()?.id) untracked(() => void this.support.loadMine().catch(() => undefined));
     });
   }

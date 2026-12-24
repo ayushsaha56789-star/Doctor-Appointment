@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import type { BloodGroup, ConsultationNote, Gender, ID, ISODate, ISODateTime, MedicineTiming, Prescription, Relation, TimeHM, Vitals } from '@models';
 import type { NoteInput, PrescriptionInput } from './appointment.service';
 import { AuthService } from './auth.service';
@@ -133,6 +134,7 @@ export class ClinicalService {
   private readonly backend = inject(BackendService);
   private readonly auth = inject(AuthService);
   private readonly records = inject(RecordService);
+  private readonly server = inject(ServerStatus);
 
   private readonly doctorId = computed(() => this.auth.doctor()?.id);
   private readonly patientId = computed(() => this.auth.patient()?.id);
@@ -150,8 +152,10 @@ export class ClinicalService {
   constructor() {
     // With the server: the prescriptions the signed-in doctor wrote, or the patient's own, read
     // once per sign-in (records, reminders and the clinical pages look them up by id). A doctor's
-    // patients are read too: their details are not in the cache.
+    // patients are read too: their details are not in the cache. All are read again when the server
+    // answers after it couldn't be reached.
     effect(() => {
+      this.server.back();
       const doctorId = this.doctorId();
       const patientId = this.patientId();
       if (!this.backend.isApi() || (!doctorId && !patientId)) return;

@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, linkedSignal, signal } from '@angular/core';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { POLICIES } from '@core/policies';
 import { ToastService } from '@core/toast.service';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import { ID, Review } from '@models';
 import { AuthService } from '@services/auth.service';
 import { isApiError } from '@services/db.service';
@@ -453,6 +454,8 @@ export class DoctorReviewsPage {
 
   constructor() {
     void this.load();
+    // With the server: read again when it answers after it couldn't be reached.
+    inject(DestroyRef).onDestroy(inject(ServerStatus).onBack(() => void this.reviews.loadAboutMe().catch(() => undefined)));
   }
 
   private async load(): Promise<void> {

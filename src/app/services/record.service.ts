@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, untracked } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import type { ID, MedicalRecord, RecordFile } from '@models';
 import { uid } from '@shared/utils/ids';
 import { AuthService } from './auth.service';
@@ -33,6 +34,7 @@ export class RecordService {
   private readonly auth = inject(AuthService);
   private readonly backend = inject(BackendService);
   private readonly api = inject(ApiClient);
+  private readonly server = inject(ServerStatus);
 
   /** The files picked with `readFile`, to upload them; only their details go into the records. */
   private readonly picked = new WeakMap<RecordFile, File>();
@@ -56,9 +58,11 @@ export class RecordService {
 
   constructor() {
     // With the server: the signed-in patient's records, or those shared with the signed-in doctor,
-    // read once per sign-in (booking, visits and the doctor's clinical pages use them too).
+    // read once per sign-in (booking, visits and the doctor's clinical pages use them too), and again
+    // when the server answers after it couldn't be reached.
     effect(() => {
       if (!this.backend.isApi()) return;
+      this.server.back();
       const patientId = this.patientId();
       const doctorId = this.doctorId();
       untracked(() => {

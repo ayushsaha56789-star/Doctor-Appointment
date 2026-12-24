@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ServerStatus } from '@core/api/server-status';
 import { ClockService } from '@core/clock.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -75,6 +76,7 @@ interface HoursRow {
 export class DoctorProfilePage {
   private readonly doctors = inject(DoctorService);
   private readonly reviewService = inject(ReviewService);
+  private readonly server = inject(ServerStatus);
   private readonly db = inject(DbService);
   private readonly clock = inject(ClockService);
   private readonly i18n = inject(I18nService);
@@ -319,9 +321,10 @@ export class DoctorProfilePage {
 
   // ---- Reviews ----------------------------------------------------------------------
 
-  /** With the server: reads the doctor's reviews, and the account's helpful votes, for each doctor shown. */
+  /** With the server: reads the doctor's reviews, and the account's helpful votes, for each doctor shown, and again when the server is back. */
   private readonly shownId = computed(() => this.doctor()?.id);
   private readonly reviewsRead = effect(() => {
+    this.server.back();
     const id = this.shownId();
     if (id) untracked(() => void this.reviewService.loadForDoctor(id).catch(() => undefined));
   });

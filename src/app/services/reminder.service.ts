@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, untracked } from '@angular/core';
 import { ApiClient } from '@core/api/api-client';
 import { BackendService } from '@core/api/backend.service';
+import { ServerStatus } from '@core/api/server-status';
 import { ClockService } from '@core/clock.service';
 import type { DoseLog, ID, ISODate, MedicineSchedule, Prescription, Reminder, TimeHM } from '@models';
 import { addDays, dayKeyOf, parseISODate, toISODate } from '@shared/utils/dates';
@@ -41,6 +42,7 @@ export class ReminderService {
   private readonly clock = inject(ClockService);
   private readonly backend = inject(BackendService);
   private readonly api = inject(ApiClient);
+  private readonly server = inject(ServerStatus);
   private readonly patientId = computed(() => this.auth.patient()?.id);
   private loading: { patientId: ID; done: Promise<void> } | null = null;
 
@@ -63,8 +65,10 @@ export class ReminderService {
   readonly todayDoses = computed(() => this.dosesFor(this.clock.today()));
 
   constructor() {
-    // With the server: the signed-in patient's reminders and medicines, read once per sign-in (the dashboard and MediAssist use them too).
+    // With the server: the signed-in patient's reminders and medicines, read once per sign-in (the dashboard and MediAssist use them too),
+    // and again when the server answers after it couldn't be reached.
     effect(() => {
+      this.server.back();
       const id = this.patientId();
       if (id && this.backend.isApi()) {
         untracked(() => void this.load().catch((err) => console.warn('[MediEase] Could not load the reminders', err)));
