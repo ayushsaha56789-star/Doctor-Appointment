@@ -470,8 +470,8 @@
                             aria-describedby="bk-upi-hint"
                           />
                           <p class="field-hint" id="bk-upi-hint" aria-live="polite">
-                            @if (!upiValid()) {
-                              <span class="err"><me-icon name="circle-alert" [size]="14" />{{ 'booking.pay.upiInvalid' | t }}</span>
+                            @if (upiError(); as error) {
+                              <span class="err"><me-icon name="circle-alert" [size]="14" />{{ error | t }}</span>
                             } @else {
                               {{ 'booking.pay.upiQrOnly' | t }}
                             }

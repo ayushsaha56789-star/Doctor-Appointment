@@ -416,11 +416,15 @@ export class BookingPage {
   });
 
   protected readonly brand = computed(() => cardBrand(this.cardDigits()));
-  protected readonly upiValid = computed(() => {
+  /** Why the UPI ID can't be used, if it can't: not the form of one, more digits than one has, or the server refused it. */
+  protected readonly upiError = computed<string | null>(() => {
     const id = this.upiId().trim();
-    if (!id) return true;
-    return UPI_RE.test(id) && (id.match(/\d/g)?.length ?? 0) <= MAX_UPI_DIGITS && id !== this.upiRefused();
+    if (!id) return null;
+    if (!UPI_RE.test(id)) return 'booking.pay.upiInvalid';
+    if ((id.match(/\d/g)?.length ?? 0) > MAX_UPI_DIGITS) return 'booking.pay.upiDigits';
+    return id === this.upiRefused() ? 'booking.pay.upiInvalid' : null;
   });
+  protected readonly upiValid = computed(() => this.upiError() === null);
   protected readonly methodLabel = computed(() => {
     switch (this.method()) {
       case 'upi':
@@ -920,7 +924,7 @@ export class BookingPage {
         if (upi) this.upiRefused.set(this.upiId().trim());
         this.go(S.payment);
         this.tried.set(true);
-        this.toast.warning(this.i18n.t(upi ? 'booking.pay.upiInvalid' : 'booking.pay.fullNumber'), this.i18n.t('booking.err.fixForm'));
+        this.toast.warning(this.i18n.t((upi && this.upiError()) || 'booking.pay.fullNumber'), this.i18n.t('booking.err.fixForm'));
         this.focusFirstError();
       } else if (e && showServerErrors(this.details, e)) {
         this.go(S.details);
