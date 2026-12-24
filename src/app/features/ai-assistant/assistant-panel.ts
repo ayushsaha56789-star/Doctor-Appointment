@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { Breakpoints, mediaSignal } from '@core/media';
@@ -86,7 +87,9 @@ const BOTTOM_SLACK = 48;
                 <p class="intro-title">{{ 'assistant.intro.title' | t }}</p>
                 <p>{{ 'assistant.intro.body' | t }}</p>
                 <p class="intro-sos"><me-icon name="siren" [size]="14" [stroke]="2.2" />{{ 'assistant.intro.emergency' | t }}</p>
-                <p class="intro-local"><me-icon name="shield" [size]="14" />{{ 'assistant.local' | t }}</p>
+                <p class="intro-local">
+                  <me-icon name="shield" [size]="14" />{{ (remote() ? 'assistant.server' : 'assistant.local') | t }}
+                </p>
               </div>
             </aside>
 
@@ -742,6 +745,8 @@ export class AssistantPanel {
   private readonly tour = inject(TourService);
   private readonly canHover = inject(Breakpoints).canHover;
 
+  /** With the server, messages are answered there (and not stored); the history stays here either way. */
+  protected readonly remote = inject(BackendService).isApi;
   protected readonly max = MESSAGE_MAX;
   /** Phones get a full-screen sheet (matches the `sm` breakpoint). */
   protected readonly compact = mediaSignal('(max-width: 639.98px)');

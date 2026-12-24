@@ -195,3 +195,44 @@ export interface VideoTicketView {
   iceServers: { urls: string[]; username?: string; credential?: string }[];
   room: VideoRoomView;
 }
+
+/**
+ * A MediAssist reply as the server sends it (`AssistantReply` in the app). Empty lists are left
+ * out. The app checks every field before showing it, as with anything else it gets from outside.
+ */
+export interface AssistReplyView {
+  intent: string;
+  severity: 'normal' | 'caution' | 'emergency';
+  paragraphs: string[];
+  bullets?: string[];
+  actions?: AssistActionView[];
+  suggestions?: string[];
+  showDisclaimer?: boolean;
+}
+
+/** A button under a reply or in the quick-action row. */
+export interface AssistActionView {
+  label: string;
+  icon?: string;
+  kind: 'navigate' | 'prompt' | 'call' | 'tour';
+  value: string;
+  tone?: 'primary' | 'default' | 'danger';
+}
+
+/**
+ * `GET /api/assist/greeting` (signed in) or `/api/assist/guest/greeting`: the chat's opening
+ * state. Signed in, the greeting uses the account's own facts (next visit, next dose, counts).
+ */
+export interface AssistGreetingView {
+  /** The engine that answers, e.g. rule-based-v1. */
+  provider: string;
+  notice: { tagline: string; disclaimer: string };
+  greeting: AssistReplyView;
+  quickActions?: AssistActionView[];
+}
+
+/** `POST /api/assist/messages` (signed in) or `/api/assist/guest/messages`. Messages are not stored. */
+export interface AssistAnswerView {
+  provider: string;
+  reply: AssistReplyView;
+}

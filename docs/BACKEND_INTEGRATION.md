@@ -383,8 +383,21 @@ The UI prevents these cases, but the service methods do not check them. A real A
 
 ### AI assistant (MediAssist)
 
-- **Today:** `ASSISTANT_PROVIDER` (`src/app/features/ai-assistant/assistant.provider.ts`) is a factory for `RuleBasedAssistant`. The contract `AssistantProvider` (`engine/assistant.types.ts`) has `id`, `greeting(ctx)`, `quickActions(ctx)` and `reply(message, ctx)`, and `reply` may return a Promise. Chat history is kept per user in localStorage (60 messages; each message up to 500 characters).
-- **Replace with:** a provider that calls a server endpoint, for example `POST /api/assistant/reply`, which then calls the model. Keep the API key on the server.
+- **The contract:** `ASSISTANT_PROVIDER` (`src/app/features/ai-assistant/assistant.provider.ts`) gives the chat a provider that follows `AssistantProvider` (`engine/assistant.types.ts`): `id`, `greeting(ctx)`, `quickActions(ctx)` and `reply(message, ctx)`, which may return a Promise. The provider is `ServerAssistant` (`server-assistant.ts`). Chat history is kept per user in localStorage either way (60 messages; each message up to 500 characters).
+- **With the server (`?api=1`):** the server's rule-based engine answers. It is a port of the app's and uses the account's own facts: the next visit and dose, today's visits and open requests, pending approvals. Messages are not stored or logged.
+
+  | Step | Request | Returns |
+  |---|---|---|
+  | Each time the chat opens, and when the account or language changes | `GET /api/assist/greeting?lang=en\|hi` (signed in), `GET /api/assist/guest/greeting?lang=…` | `{ provider, notice: { tagline, disclaimer }, greeting: Reply, quickActions: Action[] }` |
+  | A message | `POST /api/assist/messages` (signed in), `POST /api/assist/guest/messages`, body `{ message, lang }` | `{ provider, reply: Reply }`; 429 `rate-limited` past 20 a minute per account (guests: per address) |
+
+  - `Reply` and `Action` are the app's `AssistantReply` and `AssistantAction`, with empty lists left out.
+  - The built-in greeting and quick actions show until the server's arrive, and stay if the server can't be reached.
+  - Everything the server sends is checked before it is shown. Text must be plain strings, and it is never rendered as HTML. Icons must be in `ASSISTANT_ICONS`, and button kinds must be `navigate`, `prompt`, `call` or `tour`. `navigate` links must stay inside the app (`/…`, not `//…`), and `call` values must be phone numbers. An answer with no text is not shown.
+  - Emergency advice never depends on the server. The built-in safety rules run on every message too. When they find an emergency or self-harm that the server's answer missed, the built-in answer is shown instead.
+  - When the server can't be reached or fails (5xx, an unreadable answer), the built-in engine answers. On 429, or a message the server refused (400), the chat shows the server's message, unless the message was an emergency.
+- **Without the server:** the built-in `RuleBasedAssistant` answers in the browser. No request is made.
+- **An AI-backed engine later:** put it on the server, behind the same endpoints, and keep the API key there. The app needs no change.
 - **Keep these safety rules**, enforced on the server as well as in the prompt:
   - Run the local safety layer (`engine/safety.ts`) first, before any model call. It covers emergencies, self-harm and refusals.
   - No diagnosis.

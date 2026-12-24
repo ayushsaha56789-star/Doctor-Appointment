@@ -32,8 +32,9 @@ So far these go through the server:
 - booking, appointments and payments (the payments are still simulated);
 - notifications, which arrive live while the app is open (in the app only: no email or SMS is sent);
 - video visits: a real call between the patient and the doctor, straight between the two browsers. It is not recorded, and the chat is not stored.
+- MediAssist: answers from the server's rule-based engine, using the account's own visits and medicines. Messages are not stored on the server.
 
-A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: MediAssist and admin.
+A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: next is admin.
 
 ## Backend (in progress)
 
@@ -168,7 +169,7 @@ Everything that would need a real service is clearly labelled as simulated in th
 | Payments | Simulated. No payment gateway is connected and no money moves. |
 | Video calls | Without the backend: a simulated room with a local camera preview, and no call is placed. With the backend: a real call between the two browsers, not recorded. |
 | SMS and email | Not sent. Notifications and reminders appear inside the app only. |
-| MediAssist | Local rules and a built-in knowledge base. No AI service, no API key. |
+| MediAssist | Rules and a built-in knowledge base, in the browser or on the backend. No AI service, no API key. |
 | Health records | Kept in this browser's `localStorage`. **Not** securely stored. Use sample files only. |
 
 ## Languages and accessibility

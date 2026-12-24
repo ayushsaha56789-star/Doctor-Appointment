@@ -701,7 +701,14 @@ The order follows the development instructions in spec §21.
   - The call is not recorded and nothing paid is used: free STUN, with an optional TURN server.
   - Without the server, the room is the simulation as before, with no requests.
   - Checked with two headless Chromes (patient and doctor, fake camera and microphone) against the backend, 26 checks: both join, the video and sound arrive, the voice light, chat both ways, mute and camera-off, a side leaving and coming back, another device taking the call, and ending it. Also checked without the server (10 checks).
-- Next: each area switched from localStorage to the API: MediAssist, and the admin area.
+- **B13.7, MediAssist through the server ✅**
+  - With the server, MediAssist's answers come from the server's engine and use the account's own facts. The greeting and quick actions are read each time the chat opens and when the account or language changes; the built-in ones show until they arrive.
+  - Emergency advice never depends on the server. The built-in safety rules run on every message, and their emergency answer is shown when the server's missed one, or when the server can't answer.
+  - When the server can't be reached or fails, the built-in engine answers. Past the limit of 20 messages a minute, the chat shows the server's message.
+  - What the server sends is checked first: plain text, known icons and buttons, and links inside the app only.
+  - Chat history stays on the device, and the chat says the server doesn't keep messages. Without the server, MediAssist works in the browser as before.
+  - Checked in headless Chrome against the backend, 27 checks: guest and patient, Hindi, the limit, an emergency while limited, the server unreachable or failing, a mixed answer cleaned, a missed emergency, and without the server.
+- Next: each area switched from localStorage to the API: the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

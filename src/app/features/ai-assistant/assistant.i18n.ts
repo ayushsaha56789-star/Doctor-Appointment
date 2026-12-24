@@ -42,6 +42,10 @@ registerDict({
   'assistant.suggestions': ['Suggested questions', 'सुझाए गए सवाल'],
   'assistant.latest': ['Jump to the latest message', 'नए संदेश पर जाएं'],
   'assistant.local': ['Chat history stays on this device.', 'चैट हिस्ट्री सिर्फ़ इसी डिवाइस पर रहती है।'],
+  'assistant.server': [
+    'Answers come from the MediEase server, which doesn’t keep your messages. Chat history stays on this device.',
+    'जवाब MediEase सर्वर से आते हैं, जो आपके संदेश सहेजकर नहीं रखता। चैट हिस्ट्री सिर्फ़ इसी डिवाइस पर रहती है।',
+  ],
   'assistant.error': [
     'Sorry, something went wrong on my side. Please try again.',
     'माफ़ करें, मेरी तरफ़ से कुछ गड़बड़ हो गई। कृपया दोबारा कोशिश करें।',
