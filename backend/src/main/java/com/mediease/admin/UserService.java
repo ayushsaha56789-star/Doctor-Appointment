@@ -80,9 +80,10 @@ class UserService {
 
     /**
      * Suspends or reactivates an account. Its sign-ins end either way. A patient's record follows
-     * (inactive while suspended); an active doctor stops being bookable while suspended and is
-     * bookable again on reactivation, but a doctor still waiting for approval stays waiting.
-     * The same status again changes nothing.
+     * (inactive while suspended). An active doctor stops being bookable while suspended and is
+     * bookable again on reactivation. A doctor an admin had deactivated stays inactive, and one
+     * still waiting for approval stays waiting. So does a doctor whose status an admin changed
+     * while the account was suspended. The same status again changes nothing.
      */
     @Transactional
     AdminUser setStatus(Actor actor, String id, String status) {
@@ -99,10 +100,21 @@ class UserService {
         boolean active = "active".equals(status);
         jdbc.sql("update patients set status = :status, version = version + 1 where user_id = :id")
                 .param("status", active ? "active" : "inactive").param("id", id).update();
-        jdbc.sql("update doctors set status = :to, version = version + 1 where user_id = :id and status = :from")
-                .param("to", active ? "active" : "inactive")
-                .param("from", active ? "inactive" : "active")
-                .param("id", id).update();
+        if (active) {
+            jdbc.sql("""
+                            update doctors set status = 'active', active_before_suspension = false, version = version + 1
+                             where user_id = :id and active_before_suspension and status = 'inactive'
+                            """)
+                    .param("id", id).update();
+            jdbc.sql("update doctors set active_before_suspension = false where user_id = :id and active_before_suspension")
+                    .param("id", id).update();
+        } else {
+            jdbc.sql("""
+                            update doctors set status = 'inactive', active_before_suspension = true, version = version + 1
+                             where user_id = :id and status = 'active'
+                            """)
+                    .param("id", id).update();
+        }
         activity.record(actor, active ? "user.reactivated" : "user.suspended", user.name(), user.email(),
                 active ? Level.INFO : Level.WARNING);
         return find(id);

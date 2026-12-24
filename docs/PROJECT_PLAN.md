@@ -578,6 +578,7 @@ The order follows the development instructions in spec §21.
   - List and view accounts, with their role and status.
   - `PATCH /{id}/status` suspends or reactivates an account. Suspending raises the account's token version, so it is signed out everywhere at once: its old sign-in gets `401`, and signing in again gets `403 suspended`. An admin cannot suspend their own account (`409 self`).
   - `POST /{id}/password-reset` records a reset link in the email outbox, as "forgot password" does. A suspended account is refused (`409 not-active`).
+  - A suspended doctor's profile leaves the site. Reactivating the account brings it back only if the suspension took it off: a doctor an admin had deactivated, or whose status an admin changed while the account was suspended, keeps that status (migration `V19`).
 - Patients, under `/patients`: list, view one with visit counts, family and latest appointments, and `PATCH /{id}/status` to activate or deactivate. Deactivating a patient suspends their account too.
 - Doctors, under `/doctors`:
   - `POST` adds a doctor with a sign-in, waiting for approval unless `publish` is set. Instead of a password, an invite link valid for 7 days is recorded in the email outbox. An email already in use is refused with `409 email-taken`.
@@ -596,7 +597,7 @@ The order follows the development instructions in spec §21.
 - Activity log, `GET /activity`: search, and filter by level, the actor's role and day, with counts per level.
 - Reports, `GET /reports`: appointments and simulated revenue by day, doctor or specialization, for at most 366 days (the last 30 by default). By day, days with no appointments are listed too; the CSV leaves them out and ends with a Total row.
 - CSV exports, `GET /activity/export`, `/appointments/export`, `/payments/export` and `/reports/export`: the list's filters, at most 10,000 rows, in UTF-8 with a byte-order mark so Excel opens it. A cell that starts like a formula is escaped. Every export is written to the activity log.
-- No email is sent: invite and reset links are recorded in the outbox (B8).
+- No email is sent: invite and reset links are recorded in the outbox (B8). `GET /api/admin/outbox?kind=` takes `password-reset`, `password-changed` or `doctor-invite`.
 - Every admin change is written to the activity log; a cancellation is a warning. Migration `V18` makes the activity log append-only: the database refuses to change, delete or truncate its rows, whoever asks. It also adds indexes for the admin lists.
 - The sign-in and appointment code (B1 and B5) has the hooks the admin needs: `AccountAdmin` for account status, reset links and invites, which runs inside the admin's transaction, and the admin as a caller of `AppointmentService`.
 - 14 admin API tests; 281 tests pass in all.

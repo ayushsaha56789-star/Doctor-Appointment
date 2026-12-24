@@ -29,9 +29,11 @@ class OutboxController {
     }
 
     @GetMapping
-    @Operation(summary = "Recorded emails, newest first", description = "Kept for 30 days. kind= one kind only.")
+    @Operation(summary = "Recorded emails, newest first",
+            description = "Kept for 30 days. kind= one kind only: password-reset, password-changed or doctor-invite.")
     OutboxPage list(@RequestParam(required = false)
-                    @Pattern(regexp = "|password-reset|password-changed", message = "Choose an email kind.") String kind,
+                    @Pattern(regexp = "|password-reset|password-changed|doctor-invite", message = "Choose an email kind.")
+                    String kind,
                     @RequestParam(defaultValue = "0") @Min(0) @Max(1000) int page,
                     @RequestParam(defaultValue = "20") @Min(1) @Max(50) int size) {
         String only = TextInputs.optional(kind);

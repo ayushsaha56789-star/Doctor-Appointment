@@ -3,7 +3,10 @@ package com.mediease.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -237,6 +240,10 @@ class AdminApiTest extends ClinicTest {
         assertThat(jdbc.sql("select role from users where id = :id").param("id", userId).query(String.class).single())
                 .isEqualTo("doctor");
         assertThat(activity("Dr. kavya rao")).extracting(r -> r.get("action")).contains("doctor.created");
+        query("/api/admin/outbox", "kind", "doctor-invite", "size", "50")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].kind", everyItem(is("doctor-invite"))))
+                .andExpect(jsonPath("$.items[*].to", hasItem(email.toLowerCase())));
 
         postAs(admin.token(), "/api/admin/doctors",
                 Map.of("doctor", form("Kavya Rao Two", "mci-2" + t), "email", email.toUpperCase(), "publish", false))
@@ -266,6 +273,52 @@ class AdminApiTest extends ClinicTest {
                 .andExpect(jsonPath("$.status").value("inactive"));
         assertThat(activity("Dr. kavya rao")).extracting(r -> r.get("action"))
                 .contains("doctor.approved", "doctor.deactivated");
+    }
+
+    @Test
+    void reactivatingAnAccountBringsBackOnlyADoctorTheSuspensionTookOff() throws Exception {
+        String t = tag();
+        Map<String, Object> created = read(postAs(admin.token(), "/api/admin/doctors",
+                Map.of("doctor", form("Isha Menon", "mci-" + t), "email", "isha." + t + "@example.test", "publish", true))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("active"))
+                .andReturn());
+        String id = created.get("id").toString();
+        String account = "/api/admin/users/" + created.get("userId") + "/status";
+        String profile = "/api/admin/doctors/" + id + "/status";
+
+        // Suspending takes an active doctor off the site; reactivating brings them back.
+        patch(account, Map.of("status", "suspended")).andExpect(status().isOk());
+        assertThat(doctorStatus(id)).isEqualTo("inactive");
+        patch(account, Map.of("status", "active")).andExpect(status().isOk());
+        assertThat(doctorStatus(id)).isEqualTo("active");
+
+        // A doctor the admin deactivated stays inactive through a suspension.
+        patch(profile, Map.of("status", "inactive")).andExpect(status().isOk());
+        patch(account, Map.of("status", "suspended")).andExpect(status().isOk());
+        patch(account, Map.of("status", "active")).andExpect(status().isOk());
+        assertThat(doctorStatus(id)).isEqualTo("inactive");
+
+        // A status the admin chose while the account was suspended stands after reactivation:
+        // inactive (the status it already had then) ...
+        patch(profile, Map.of("status", "active")).andExpect(status().isOk());
+        patch(account, Map.of("status", "suspended")).andExpect(status().isOk());
+        patch(profile, Map.of("status", "inactive")).andExpect(status().isOk());
+        patch(account, Map.of("status", "active")).andExpect(status().isOk());
+        assertThat(doctorStatus(id)).isEqualTo("inactive");
+
+        // ... or pending.
+        patch(profile, Map.of("status", "active")).andExpect(status().isOk());
+        patch(account, Map.of("status", "suspended")).andExpect(status().isOk());
+        patch(profile, Map.of("status", "pending")).andExpect(status().isOk());
+        patch(account, Map.of("status", "active")).andExpect(status().isOk());
+        assertThat(doctorStatus(id)).isEqualTo("pending");
+
+        // And a later suspension still works as before.
+        patch(profile, Map.of("status", "active")).andExpect(status().isOk());
+        patch(account, Map.of("status", "suspended")).andExpect(status().isOk());
+        patch(account, Map.of("status", "active")).andExpect(status().isOk());
+        assertThat(doctorStatus(id)).isEqualTo("active");
     }
 
     @Test

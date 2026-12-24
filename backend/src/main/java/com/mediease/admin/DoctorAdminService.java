@@ -213,6 +213,11 @@ class DoctorAdminService {
             throw ApiException.invalidFields(Map.of("status", "Choose active, pending or inactive."));
         }
         AdminDoctor doctor = lock(id);
+        if (!"active".equals(status)) {
+            // Chosen while the account is suspended, this status stays after it is reactivated.
+            jdbc.sql("update doctors set active_before_suspension = false where id = :id and active_before_suspension")
+                    .param("id", id).update();
+        }
         if (doctor.status().equals(status)) {
             return doctor;
         }
