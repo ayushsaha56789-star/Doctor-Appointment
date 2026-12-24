@@ -50,6 +50,17 @@ export const COMMON_DICT = {
   ],
   'common.serverChecking': ['Checking…', 'जाँच हो रही है…'],
   'common.serverBack': ['Connected to the server again.', 'सर्वर से फिर जुड़ गए।'],
+  'common.serverWaitTitle': ['Waiting for the MediEase server', 'MediEase सर्वर का इंतज़ार है'],
+  'common.serverWaitText': [
+    'It can’t be reached right now. The app opens as soon as it answers. If the server was idle, it can take up to a minute to start.',
+    'अभी सर्वर से संपर्क नहीं हो पा रहा। उसका जवाब मिलते ही ऐप खुल जाएगा। अगर सर्वर निष्क्रिय था, तो उसे शुरू होने में एक मिनट तक लग सकता है।',
+  ],
+  'common.serverWaitNoAnswer': ['No answer yet. It’s checked again on its own.', 'अभी तक जवाब नहीं मिला। यह अपने-आप फिर से जाँचा जाएगा।'],
+  'common.serverWaitDemo': ['Use the demo in this browser instead', 'इसके बजाय इस ब्राउज़र में डेमो चलाएँ'],
+  'common.serverWaitDemoNote': [
+    'The demo runs on sample data kept in this browser, not on your account. The next visit tries the server again.',
+    'डेमो इस ब्राउज़र में रखे नमूना डेटा पर चलता है, आपके खाते पर नहीं। अगली बार ऐप फिर से सर्वर से जुड़ने की कोशिश करेगा।',
+  ],
   'common.viewAll': ['View all', 'सभी देखें'],
   'common.viewDetails': ['View details', 'विवरण देखें'],
   'common.learnMore': ['Learn more', 'और जानें'],

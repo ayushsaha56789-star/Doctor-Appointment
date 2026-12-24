@@ -752,6 +752,66 @@
     flex-shrink: 0;
   }
 }
+// Start-up while a server that was chosen can't be reached (core/api/server-wait.ts).
+.server-wait {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 1rem;
+}
+.server-wait-card {
+  width: 100%;
+  max-width: 32rem;
+  padding: 2rem 1.75rem 1.5rem;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-lg);
+  text-align: center;
+  animation: me-fade-up var(--dur-4) var(--ease-out) both;
+  h1 {
+    margin: 1rem 0 0.5rem;
+    font-size: 1.4rem;
+  }
+  p {
+    margin: 0 0 0.6rem;
+    color: var(--text-muted);
+  }
+}
+.server-wait-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.server-wait-status {
+  min-height: 1.5em;
+  font-size: 0.9rem;
+}
+.server-wait-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 1.1rem 0 1rem;
+  .spin {
+    animation: server-wait-spin 0.9s linear infinite;
+  }
+}
+.server-wait-card .server-wait-note {
+  margin: 0;
+  font-size: 0.84rem;
+}
+@keyframes server-wait-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 // "Simulated" label used on payment, video and notification screens.
 .sim-tag {
   display: inline-flex;

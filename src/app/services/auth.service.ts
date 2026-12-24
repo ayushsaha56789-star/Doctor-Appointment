@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { ApiClient } from '@core/api/api-client';
 import { isApiError } from '@core/api/api-error';
 import type { AccountView, OwnProfileView, ProfileView, SessionResponse } from '@core/api/api-types';
-import { BackendService } from '@core/api/backend.service';
+import { BackendService, SIGNED_IN_HINT } from '@core/api/backend.service';
 import { toDoctor, toPatient, toUser } from '@core/api/mappers';
 import { I18nService } from '@core/i18n/i18n.service';
 import { StorageService } from '@core/storage.service';
@@ -15,11 +15,6 @@ import { ApiError, DbService, latency } from './db.service';
 
 const SESSION_KEY = 'session';
 const TAB_SESSION_KEY = 'mediease:tab-session';
-/**
- * With the server: set while this browser may hold a sign-in cookie, which scripts
- * can't see. Without it, start-up skips a renewal that could only be refused.
- */
-const SIGNED_IN_HINT = 'api-signed-in';
 /** Tells the app's other tabs about a sign-out (API mode). */
 const AUTH_CHANNEL = 'mediease:auth';
 /** Areas a signed-out visitor is sent away from. */

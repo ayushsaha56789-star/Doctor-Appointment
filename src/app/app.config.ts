@@ -7,6 +7,8 @@ import {
   withViewTransitions,
 } from '@angular/router';
 import { BackendService } from '@core/api/backend.service';
+import { waitForServer } from '@core/api/server-wait';
+import { I18nService } from '@core/i18n/i18n.service';
 import { PointerGlowService } from '@core/pointer-glow.service';
 import { RippleService } from '@core/ripple.service';
 import { SettingsService } from '@core/settings.service';
@@ -33,11 +35,14 @@ export const appConfig: ApplicationConfig = {
       inject(PointerGlowService).init();
     }),
     // Where the data comes from: the server when it answers, else the browser-only demo.
+    // A server that was chosen but can't be reached is waited for (`waitForServer`).
     // With the server, the sign-in kept in the cookie is resumed before the first guard runs.
     provideAppInitializer(async () => {
       const backend = inject(BackendService);
       const injector = inject(Injector);
-      if (!(await backend.detect())) return;
+      let found = await backend.detect();
+      if (found === 'unreachable') found = await waitForServer(backend, injector.get(I18nService));
+      if (found !== 'api') return;
       // Created only now, so the data store starts as the server's cache and never
       // loads or writes the browser-only demo data.
       const db = injector.get(DbService);
