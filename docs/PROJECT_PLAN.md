@@ -772,7 +772,14 @@ The order follows the development instructions in spec §21.
 - **B13, every page checked with the server ✅**
   - The admin menu's "pending doctors" count comes from the server. It is read again on each page and when the tab is shown again.
   - A headless Chrome sweep opened every guest, patient, doctor and admin page with the server, plus one page of each kind that needs an id: no failed calls, errors or loaders that never finish. Only settings, the server choice, the sign-in hint and the collapsed menu are kept in the browser.
-- Next: each area switched from localStorage to the API: the rest of the admin area.
+- **B13, the rest of the admin area through the server ✅**
+  - The dashboard, activity log, doctors, users, patients and appointments pages filter, search, sort and page on the server, and their counts are the server's. The lists show a placeholder while loading, and every page shows a notice with Try again when a read fails. The activity log's and the appointments' CSV exports come from the server.
+  - Approving, verifying, deactivating and reactivating doctors, suspending accounts, and password resets go through the admin endpoints. A reset link, like a new doctor's link to choose a password, is recorded in the email outbox: no email is sent.
+  - The doctor edit page saves with the version it was read at. A save after someone else's change is refused, keeps the typed changes and offers "Load the latest". Adding a doctor creates their login without a password.
+  - Appointments: the status menu offers only the changes the server allows (accept or decline a request, cancel before the visit starts, mark it completed or missed once it's due), and a closed visit offers none. A refused change shows the server's reason. Cancelling refunds a paid visit in full (simulated) and says how much. The details drawer reads the visit with its history.
+  - In the browser-only demo the pages work as before. Reactivating an account there brings back only a doctor the suspension took off the site, as the server does.
+  - Checked in headless Chrome against the backend, and each page in browser-only mode too. Appointments alone: 29 checks (paging, every filter, the drawer, accept, a too-early "completed", cancel with refund, closed visits, the CSV file, failed reads and Try again).
+- Next: the app uses the server by default, without `?api=1`.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

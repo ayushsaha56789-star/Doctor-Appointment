@@ -26,6 +26,7 @@ registerDict({
   'adm.appts.col.booked': ['Booked at', 'बुकिंग का समय'],
   'adm.appts.col.cancelReason': ['Cancel reason', 'रद्द करने का कारण'],
   'adm.appts.forMember': ['Booked by {name}', '{name} ने बुक किया'],
+  'adm.appts.forFamily': ['For a family member on the patient’s account', 'मरीज़ के खाते पर परिवार के सदस्य के लिए'],
   'adm.appts.details': ['View details', 'विवरण देखें'],
   'adm.appts.detailsOf': ['Details of {code}', '{code} का विवरण'],
   'adm.appts.more': ['Actions for {code}', '{code} के लिए कार्रवाइयाँ'],
@@ -34,6 +35,10 @@ registerDict({
   'adm.appts.changeHint': [
     'This overrides the normal flow, so use it to fix data. The patient and the doctor see the new status straight away.',
     'यह सामान्य प्रक्रिया को बायपास करता है, इसलिए इसे डेटा ठीक करने के लिए इस्तेमाल करें। मरीज़ और डॉक्टर को नई स्थिति तुरंत दिखेगी।',
+  ],
+  'adm.appts.changeHintApi': [
+    'Changes follow the same rules as for the doctor: accept or decline a request, cancel before the visit starts, and mark it completed or missed once it’s due. The patient and the doctor see the new status straight away.',
+    'बदलाव उन्हीं नियमों से होते हैं जो डॉक्टर के लिए हैं: अनुरोध स्वीकार या अस्वीकार करें, विज़िट शुरू होने से पहले रद्द करें, और समय होने पर उसे पूरा या छूटा हुआ मानें। मरीज़ और डॉक्टर को नई स्थिति तुरंत दिखेगी।',
   ],
   'adm.appts.current': ['Current status', 'मौजूदा स्थिति'],
   'adm.appts.newStatus': ['New status', 'नई स्थिति'],

@@ -34,7 +34,7 @@ So far these go through the server:
 - video visits: a real call between the patient and the doctor, straight between the two browsers. It is not recorded, and the chat is not stored.
 - MediAssist: answers from the server's rule-based engine, using the account's own visits and medicines. Messages are not stored on the server.
 
-A reset link is not emailed: it is written to the backend's log. The other areas still use the browser-only data, and switch over step by step: next is admin.
+A reset link is not emailed: it is written to the backend's log. The admin pages go through the server too: the dashboard, users, doctors, patients, appointments, specializations, reports and the activity log. For now the browser-only data is still the default.
 
 If the server stops answering while the app is open (it restarts, or the connection drops), a bar at the top of the page says so: changes can't be saved until it's back. The app checks again on its own and reads the latest data when the server answers. If it can't be reached when the app is opened, the app waits for it on a page of its own instead of showing the browser-only demo data, and opens as usual once it answers; that page can also start the demo for that visit.
 

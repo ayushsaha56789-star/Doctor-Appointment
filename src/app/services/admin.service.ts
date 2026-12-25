@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { ApiClient, type QueryValue } from '@core/api/api-client';
-import type { Page, ProfileView } from '@core/api/api-types';
+import type { AppointmentView, CancelResultView, Page, ProfileView } from '@core/api/api-types';
 import type {
   ActivityLog,
   AppointmentPaymentStatus,
@@ -143,7 +143,7 @@ export interface AdminAppointment {
 export interface AdminAppointmentPage extends Page<AdminAppointment> {
   /** The total of every match, not only this page. */
   totalValue: number;
-  /** How many of the matches (all statuses) have each status. */
+  /** How many appointments have each status, whatever the filters. */
   statuses: Partial<Record<AppointmentStatus, number>>;
 }
 
@@ -416,6 +416,39 @@ export class AdminService {
 
   appointments(query: AdminQuery, signal?: AbortSignal): Promise<AdminAppointmentPage> {
     return this.api.get<AdminAppointmentPage>('/api/admin/appointments', { query, signal });
+  }
+
+  /** One appointment, with its history. */
+  appointment(id: ID): Promise<AppointmentView> {
+    return this.api.get<AppointmentView>(`/api/admin/appointments/${encodeURIComponent(id)}`);
+  }
+
+  /**
+   * Cancels an appointment: a paid one is refunded in full (simulated), and the patient and the
+   * doctor see the reason. `409 not-active` once it has started or ended.
+   */
+  cancelAppointment(id: ID, reason: string): Promise<CancelResultView> {
+    return this.api.post<CancelResultView>(`/api/admin/appointments/${encodeURIComponent(id)}/cancel`, { reason });
+  }
+
+  /**
+   * Accepts (`confirmed`), declines (`rejected`), cancels, completes or marks a visit missed
+   * (`no-show`), by the same rules as for the doctor: a change that doesn't fit the appointment
+   * gets `409 not-active` with the reason. `reason` is for `cancelled` and `rejected`; without
+   * one the server gives "Booking policy issue".
+   */
+  setAppointmentStatus(id: ID, status: Exclude<AppointmentStatus, 'pending'>, reason?: string): Promise<AppointmentView> {
+    return this.api.patch<AppointmentView>(`/api/admin/appointments/${encodeURIComponent(id)}/status`, reason ? { status, reason } : { status });
+  }
+
+  /** Every doctor whatever their status, by name, read a page at a time (for a filter's choices). */
+  async everyDoctor(signal?: AbortSignal): Promise<AdminDoctorItem[]> {
+    const all: AdminDoctorItem[] = [];
+    for (let page = 0; ; page++) {
+      const p = await this.doctors({ sort: 'name', page, size: 100 }, signal);
+      all.push(...p.items);
+      if (!p.items.length || all.length >= p.total) return all;
+    }
   }
 
   payments(query: AdminQuery, signal?: AbortSignal): Promise<AdminPaymentPage> {

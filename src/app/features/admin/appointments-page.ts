@@ -1,11 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { isApiError } from '@core/api/api-error';
+import type { AppointmentView } from '@core/api/api-types';
+import { BackendService } from '@core/api/backend.service';
 import { ClockService } from '@core/clock.service';
 import { ConfirmService } from '@core/confirm.service';
 import { L10nPipe, TPipe } from '@core/i18n/i18n.pipes';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ToastService } from '@core/toast.service';
-import type { Appointment, AppointmentStatus, ConsultMode, ID } from '@models';
+import type { Appointment, AppointmentStatus, ConsultMode, ID, L10n } from '@models';
+import { type AdminAppointment, AdminService, adminQuery } from '@services/admin.service';
 import { AppointmentService } from '@services/appointment.service';
 import { ApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
@@ -19,9 +23,12 @@ import { Modal } from '@shared/ui/modal';
 import { PageHeader } from '@shared/ui/page-header';
 import { Pagination } from '@shared/ui/pagination';
 import { SearchInput } from '@shared/ui/search-input';
+import { Skeleton } from '@shared/ui/skeleton';
 import { StatusBadge } from '@shared/ui/status-badge';
 import { addDays } from '@shared/utils/dates';
 import { formatINR } from '@shared/utils/format';
+import { AdminLoadFailed } from './admin-load-failed';
+import { injectServerExport, serverList } from './admin-server';
 import { type CsvCell, injectCsvExport, matches } from './admin-utils';
 import './admin-appointments.i18n';
 
@@ -32,11 +39,23 @@ const MODES: readonly ConsultMode[] = ['in-person', 'video'];
 const PRESETS = ['all', 'today', 'upcoming', 'past30'] as const;
 type Preset = (typeof PRESETS)[number];
 const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
+/** A status the server can change an appointment to. */
+type ApiStatus = Exclude<AppointmentStatus, 'pending'>;
+/**
+ * With the server: what each status can change to, by the same rules as for the doctor (the
+ * server checks the timing and says why when a change doesn't fit). A closed visit stays closed.
+ */
+const NEXT: Partial<Record<AppointmentStatus, readonly ApiStatus[]>> = {
+  pending: ['confirmed', 'cancelled', 'rejected'],
+  confirmed: ['completed', 'cancelled', 'no-show'],
+};
+/** A row of the list: the app's appointment, or the server's with the names. */
+type Row = Appointment | AdminAppointment;
 
 /** Admin: every appointment with filters, status override, cancel with refund and CSV export. */
 @Component({
   selector: 'me-admin-appointments-page',
-  imports: [RouterLink, TPipe, L10nPipe, FORMAT_PIPES, Avatar, EmptyState, Icon, Menu, Modal, PageHeader, Pagination, SearchInput, StatusBadge],
+  imports: [RouterLink, TPipe, L10nPipe, FORMAT_PIPES, AdminLoadFailed, Avatar, EmptyState, Icon, Menu, Modal, PageHeader, Pagination, SearchInput, Skeleton, StatusBadge],
   styleUrl: './admin.scss',
   template: `
     <div class="container">
@@ -117,8 +136,8 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
 
       <div class="toolbar">
         <p class="result-line" aria-live="polite">
-          {{ filtered().length === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (filtered().length | num) }) }}
-          @if (filtered().length) {
+          {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
+          @if (total()) {
             · {{ 'adm.appts.summary' | t: { value: (totalValue() | inr) } }} <span class="sim-tag">{{ 'adm.simTag' | t }}</span>
           }
         </p>
@@ -127,8 +146,12 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
         }
       </div>
 
-      @if (pageRows().length) {
-        <div class="table-wrap rtable">
+      @if (list.failed() && !list.value()) {
+        <me-admin-load-failed (retry)="retry()" />
+      } @else if (waiting()) {
+        <div class="card" aria-busy="true"><me-skeleton variant="list" [count]="6" /></div>
+      } @else if (pageRows().length) {
+        <div class="table-wrap rtable" [attr.aria-busy]="list.loading()">
           <table class="table">
             <caption class="sr-only">{{ 'adm.appts.title' | t }}</caption>
             <thead>
@@ -149,15 +172,15 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
                     <div class="person">
                       <me-avatar [name]="a.patientName" [size]="38" />
                       <span class="min0">
-                        <button type="button" class="name link-btn" (click)="openDetails(a.id)">{{ a.patientName }}</button>
+                        <button type="button" class="name link-btn" (click)="openDetails(a)">{{ a.patientName }}</button>
                         <span class="sub mono">{{ a.code }}</span>
                       </span>
                     </div>
                   </td>
                   <td [attr.data-label]="'adm.col.doctor' | t">
                     <span class="cell-stack">
-                      <span>{{ doctorName(a.doctorId) }}</span>
-                      <span class="sub">{{ specName(a.doctorId) }}</span>
+                      <span>{{ doctorName(a) }}</span>
+                      <span class="sub">{{ specName(a) }}</span>
                     </span>
                   </td>
                   <td [attr.data-label]="'adm.col.when' | t">
@@ -178,15 +201,17 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
                   <td [attr.data-label]="'adm.col.status' | t"><me-status-badge [status]="a.status" /></td>
                   <td class="actions-cell">
                     <div class="row-actions">
-                      <button type="button" class="icon-btn sm" [attr.aria-label]="'adm.appts.details' | t" [attr.title]="'adm.appts.details' | t" (click)="openDetails(a.id)">
+                      <button type="button" class="icon-btn sm" [attr.aria-label]="'adm.appts.details' | t" [attr.title]="'adm.appts.details' | t" (click)="openDetails(a)">
                         <me-icon name="eye" [size]="17" />
                       </button>
                       <me-menu icon="more-vertical" align="end" [label]="'adm.appts.more' | t: { code: a.code }">
-                        <button type="button" class="me-menu-item" (click)="openStatus(a)"><me-icon name="refresh-cw" [size]="16" />{{ 'adm.appts.change' | t }}</button>
+                        @if (canChange(a)) {
+                          <button type="button" class="me-menu-item" (click)="openStatus(a)"><me-icon name="refresh-cw" [size]="16" />{{ 'adm.appts.change' | t }}</button>
+                        }
                         @if (isActive(a)) {
                           <button type="button" class="me-menu-item danger" (click)="cancel(a)"><me-icon name="calendar-x" [size]="16" />{{ 'adm.appts.cancel' | t }}</button>
                         }
-                        <button type="button" class="me-menu-item" (click)="openDetails(a.id)"><me-icon name="eye" [size]="16" />{{ 'adm.appts.details' | t }}</button>
+                        <button type="button" class="me-menu-item" (click)="openDetails(a)"><me-icon name="eye" [size]="16" />{{ 'adm.appts.details' | t }}</button>
                       </me-menu>
                     </div>
                   </td>
@@ -195,7 +220,7 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
             </tbody>
           </table>
         </div>
-        <me-pagination [total]="filtered().length" [pageSize]="pageSize" [(page)]="page" />
+        <me-pagination [total]="total()" [pageSize]="pageSize" [(page)]="page" />
       } @else {
         <me-empty-state icon="calendar-search" [title]="'adm.noMatch' | t" [message]="'adm.noMatchHint' | t">
           @if (hasFilters()) {
@@ -217,7 +242,7 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
     >
       @if (statusFor(); as a) {
         <div class="stack status-form">
-          <p class="muted small">{{ 'adm.appts.changeHint' | t }}</p>
+          <p class="muted small">{{ (api() ? 'adm.appts.changeHintApi' : 'adm.appts.changeHint') | t }}</p>
           <div class="row-between">
             <span class="field-label">{{ 'adm.appts.current' | t }}</span>
             <me-status-badge [status]="a.status" />
@@ -225,7 +250,7 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
           <div class="field">
             <label class="field-label" for="aa-new-status">{{ 'adm.appts.newStatus' | t }}</label>
             <select id="aa-new-status" class="select" data-autofocus (change)="nextStatus.set($any($event.target).value)">
-              @for (s of statuses; track s) {
+              @for (s of statusChoices(); track s) {
                 <option [value]="s" [selected]="nextStatus() === s" [disabled]="s === a.status">{{ 'status.' + s | t }}</option>
               }
             </select>
@@ -251,16 +276,18 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
 
     <!-- Details drawer -->
     <me-modal
-      [open]="!!detail()"
-      (openChange)="$event || detailId.set(null)"
+      [open]="!!detailRow()"
+      (openChange)="$event || closeDetails()"
       variant="drawer"
       size="md"
       icon="calendar-check"
       tone="purple"
-      [title]="detail() ? ('adm.appts.detailsOf' | t: { code: detail()!.code }) : ''"
-      [subtitle]="detail()?.patientName ?? ''"
+      [title]="detailRow() ? ('adm.appts.detailsOf' | t: { code: detailRow()!.code }) : ''"
+      [subtitle]="detail()?.patientName ?? detailRow()?.patientName ?? ''"
     >
-      @if (detail(); as a) {
+      @if (detailFailed()) {
+        <me-admin-load-failed (retry)="loadDetail()" />
+      } @else if (detail(); as a) {
         <div class="stack detail">
           <div class="row-between">
             <me-status-badge [status]="a.status" />
@@ -269,9 +296,9 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
           <section>
             <h3 class="dh">{{ 'adm.appts.sec.visit' | t }}</h3>
             <dl class="kv">
-              <div><dt>{{ 'adm.col.patient' | t }}</dt><dd>{{ a.patientName }}@if (a.memberId) {<span class="sub">{{ 'adm.appts.forMember' | t: { name: holderName(a.patientId) } }}</span>}</dd></div>
-              <div><dt>{{ 'adm.col.doctor' | t }}</dt><dd>{{ doctorName(a.doctorId) }}<span class="sub">{{ specName(a.doctorId) }}</span></dd></div>
-              <div><dt>{{ 'adm.appts.col.hospital' | t }}</dt><dd>{{ hospitalName(a.hospitalId) }}</dd></div>
+              <div><dt>{{ 'adm.col.patient' | t }}</dt><dd>{{ a.patientName }}@if (a.memberId) {<span class="sub">{{ memberLine(a) }}</span>}</dd></div>
+              <div><dt>{{ 'adm.col.doctor' | t }}</dt><dd>{{ doctorName(a) }}<span class="sub">{{ detailSpec() }}</span></dd></div>
+              <div><dt>{{ 'adm.appts.col.hospital' | t }}</dt><dd>{{ hospitalName(a) }}</dd></div>
               <div><dt>{{ 'adm.col.when' | t }}</dt><dd>{{ a.date | dateLabel: 'full' }}<span class="sub">{{ a.time | time12 }} · {{ a.durationMin }} min</span></dd></div>
               <div><dt>{{ 'adm.col.mode' | t }}</dt><dd>{{ 'mode.' + a.mode | t }}</dd></div>
               <div><dt>{{ 'adm.appts.col.reason' | t }}</dt><dd>{{ a.reason || '—' }}</dd></div>
@@ -317,11 +344,15 @@ const REASONS = ['doctor', 'duplicate', 'patient', 'clinic', 'policy'];
           </section>
           <p class="muted small">{{ 'adm.appts.col.booked' | t }}: {{ a.createdAt | dateTime }}</p>
         </div>
+      } @else {
+        <div class="stack detail" aria-busy="true"><me-skeleton variant="list" [count]="5" /></div>
       }
       <div modal-footer>
         @if (detail(); as a) {
           <a class="btn btn-ghost" [routerLink]="['/admin/doctors', a.doctorId]">{{ 'adm.col.doctor' | t }}<me-icon name="arrow-right" [size]="16" /></a>
-          <button type="button" class="btn btn-secondary" (click)="openStatus(a)">{{ 'adm.appts.change' | t }}</button>
+          @if (canChange(a)) {
+            <button type="button" class="btn btn-secondary" (click)="openStatus(a)">{{ 'adm.appts.change' | t }}</button>
+          }
           @if (isActive(a)) {
             <button type="button" class="btn btn-danger-soft" (click)="cancel(a)">{{ 'adm.appts.cancel' | t }}</button>
           }
@@ -495,11 +526,14 @@ export class AdminAppointmentsPage {
   private readonly appointments = inject(AppointmentService);
   private readonly doctors = inject(DoctorService);
   private readonly patients = inject(PatientService);
+  private readonly admin = inject(AdminService);
   private readonly clock = inject(ClockService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
   private readonly i18n = inject(I18nService);
   private readonly csv = injectCsvExport();
+  private readonly serverExport = injectServerExport();
+  protected readonly api = inject(BackendService).isApi;
 
   protected readonly statuses = STATUSES;
   protected readonly modes = MODES;
@@ -517,23 +551,54 @@ export class AdminAppointmentsPage {
   private readonly filterKey = computed(() => [this.q(), this.from(), this.to(), this.status(), this.doctor(), this.spec(), this.mode()].join('|'));
   protected readonly page = linkedSignal({ source: this.filterKey, computation: () => 1 });
 
-  protected readonly statusFor = signal<Appointment | null>(null);
+  protected readonly statusFor = signal<Row | null>(null);
   protected readonly nextStatus = signal<AppointmentStatus>('confirmed');
   protected readonly working = signal(false);
-  protected readonly detailId = signal<ID | null>(null);
-  protected readonly detail = computed(() => {
-    const id = this.detailId();
-    return id ? this.appointments.byId(id) ?? null : null;
-  });
 
   protected readonly crumbs = computed(() => [{ label: this.i18n.t('adm.crumb.dashboard'), link: '/admin/dashboard' }, { label: this.i18n.t('adm.appts.title') }]);
 
-  protected readonly doctorOptions = computed(() => [...this.doctors.all()].sort((a, b) => a.name.localeCompare(b.name)));
-  protected readonly specOptions = computed(() =>
-    [...this.doctors.allSpecializations()].sort((a, b) => this.i18n.l(a.name).localeCompare(this.i18n.l(b.name))),
+  protected readonly rangeBad = computed(() => !!this.from() && !!this.to() && this.to() < this.from());
+
+  /** The filters as the server takes them; a range that ends before it starts is left out, as without the server. */
+  private readonly filters = computed(() => {
+    const bad = this.rangeBad();
+    return adminQuery({
+      q: this.q().trim(),
+      from: bad ? '' : this.from(),
+      to: bad ? '' : this.to(),
+      status: this.status(),
+      doctor: this.doctor(),
+      spec: this.spec(),
+      mode: this.mode(),
+    });
+  });
+
+  /** With the server: this page of appointments, the value of every match and the count of each status. */
+  protected readonly list = serverList(
+    () => (this.api() ? { ...this.filters(), page: this.page() - 1, size: PAGE_SIZE } : null),
+    (q, signal) => this.admin.appointments(q, signal),
+  );
+  /** With the server, before its first answer. */
+  protected readonly waiting = computed(() => this.api() && !this.list.value());
+
+  /** With the server: every doctor whatever their status, and every specialization, for the filters and the names. */
+  private readonly serverDoctors = serverList(
+    () => (this.api() ? {} : null),
+    (_q, signal) => this.admin.everyDoctor(signal),
+  );
+  private readonly serverSpecs = serverList(
+    () => (this.api() ? {} : null),
+    () => this.admin.specializations(),
   );
 
-  protected readonly rangeBad = computed(() => !!this.from() && !!this.to() && this.to() < this.from());
+  protected readonly doctorOptions = computed<readonly { id: ID; name: string }[]>(() =>
+    [...(this.api() ? (this.serverDoctors.value() ?? []) : this.doctors.all())].sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  protected readonly specOptions = computed<readonly { id: string; name: L10n }[]>(() =>
+    [...(this.api() ? (this.serverSpecs.value() ?? []) : this.doctors.allSpecializations())].sort((a, b) =>
+      this.i18n.l(a.name).localeCompare(this.i18n.l(b.name)),
+    ),
+  );
 
   /** Which date shortcut matches the current range, if any. */
   protected readonly preset = computed<Preset | null>(() => {
@@ -546,14 +611,21 @@ export class AdminAppointmentsPage {
     return null;
   });
 
+  /** How many appointments have each status, whatever the filters. */
   private readonly statusCounts = computed(() => {
     const m = new Map<AppointmentStatus, number>();
+    if (this.api()) {
+      const counts = this.list.value()?.statuses ?? {};
+      for (const s of STATUSES) m.set(s, counts[s] ?? 0);
+      return m;
+    }
     for (const a of this.appointments.all()) m.set(a.status, (m.get(a.status) ?? 0) + 1);
     return m;
   });
 
-  /** Newest visit date first. */
+  /** Without the server: the matches, newest visit date first. */
   protected readonly filtered = computed(() => {
+    if (this.api()) return [];
     const q = this.q().trim();
     const [from, to, status, doctor, spec, mode] = [this.from(), this.to(), this.status(), this.doctor(), this.spec(), this.mode()];
     const bad = this.rangeBad();
@@ -571,22 +643,127 @@ export class AdminAppointmentsPage {
       .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
   });
 
-  protected readonly pageRows = computed(() => {
+  /** How many appointments match. */
+  protected readonly total = computed(() => (this.api() ? (this.list.value()?.total ?? 0) : this.filtered().length));
+
+  protected readonly pageRows = computed<readonly Row[]>(() => {
+    if (this.api()) return this.list.value()?.items ?? [];
     const start = (this.page() - 1) * PAGE_SIZE;
     return this.filtered().slice(start, start + PAGE_SIZE);
   });
 
-  protected readonly totalValue = computed(() => this.filtered().reduce((sum, a) => sum + a.total, 0));
+  /** The total of every match, not only this page. */
+  protected readonly totalValue = computed(() =>
+    this.api() ? (this.list.value()?.totalValue ?? 0) : this.filtered().reduce((sum, a) => sum + a.total, 0),
+  );
 
   protected readonly hasFilters = computed(() => !!(this.q().trim() || this.from() || this.to() || this.status() || this.doctor() || this.spec() || this.mode()));
+
+  /** What the status menu offers for the appointment it was opened for. */
+  protected readonly statusChoices = computed<readonly AppointmentStatus[]>(() => {
+    const a = this.statusFor();
+    if (!a) return [];
+    return this.api() ? (NEXT[a.status] ?? []) : STATUSES;
+  });
+
+  constructor() {
+    // With the server: a change can empty the last page (cancelling its only match); show the one before.
+    effect(() => {
+      const v = this.list.value();
+      if (v && !v.items.length && v.total > 0) this.page.set(Math.ceil(v.total / PAGE_SIZE));
+    });
+  }
+
+  // ---- Details drawer ---------------------------------------------------------
+
+  /** The row the drawer was opened from, so its title shows while the details load. */
+  protected readonly detailRow = signal<Row | null>(null);
+  /** With the server: the open appointment with its history, and whether reading it failed. */
+  private readonly detailView = signal<AppointmentView | null>(null);
+  protected readonly detailFailed = signal(false);
+  private detailRead = 0;
+
+  protected readonly detail = computed<Appointment | null>(() => {
+    const row = this.detailRow();
+    if (!row) return null;
+    if (!this.api()) return this.appointments.byId(row.id) ?? null;
+    const v = this.detailView();
+    return v?.id === row.id ? v : null;
+  });
+  protected readonly detailSpec = computed(() => {
+    const row = this.detailRow();
+    return row ? this.specName(row) : '';
+  });
+
+  protected openDetails(a: Row): void {
+    this.detailView.set(null);
+    this.detailRow.set(a);
+    void this.loadDetail();
+  }
+
+  /** With the server: reads the open appointment (a later read wins over an earlier one). */
+  protected async loadDetail(): Promise<void> {
+    const id = this.detailRow()?.id;
+    if (!id || !this.api()) return;
+    const read = ++this.detailRead;
+    this.detailFailed.set(false);
+    try {
+      const v = await this.admin.appointment(id);
+      if (read === this.detailRead) this.detailView.set(v);
+    } catch {
+      if (read === this.detailRead) this.detailFailed.set(true);
+    }
+  }
+
+  protected closeDetails(): void {
+    this.detailRow.set(null);
+    this.detailRead++;
+    this.detailFailed.set(false);
+  }
+
+  // ---- Names --------------------------------------------------------------------
 
   protected statusCount(s: AppointmentStatus): number {
     return this.statusCounts().get(s) ?? 0;
   }
 
-  protected isActive(a: Appointment): boolean {
+  protected isActive(a: Row): boolean {
     return ACTIVE.has(a.status);
   }
+
+  /** Whether the status menu has anything to offer; with the server, a closed visit can't change. */
+  protected canChange(a: Row): boolean {
+    return !this.api() || !!NEXT[a.status]?.length;
+  }
+
+  protected doctorName(a: Row): string {
+    return 'doctorName' in a ? a.doctorName : (this.doctors.byId(a.doctorId)?.name ?? '—');
+  }
+
+  protected specName(a: Row): string {
+    const id = 'specializationId' in a ? a.specializationId : this.doctors.byId(a.doctorId)?.specializationId;
+    const server = this.api() ? this.serverSpecs.value()?.find((s) => s.id === id) : undefined;
+    return this.i18n.l(server?.name ?? this.doctors.specialization(id)?.name);
+  }
+
+  protected hospitalName(a: Row): string {
+    const h = this.doctors.hospital(a.hospitalId);
+    if (h) return `${h.name}, ${h.city}`;
+    return 'hospitalName' in a ? a.hospitalName : '—';
+  }
+
+  /** Who booked a family member's visit (with the server, the account holder isn't named here). */
+  protected memberLine(a: Appointment): string {
+    const holder = this.api() ? '' : (this.patients.byId(a.patientId)?.name ?? '');
+    return holder ? this.i18n.t('adm.appts.forMember', { name: holder }) : this.i18n.t('adm.appts.forFamily');
+  }
+
+  protected eventLabel(type: string): string {
+    const key = `adm.appts.event.${type}`;
+    return this.i18n.has(key) ? this.i18n.t(key) : type;
+  }
+
+  // ---- Filters ------------------------------------------------------------------
 
   protected setRange(which: 'from' | 'to', value: string): void {
     (which === 'from' ? this.from : this.to).set(value || '');
@@ -614,35 +791,19 @@ export class AdminAppointmentsPage {
     this.mode.set('');
   }
 
-  protected doctorName(id: ID): string {
-    return this.doctors.byId(id)?.name ?? '—';
+  /** Reads the list again, and the doctors and specializations for the filters if those failed. */
+  protected retry(): void {
+    this.list.reload();
+    if (this.serverDoctors.failed()) this.serverDoctors.reload();
+    if (this.serverSpecs.failed()) this.serverSpecs.reload();
   }
 
-  protected specName(doctorId: ID): string {
-    return this.i18n.l(this.doctors.specialization(this.doctors.byId(doctorId)?.specializationId)?.name);
-  }
+  // ---- Changes ------------------------------------------------------------------
 
-  protected hospitalName(id: ID): string {
-    const h = this.doctors.hospital(id);
-    return h ? `${h.name}, ${h.city}` : '—';
-  }
-
-  protected holderName(patientId: ID): string {
-    return this.patients.byId(patientId)?.name ?? '';
-  }
-
-  protected eventLabel(type: string): string {
-    const key = `adm.appts.event.${type}`;
-    return this.i18n.has(key) ? this.i18n.t(key) : type;
-  }
-
-  protected openDetails(id: ID): void {
-    this.detailId.set(id);
-  }
-
-  protected openStatus(a: Appointment): void {
-    this.detailId.set(null);
-    this.nextStatus.set(STATUSES.find((s) => s !== a.status) ?? 'confirmed');
+  protected openStatus(a: Row): void {
+    this.closeDetails();
+    const choices = this.api() ? (NEXT[a.status] ?? []) : STATUSES;
+    this.nextStatus.set(choices.find((s) => s !== a.status) ?? 'confirmed');
     this.statusFor.set(a);
   }
 
@@ -650,29 +811,34 @@ export class AdminAppointmentsPage {
     const a = this.statusFor();
     const next = this.nextStatus();
     if (!a || next === a.status || this.working()) return;
+    const api = this.api();
     this.working.set(true);
     try {
       if (next === 'cancelled' && ACTIVE.has(a.status)) {
-        const refund = await this.appointments.cancel(a.id, this.i18n.t('adm.appts.reason.policy'), 'admin');
+        const reason = this.i18n.t('adm.appts.reason.policy');
+        const refund = api ? (await this.admin.cancelAppointment(a.id, reason)).refund : await this.appointments.cancel(a.id, reason, 'admin');
         this.toastCancelled(a, refund);
       } else {
-        await this.appointments.adminSetStatus(a.id, next);
+        // With the server the menu never offers pending (NEXT), so the cast holds.
+        if (api) await this.admin.setAppointmentStatus(a.id, next as ApiStatus);
+        else await this.appointments.adminSetStatus(a.id, next);
         this.toast.success(this.i18n.t('adm.appts.changed'), this.i18n.t('adm.appts.changedMsg', { code: a.code, status: this.i18n.t('status.' + next) }));
       }
       this.statusFor.set(null);
     } catch (err) {
-      this.toast.error(err instanceof ApiError ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      this.toast.error(err instanceof ApiError || isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
     } finally {
       this.working.set(false);
+      if (api) this.list.reload();
     }
   }
 
-  protected async cancel(a: Appointment): Promise<void> {
+  protected async cancel(a: Row): Promise<void> {
     if (!ACTIVE.has(a.status)) {
       this.toast.info(this.i18n.t('adm.appts.notActive'));
       return;
     }
-    const doctor = this.doctorName(a.doctorId);
+    const doctor = this.doctorName(a);
     const paid = a.paymentStatus === 'paid';
     const reason = await this.confirm.prompt({
       title: this.i18n.t('adm.appts.cancelTitle', { code: a.code }),
@@ -689,15 +855,25 @@ export class AdminAppointmentsPage {
       icon: 'calendar-x',
     });
     if (reason == null) return;
+    const api = this.api();
     try {
-      const refund = await this.appointments.cancel(a.id, reason.trim(), 'admin');
-      this.toastCancelled(a, refund);
+      if (api) {
+        const result = await this.admin.cancelAppointment(a.id, reason.trim());
+        if (this.detailRow()?.id === a.id) this.detailView.set(result.appointment);
+        this.toastCancelled(a, result.refund);
+      } else {
+        this.toastCancelled(a, await this.appointments.cancel(a.id, reason.trim(), 'admin'));
+      }
     } catch (err) {
-      this.toast.error(err instanceof ApiError ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      this.toast.error(err instanceof ApiError || isApiError(err) ? this.i18n.l(err.text) : this.i18n.t('error.generic'));
+      // It may have changed meanwhile (started, or cancelled by someone else): show it as it is now.
+      if (api && this.detailRow()?.id === a.id) void this.loadDetail();
+    } finally {
+      if (api) this.list.reload();
     }
   }
 
-  private toastCancelled(a: Appointment, refund: number): void {
+  private toastCancelled(a: Row, refund: number): void {
     this.toast.success(
       this.i18n.t('adm.appts.cancelled', { code: a.code }),
       refund > 0 ? this.i18n.t('adm.appts.refunded', { amount: formatINR(refund, this.i18n.lang()) }) : this.i18n.t('adm.appts.noRefund'),
@@ -705,6 +881,10 @@ export class AdminAppointmentsPage {
   }
 
   protected exportCsv(): void {
+    if (this.api()) {
+      void this.serverExport('appointments', this.filters(), this.total());
+      return;
+    }
     const t = (k: string) => this.i18n.t(k);
     const header = [
       t('adm.col.code'),
@@ -730,9 +910,9 @@ export class AdminAppointmentsPage {
       a.date,
       a.time,
       a.patientName,
-      this.doctorName(a.doctorId),
-      this.specName(a.doctorId),
-      this.hospitalName(a.hospitalId),
+      this.doctorName(a),
+      this.specName(a),
+      this.hospitalName(a),
       t('mode.' + a.mode),
       t('status.' + a.status),
       t('status.' + a.paymentStatus),
