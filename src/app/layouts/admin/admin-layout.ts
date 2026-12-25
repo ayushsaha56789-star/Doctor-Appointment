@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { BackendService } from '@core/api/backend.service';
 import { AppShell } from '@layouts/shell/app-shell';
 import type { ShellConfig } from '@layouts/shell/shell.types';
+import { AdminService } from '@services/admin.service';
 import { UserService } from '@services/user.service';
 
 /** Admin area: the shared app shell with the admin navigation. */
@@ -13,6 +15,39 @@ import { UserService } from '@services/user.service';
 })
 export class AdminLayout {
   private readonly users = inject(UserService);
+  private readonly admin = inject(AdminService);
+  private readonly api = inject(BackendService).isApi;
+
+  /** With the server, how many doctors wait for approval: read again on each page and when the tab is shown. */
+  private readonly pendingOnServer = signal(0);
+  private reads = 0;
+
+  constructor() {
+    if (!this.api()) return;
+    // The layout is made during the first navigation, so its end reads the count the first time.
+    const nav = inject(Router).events.subscribe((e) => {
+      if (e instanceof NavigationEnd) this.readPending();
+    });
+    const shown = () => {
+      if (document.visibilityState === 'visible') this.readPending();
+    };
+    document.addEventListener('visibilitychange', shown);
+    inject(DestroyRef).onDestroy(() => {
+      nav.unsubscribe();
+      document.removeEventListener('visibilitychange', shown);
+    });
+  }
+
+  /** Only the latest answer counts. If the server can't be reached, the last count stays. */
+  private readPending(): void {
+    const n = ++this.reads;
+    this.admin.doctors({ size: 1 }).then(
+      (page) => {
+        if (n === this.reads) this.pendingOnServer.set(page.statuses.pending);
+      },
+      () => undefined,
+    );
+  }
 
   protected readonly config: ShellConfig = {
     role: 'admin',
@@ -32,7 +67,7 @@ export class AdminLayout {
             label: 'shell.nav.doctors',
             icon: 'stethoscope',
             link: '/admin/doctors',
-            badge: () => this.users.stats().pendingDoctors,
+            badge: () => (this.api() ? this.pendingOnServer() : this.users.stats().pendingDoctors),
             badgeTone: 'alert',
             badgeLabel: 'shell.badge.pending',
           },

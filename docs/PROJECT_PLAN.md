@@ -769,6 +769,9 @@ The order follows the development instructions in spec §21.
   - Reports: the totals, the chart and the table by day, doctor or specialization come from the server for the chosen dates. The CSV export is the server's, too. A range the page already knows is wrong isn't sent.
   - Both pages show a placeholder while loading, and a notice with Try again when the read fails.
   - Checked in headless Chrome against the backend (42 checks: the server's lists and counts, add, the two kinds of taken name, an edit saved elsewhere, a field error, hiding, loading and failure, report totals and fees against the server, grouping, the export, empty and wrong ranges, browser-only mode).
+- **B13, every page checked with the server ✅**
+  - The admin menu's "pending doctors" count comes from the server. It is read again on each page and when the tab is shown again.
+  - A headless Chrome sweep opened every guest, patient, doctor and admin page with the server, plus one page of each kind that needs an id: no failed calls, errors or loaders that never finish. Only settings, the server choice, the sign-in hint and the collapsed menu are kept in the browser.
 - Next: each area switched from localStorage to the API: the rest of the admin area.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
