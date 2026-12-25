@@ -4,7 +4,7 @@ Version 1.0 · 16 Dec 2026
 
 **Goal:** A complete, premium, fully responsive doctor-appointment and healthcare frontend in Angular, with three role experiences (Patient, Doctor, Admin).
 **Scope now:** frontend only. All data is mock data plus localStorage. No paid services, no API keys, no sign-ups.
-**Backend:** frontend phases 0–14 are done. The backend is being built in phases B1–B13 (see [Backend phases](#backend-phases-b1b13-in-progress)).
+**Backend:** frontend phases 0–14 and backend phases B1–B13 are done (see [Backend phases](#backend-phases-b1b13)). Deploying needs a Render and a Neon account; the README has the steps.
 
 ---
 
@@ -280,7 +280,7 @@ The order follows the development instructions in spec §21.
 
 ---
 
-## Backend phases (B1–B13, in progress)
+## Backend phases (B1–B13)
 
 **Goal:** a real server for the same app. Accounts, bookings, records and everything else move from the browser's localStorage into a database behind a secure API. The app keeps working the same way.
 **Still free:** no paid services, API keys or card sign-ups. Payments stay simulated, and email and SMS are logged but never sent. MediAssist stays rule-based.
@@ -779,7 +779,10 @@ The order follows the development instructions in spec §21.
   - Appointments: the status menu offers only the changes the server allows (accept or decline a request, cancel before the visit starts, mark it completed or missed once it's due), and a closed visit offers none. A refused change shows the server's reason. Cancelling refunds a paid visit in full (simulated) and says how much. The details drawer reads the visit with its history.
   - In the browser-only demo the pages work as before. Reactivating an account there brings back only a doctor the suspension took off the site, as the server does.
   - Checked in headless Chrome against the backend, and each page in browser-only mode too. Appointments alone: 29 checks (paging, every filter, the drawer, accept, a too-early "completed", cancel with refund, closed visits, the CSV file, failed reads and Try again).
-- Next: the app uses the server by default, without `?api=1`.
+- **B13, the server by default ✅**
+  - The app uses the server whenever it answers `GET /api/config`, without `?api=1`. `?api=0` opens the browser-only demo instead and is remembered in that browser; `?api=1` goes back.
+  - With no server (a static host, or `npm start` without the backend) the app still runs on its browser-only sample data.
+  - The README says how to run the app with the backend, what goes through it, and how to start the demo data afresh.
 
 **Each backend phase:** tests pass, then it is committed and pushed to `main`.
 

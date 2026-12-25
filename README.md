@@ -2,7 +2,7 @@
 
 MediEase is a doctor-appointment and healthcare management web app with three role experiences: **Patient**, **Doctor** and **Admin**.
 
-The **frontend** (Angular) is complete. It runs entirely in the browser with sample data and `localStorage`, with no paid service and no API key. The **backend** (Spring Boot and PostgreSQL, in [backend/](backend/)) is being built in phases. The app can already sign in through it if you ask it to (see [Run the app with the backend](#run-the-app-with-the-backend)); the other areas switch over in the last backend phase. See [Backend](#backend-in-progress).
+The **frontend** (Angular) is complete. It runs entirely in the browser with sample data and `localStorage`, with no paid service and no API key. The **backend** (Spring Boot and PostgreSQL, in [backend/](backend/)) is done too. When it answers, every area of the app reads and saves through it (see [Run the app with the backend](#run-the-app-with-the-backend)). Without it, the app runs on its browser-only sample data as before. See [Backend](#backend).
 
 ## Run locally
 
@@ -18,13 +18,13 @@ Only the map tiles (OpenStreetMap) need an internet connection. Everything else 
 
 ### Run the app with the backend
 
-While the last backend phase is under way, the app uses the server only when asked:
+The app uses the server whenever it answers:
 
-1. Start the backend (see [Backend](#backend-in-progress)): `cd backend && ./mvnw spring-boot:test-run`.
+1. Start the backend (see [Backend](#backend)): `cd backend && ./mvnw spring-boot:test-run`.
 2. In another terminal, run `npm start`. It passes `/api` on to `http://localhost:8080`.
-3. Open http://localhost:4200/?api=1. The browser remembers the choice; http://localhost:4200/?api=0 goes back to the browser-only data.
+3. Open http://localhost:4200. To try the browser-only data instead, open http://localhost:4200/?api=0. The browser remembers that choice; http://localhost:4200/?api=1 goes back to the server.
 
-So far these go through the server:
+These go through the server:
 - signing in, registering, signing out and password reset;
 - the doctor catalogue, reviews and support tickets;
 - the patient's profile, family, records and reminders;
@@ -33,14 +33,15 @@ So far these go through the server:
 - notifications, which arrive live while the app is open (in the app only: no email or SMS is sent);
 - video visits: a real call between the patient and the doctor, straight between the two browsers. It is not recorded, and the chat is not stored.
 - MediAssist: answers from the server's rule-based engine, using the account's own visits and medicines. Messages are not stored on the server.
+- the admin area: the dashboard, users, doctors, patients, appointments, specializations, reports and the activity log, with their CSV exports.
 
-A reset link is not emailed: it is written to the backend's log. The admin pages go through the server too: the dashboard, users, doctors, patients, appointments, specializations, reports and the activity log. For now the browser-only data is still the default.
+A reset link is not emailed: it is written to the backend's log.
 
 If the server stops answering while the app is open (it restarts, or the connection drops), a bar at the top of the page says so: changes can't be saved until it's back. The app checks again on its own and reads the latest data when the server answers. If it can't be reached when the app is opened, the app waits for it on a page of its own instead of showing the browser-only demo data, and opens as usual once it answers; that page can also start the demo for that visit.
 
-## Backend (in progress)
+## Backend
 
-The API server lives in [backend/](backend/). It is being built in phases B1–B13, listed in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md#backend-phases-b1b13-in-progress) and explained in [docs/MediEase-Backend-Plan.pdf](docs/MediEase-Backend-Plan.pdf). Done so far:
+The API server lives in [backend/](backend/). It was built in phases B1–B13, listed in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md#backend-phases-b1b13) and explained in [docs/MediEase-Backend-Plan.pdf](docs/MediEase-Backend-Plan.pdf):
 
 - **B1, foundation:** the database schema, error format, security, configuration and content endpoints, and the DEMO DATA loader.
 - **B2, accounts and roles:** register, sign in, refresh, sign out, change password and the welcome tour flag. Patient, doctor and admin areas are separated, a suspended account is refused at once, and repeated wrong passwords lock the email for 15 minutes.
@@ -54,6 +55,7 @@ The API server lives in [backend/](backend/). It is being built in phases B1–B
 - **B10, admin:** the dashboard, accounts (suspend and reactivate, password reset links), patients, doctors (add with an invite link, approve, edit), specializations, appointments (status changes, and cancelling with a full refund), payments, review moderation, support tickets, the activity log and reports, with CSV exports. The activity log can only be added to; the database refuses to change or delete it.
 - **B11, video consultation:** a room for each confirmed video visit, open from 10 minutes before the start. The server passes the call's connection setup between doctor and patient over a WebSocket; sound and video go straight between the browsers. Nothing paid is needed.
 - **B12, MediAssist on the server:** the app's rule-based assistant, for guests and signed-in users, with answers from the user's own appointments, medicines and counts. It never diagnoses or prescribes, and an emergency always gets the emergency numbers first. No AI service or API key is used.
+- **B13, the app on the server:** every area of the app reads and saves through the API, which it uses whenever the server answers. The app and the API are packed into one image for a free Render service, with security headers and caching. Without a server the app still runs on its browser-only sample data.
 
 Every push that changes `backend/` is built and tested by GitHub Actions ([.github/workflows/backend.yml](.github/workflows/backend.yml)). The deployable image is built and started in CI too, see [Deploy](#deploy-free-render-and-neon).
 
@@ -112,7 +114,7 @@ Good to know:
 - If you deployed the earlier static site (named `mediease`), delete it in Render once the new service works.
 - [.github/workflows/image.yml](.github/workflows/image.yml) builds the same image on every push and starts it as Render does (production profile, 512 MB, a real PostgreSQL) before checking the app, its headers and a demo sign-in.
 
-Until the app is switched to the API (the rest of phase B13), the deployed app still keeps its data in each visitor's browser. The API runs alongside it at `/api`.
+The deployed app keeps its data in the Neon database, so every visitor sees the same doctors, bookings and accounts. It is a demo: don't enter real medical details.
 
 ## Demo accounts
 
@@ -124,13 +126,13 @@ On the login page, use the **Log in as demo patient / doctor / admin** buttons, 
 | Doctor | `doctor@mediease.demo` | `Demo@123` |
 | Admin | `admin@mediease.demo` | `Demo@123` |
 
-These are sample accounts stored in the browser. You can also register a new patient account. It is saved in `localStorage` too.
+These are sample accounts. With the server they come from its DEMO DATA; in the browser-only demo (`?api=0`) they are stored in the browser. You can also register a new patient account, which is saved in the same place.
 
 Sample appointments, reminders and notifications are dated relative to today, so there is always something upcoming to try.
 
 ## Reset demo data
 
-Go to **Settings → Reset demo data**. This restores every sample record (appointments, payments, records, reviews, tickets and so on). If you were signed in with an account you registered yourself, you are signed out, because that account is removed too. **Reset settings** on the same page only resets theme, language and accessibility preferences.
+With the server, the data is the server's: restart `./mvnw spring-boot:test-run` for a fresh copy. In the browser-only demo, go to **Settings → Reset demo data**. This restores every sample record (appointments, payments, records, reviews, tickets and so on). If you were signed in with an account you registered yourself, you are signed out, because that account is removed too. **Reset settings** on the same page only resets theme, language and accessibility preferences.
 
 To start completely fresh, clear the site's `localStorage`. All keys start with `mediease:`.
 

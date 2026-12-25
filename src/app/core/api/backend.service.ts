@@ -19,11 +19,11 @@ export const SIGNED_IN_HINT = 'api-signed-in';
 /** Remembers `?api=1` or `?api=0` for this browser. */
 const CHOICE_KEY = 'api';
 /**
- * Whether the app uses the server when one answers and no choice was made.
- * Off while the app's areas are being switched to the API (B13): open the app
- * with `?api=1` to try it with the server, `?api=0` to go back.
+ * Whether the app uses the server when one answers and no choice was made. On: every area
+ * reads and saves through the API. `?api=0` opens the browser-only demo instead (remembered
+ * in that browser), and `?api=1` goes back to the server.
  */
-const API_BY_DEFAULT = false;
+const API_BY_DEFAULT = true;
 /** The server answers at once when it serves the app; this only guards against a hung proxy. */
 const DETECT_TIMEOUT_MS = 8000;
 
