@@ -78,7 +78,7 @@ interface Row {
           >
             <span class="icon-tile sm" [class]="c.tone"><me-icon [name]="c.icon" [size]="18" /></span>
             <span class="lt-text">
-              <span class="lt-count">{{ c.count | num }}</span>
+              <span class="lt-count">{{ waiting() ? '—' : (c.count | num) }}</span>
               <span class="lt-label">{{ c.label }}</span>
             </span>
           </button>
@@ -125,7 +125,9 @@ interface Row {
 
       <div class="toolbar">
         <p class="result-line" aria-live="polite">
-          {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
+          @if (!waiting()) {
+            {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
+          }
         </p>
         @if (hasFilters()) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="clearFilters()">

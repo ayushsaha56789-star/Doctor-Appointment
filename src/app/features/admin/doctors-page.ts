@@ -83,7 +83,9 @@ interface DoctorRow {
           <button type="button" class="chip" [attr.aria-pressed]="status() === c.value" (click)="status.set(c.value)" animate.enter="anim-fade-up" [style.--i]="i">
             <me-icon [name]="c.icon" [size]="16" />
             {{ c.label }}
-            <span class="chip-count">{{ c.count | num }}</span>
+            @if (!waiting()) {
+              <span class="chip-count">{{ c.count | num }}</span>
+            }
           </button>
         }
       </div>
@@ -125,7 +127,9 @@ interface DoctorRow {
 
       <div class="toolbar">
         <p class="result-line" aria-live="polite">
-          {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
+          @if (!waiting()) {
+            {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
+          }
           <span class="hint-inline"><me-icon name="info" [size]="14" />{{ 'adm.doctors.visibleHint' | t }}</span>
         </p>
         @if (hasFilters()) {

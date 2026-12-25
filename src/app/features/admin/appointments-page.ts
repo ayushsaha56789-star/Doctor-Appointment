@@ -97,7 +97,7 @@ type Row = Appointment | AdminAppointment;
             <select id="aa-status" class="select" (change)="status.set($any($event.target).value)">
               <option value="" [selected]="status() === ''">{{ 'adm.allStatuses' | t }}</option>
               @for (s of statuses; track s) {
-                <option [value]="s" [selected]="status() === s">{{ 'status.' + s | t }} ({{ statusCount(s) | num }})</option>
+                <option [value]="s" [selected]="status() === s">{{ 'status.' + s | t }}@if (!waiting()) { ({{ statusCount(s) | num }})}</option>
               }
             </select>
           </div>
@@ -136,9 +136,11 @@ type Row = Appointment | AdminAppointment;
 
       <div class="toolbar">
         <p class="result-line" aria-live="polite">
-          {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
-          @if (total()) {
-            · {{ 'adm.appts.summary' | t: { value: (totalValue() | inr) } }} <span class="sim-tag">{{ 'adm.simTag' | t }}</span>
+          @if (!waiting()) {
+            {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
+            @if (total()) {
+              · {{ 'adm.appts.summary' | t: { value: (totalValue() | inr) } }} <span class="sim-tag">{{ 'adm.simTag' | t }}</span>
+            }
           }
         </p>
         @if (hasFilters()) {

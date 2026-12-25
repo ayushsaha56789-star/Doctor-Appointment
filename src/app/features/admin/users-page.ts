@@ -64,7 +64,9 @@ type UserRow = Pick<User | AdminUser, 'id' | 'role' | 'name' | 'email' | 'status
           >
             <me-icon [name]="c.icon" [size]="16" />
             {{ c.label }}
-            <span class="chip-count">{{ c.count | num }}</span>
+            @if (!waiting()) {
+              <span class="chip-count">{{ c.count | num }}</span>
+            }
           </button>
         }
       </div>
@@ -97,7 +99,9 @@ type UserRow = Pick<User | AdminUser, 'id' | 'role' | 'name' | 'email' | 'status
 
       <div class="toolbar">
         <p class="result-line" aria-live="polite">
-          {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
+          @if (!waiting()) {
+            {{ total() === 1 ? ('adm.resultOne' | t) : ('adm.resultCount' | t: { n: (total() | num) }) }}
+          }
         </p>
         @if (hasFilters()) {
           <button type="button" class="btn btn-ghost btn-sm" (click)="clearFilters()">
