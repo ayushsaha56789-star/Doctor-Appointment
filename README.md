@@ -37,7 +37,7 @@ These go through the server:
 
 A reset link is not emailed: it is written to the backend's log.
 
-If the server stops answering while the app is open (it restarts, or the connection drops), a bar at the top of the page says so: changes can't be saved until it's back. The app checks again on its own and reads the latest data when the server answers. If it can't be reached when the app is opened, the app waits for it on a page of its own instead of showing the browser-only demo data, and opens as usual once it answers; that page can also start the demo for that visit.
+If the server stops answering while the app is open (it restarts, or the connection drops), a bar at the top of the page says so: changes can't be saved until it's back. The app checks again on its own and reads the latest data when the server answers. If this browser was signed in to the server, or chose it with `?api=1`, and the server can't be reached when the app is opened, the app waits for it on a page of its own instead of showing the browser-only demo data, and opens as usual once it answers; that page can also start the demo for that visit. Any other browser opens on the demo data.
 
 ## Backend
 

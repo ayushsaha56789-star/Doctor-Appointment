@@ -1,4 +1,4 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { ApiClient, type QueryValue } from '@core/api/api-client';
 import type { AppointmentView, CancelResultView, Page, ProfileView } from '@core/api/api-types';
 import type {
@@ -340,6 +340,13 @@ const CSV_FALLBACK = 'mediease-export.csv';
 @Injectable({ providedIn: 'root' })
 export class AdminService {
   private readonly api = inject(ApiClient);
+  private readonly doctorStatusChanges = signal(0);
+
+  /**
+   * Goes up after each doctor status change sent from this tab, refused or not, so the
+   * pending-doctors badge can read its count again at once.
+   */
+  readonly doctorStatusChanged = this.doctorStatusChanges.asReadonly();
 
   stats(): Promise<AdminStats> {
     return this.api.get<AdminStats>('/api/admin/stats');
@@ -398,8 +405,12 @@ export class AdminService {
   }
 
   /** Approves, deactivates or reactivates a doctor (`409 not-active` while their account is suspended). */
-  setDoctorStatus(id: ID, status: DoctorStatus): Promise<AdminDoctor> {
-    return this.api.patch<AdminDoctor>(`/api/admin/doctors/${encodeURIComponent(id)}/status`, { status });
+  async setDoctorStatus(id: ID, status: DoctorStatus): Promise<AdminDoctor> {
+    try {
+      return await this.api.patch<AdminDoctor>(`/api/admin/doctors/${encodeURIComponent(id)}/status`, { status });
+    } finally {
+      this.doctorStatusChanges.update((n) => n + 1);
+    }
   }
 
   specializations(): Promise<AdminSpecialization[]> {

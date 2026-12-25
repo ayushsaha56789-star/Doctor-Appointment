@@ -59,9 +59,7 @@ const EMPTY_TOTALS = { patients: 0, doctors: 0, pendingDoctors: 0, appointments:
         tone="navy"
       >
         <a class="btn btn-secondary" routerLink="/admin/reports"><me-icon name="chart-column" />{{ 'adm.dash.reports' | t }}</a>
-        @if (!api()) {
-          <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
-        }
+        <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
       </me-page-header>
 
       @if (server.failed() && !server.value()) {

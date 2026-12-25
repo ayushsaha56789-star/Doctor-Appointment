@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { BackendService } from '@core/api/backend.service';
 import { AppShell } from '@layouts/shell/app-shell';
@@ -18,7 +18,10 @@ export class AdminLayout {
   private readonly admin = inject(AdminService);
   private readonly api = inject(BackendService).isApi;
 
-  /** With the server, how many doctors wait for approval: read again on each page and when the tab is shown. */
+  /**
+   * With the server, how many doctors wait for approval: read again on each page, when the tab
+   * is shown, and after a doctor's status is changed here.
+   */
   private readonly pendingOnServer = signal(0);
   private reads = 0;
 
@@ -32,6 +35,9 @@ export class AdminLayout {
       if (document.visibilityState === 'visible') this.readPending();
     };
     document.addEventListener('visibilitychange', shown);
+    effect(() => {
+      if (this.admin.doctorStatusChanged()) untracked(() => this.readPending());
+    });
     inject(DestroyRef).onDestroy(() => {
       nav.unsubscribe();
       document.removeEventListener('visibilitychange', shown);

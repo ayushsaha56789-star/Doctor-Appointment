@@ -65,9 +65,7 @@ interface DoctorRow {
         tone="teal"
         [crumbs]="crumbs()"
       >
-        @if (!api()) {
-          <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
-        }
+        <a class="btn btn-primary" routerLink="/admin/doctors/new"><me-icon name="user-plus" />{{ 'adm.doctors.add' | t }}</a>
       </me-page-header>
 
       @if (pendingCount() && status() !== 'pending') {
