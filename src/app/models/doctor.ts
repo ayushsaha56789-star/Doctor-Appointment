@@ -94,4 +94,9 @@ export interface Doctor {
   /** Optional real photo, e.g. "images/doctors/d1.jpg" (served from public/). */
   photoUrl?: string;
   featured?: boolean;
+  /**
+   * Browser-only demo: suspending the doctor's account took them off the site, so reactivating
+   * it brings them back (as `doctors.active_before_suspension` does on the server).
+   */
+  activeBeforeSuspension?: boolean;
 }

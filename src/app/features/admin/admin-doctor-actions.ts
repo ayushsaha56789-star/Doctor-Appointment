@@ -8,6 +8,7 @@ import type { DoctorStatus, ID } from '@models';
 import { type AdminDoctor, AdminService } from '@services/admin.service';
 import { ApiError } from '@services/db.service';
 import { DoctorService } from '@services/doctor.service';
+import { UserService } from '@services/user.service';
 import './admin-doctors.i18n';
 
 export type DoctorAction = 'verify' | 'reject' | 'deactivate' | 'reactivate';
@@ -21,6 +22,7 @@ export type DoctorAction = 'verify' | 'reject' | 'deactivate' | 'reactivate';
  */
 export function injectDoctorActions(changed?: (doctor?: AdminDoctor) => void) {
   const doctors = inject(DoctorService);
+  const users = inject(UserService);
   const admin = inject(AdminService);
   const backend = inject(BackendService);
   const confirm = inject(ConfirmService);
@@ -60,7 +62,14 @@ export function injectDoctorActions(changed?: (doctor?: AdminDoctor) => void) {
     let saved: AdminDoctor | undefined;
     try {
       if (backend.isApi()) saved = await admin.setDoctorStatus(doctor.id, spec.status);
-      else await doctors.setStatus(doctor.id, spec.status);
+      else {
+        // As the server does: a doctor can't go live while their account is suspended.
+        const account = users.byId(doctors.byId(doctor.id)?.userId);
+        if (spec.status === 'active' && account && account.status !== 'active') {
+          throw new ApiError('not-active', { en: 'Reactivate this doctor’s account first.', hi: 'पहले इस डॉक्टर का खाता फिर से चालू करें।' });
+        }
+        await doctors.setStatus(doctor.id, spec.status);
+      }
       const name = doctor.name;
       if (spec.status === 'active') {
         toast.success(i18n.t(action === 'verify' ? 'adm.doc.verified' : 'adm.doc.reactivated', { name }), i18n.t('adm.doc.verifiedMsg'), {

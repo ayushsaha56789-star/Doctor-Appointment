@@ -43,12 +43,15 @@ export class UserService {
     const u = this.db.patch('users', id, { status });
     if (!u) return;
     if (u.patientId) this.db.patch('patients', u.patientId, { status: status === 'active' ? 'active' : 'inactive' });
-    // A suspended doctor must not stay bookable. A profile still awaiting
-    // verification (pending) keeps that status either way.
+    // A suspended doctor must not stay bookable, and reactivating brings back only a doctor the
+    // suspension took off: one an admin deactivated stays inactive, and one awaiting
+    // verification (pending) stays pending. As on the server.
     if (u.doctorId) {
       const doctor = this.db.find('doctors', u.doctorId);
-      if (doctor && status !== 'active' && doctor.status === 'active') this.db.patch('doctors', u.doctorId, { status: 'inactive' });
-      if (doctor && status === 'active' && doctor.status === 'inactive') this.db.patch('doctors', u.doctorId, { status: 'active' });
+      if (doctor && status !== 'active' && doctor.status === 'active') this.db.patch('doctors', u.doctorId, { status: 'inactive', activeBeforeSuspension: true });
+      if (doctor && status === 'active' && doctor.activeBeforeSuspension) {
+        this.db.patch('doctors', u.doctorId, { status: doctor.status === 'inactive' ? 'active' : doctor.status, activeBeforeSuspension: false });
+      }
     }
     this.db.log({ actor: this.auth.actor(), action: status === 'active' ? 'user.reactivated' : 'user.suspended', target: u.name, level: status === 'active' ? 'info' : 'warning' });
   }
