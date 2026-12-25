@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { type AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { type AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, type ValidationErrors, type ValidatorFn, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { isApiError } from '@core/api/api-error';
@@ -116,6 +116,13 @@ function slugify(text: string): string {
       .slice(0, 40) || 'specialization'
   );
 }
+
+/** Required, and more than spaces: the server refuses a blank text, so it is caught before sending. */
+const filled: ValidatorFn = (c: AbstractControl): ValidationErrors | null =>
+  typeof c.value === 'string' && c.value.trim() ? null : { required: true };
+
+/** The server's field error for an English name another specialization already has. */
+const TAKEN_NAME = 'Another specialization already has this name.';
 
 @Component({
   selector: 'me-admin-specializations-page',
@@ -570,12 +577,12 @@ export class AdminSpecializationsPage {
   ]);
 
   protected readonly form = this.fb.group({
-    nameEn: ['', [Validators.required, Validators.maxLength(60)]],
-    nameHi: ['', [Validators.required, Validators.maxLength(60)]],
+    nameEn: ['', [filled, Validators.maxLength(60)]],
+    nameHi: ['', [filled, Validators.maxLength(60)]],
     specialistEn: [''],
     specialistHi: [''],
-    descEn: ['', [Validators.required, Validators.maxLength(280)]],
-    descHi: ['', [Validators.required, Validators.maxLength(280)]],
+    descEn: ['', [filled, Validators.maxLength(280)]],
+    descHi: ['', [filled, Validators.maxLength(280)]],
     icon: ['stethoscope' as string],
     tone: ['teal' as Tone],
     active: [true],
@@ -784,8 +791,9 @@ export class AdminSpecializationsPage {
     for (const [field, message] of Object.entries(fields)) {
       const control = controls[field];
       if (!control) continue;
-      if (field === 'nameEn' && !control.errors) {
-        control.setErrors({ duplicate: true });
+      if (field === 'nameEn' && message === TAKEN_NAME) {
+        // Added by someone else since the list was read: read it again so the card shows.
+        control.setErrors({ ...(control.errors ?? {}), duplicate: true });
         this.list.reload();
       } else {
         control.setErrors({ ...(control.errors ?? {}), server: { message } });
